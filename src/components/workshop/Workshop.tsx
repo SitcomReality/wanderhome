@@ -1,5 +1,8 @@
 // The Workshop overlay: workbench + inspector + spec sheet on the left, tabbed side panel on the right.
-import { useMemo, useState } from 'react';
+// Memoised: the 200 ms session tick re-renders App and every overlay, but the workshop is expensive
+// (every known part is drawn with a canvas icon), so it should only re-render when the player
+// actually interacts with it. All mutations that change what it shows call `refresh()`.
+import { memo, useCallback, useMemo, useState } from 'react';
 import { MOD } from '../../content/index';
 import type { Game } from '../../game/engine';
 import { Stats, computeStats } from '../../game/vehicleStats';
@@ -13,14 +16,14 @@ import { activeCell } from './util';
 
 type Tab = 'parts' | 'chassis' | 'leads';
 
-export function Workshop({ game, onClose, tick }: { game: Game; onClose: () => void; tick: number }) {
-  void tick;
+function WorkshopComponent({ game, onClose }: { game: Game; onClose: () => void }) {
   const [tab, setTab] = useState<Tab>('parts');
   const [pick, setPick] = useState<string | null>(null);
   const [sel, setSel] = useState<number | null>(null);
   const [hover, setHover] = useState<number | null>(null);
   const [, force] = useState(0);
-  const refresh = () => force((n) => n + 1);
+  // Stable callback: memo bails on parent re-renders, so this must not change identity.
+  const refresh = useCallback(() => force((n) => n + 1), []);
   const active = (idx: number) => activeCell(game, idx);
 
   // hypothetical stats preview
@@ -38,7 +41,7 @@ export function Workshop({ game, onClose, tick }: { game: Game; onClose: () => v
   const focusEff = focusIdx !== null ? (preview && hover === focusIdx ? preview.st.cells.get(focusIdx) : game.st.cells.get(focusIdx)) : undefined;
 
   return (
-    <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/60 p-2 backdrop-blur-[2px] sm:p-4" onMouseDown={onClose}>
+    <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/60 p-2 sm:p-4" onMouseDown={onClose}>
       <div className="relative flex h-full max-h-[900px] w-full max-w-7xl flex-col overflow-hidden rounded-2xl border border-amber-200/20 bg-[#17151c] shadow-2xl" onMouseDown={(e) => e.stopPropagation()}>
         <div className="flex items-center justify-between gap-2 border-b border-white/10 bg-gradient-to-r from-amber-900/40 via-stone-900/40 to-sky-900/30 px-4 py-2.5">
           <div>
@@ -79,3 +82,5 @@ export function Workshop({ game, onClose, tick }: { game: Game; onClose: () => v
     </div>
   );
 }
+
+export const Workshop = memo(WorkshopComponent);

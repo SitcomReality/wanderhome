@@ -1,4 +1,5 @@
 // Workshop side panel: wishlist, blueprints seen in towns, and rumours.
+import { useMemo } from 'react';
 import { PART } from '../../content/index';
 import type { Game } from '../../game/engine';
 import { TILE } from '../../game/world/world';
@@ -6,13 +7,18 @@ import { Btn, PartIcon } from '../common/ui';
 import { PinCard } from './PinCard';
 
 export function LeadsTab({ game, refresh, onClose }: { game: Game; refresh: () => void; onClose: () => void }) {
-  // seen-but-unknown blueprints across visited towns
-  const seen = new Map<string, { town: string; x: number; y: number; d: number }>();
-  for (const k in game.towns) {
-    const kt = game.towns[k];
-    const d = Math.hypot(kt.x - game.v.x, kt.y - game.v.y) / TILE;
-    for (const id of kt.stock) if (!game.known.includes(id)) { const s = seen.get(id); if (!s || d < s.d) seen.set(id, { town: kt.name, x: kt.x, y: kt.y, d }); }
-  }
+  const knownSet = new Set(game.known);
+  // Recompute only when the set of known blueprints or discovered towns changes; the
+  // distances go stale while driving, which is fine for an advisory "t away" hint.
+  const seen = useMemo(() => {
+    const out = new Map<string, { town: string; x: number; y: number; d: number }>();
+    for (const k in game.towns) {
+      const kt = game.towns[k];
+      const d = Math.hypot(kt.x - game.v.x, kt.y - game.v.y) / TILE;
+      for (const id of kt.stock) if (!knownSet.has(id)) { const s = out.get(id); if (!s || d < s.d) out.set(id, { town: kt.name, x: kt.x, y: kt.y, d }); }
+    }
+    return out;
+  }, [game.known.join(','), Object.keys(game.towns).join(',')]);
   return (
       <>
         <h3 className="mb-1 text-xs font-black uppercase tracking-widest text-amber-300">📌 Wishlist</h3>

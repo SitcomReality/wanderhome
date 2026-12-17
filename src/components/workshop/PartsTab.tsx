@@ -12,6 +12,14 @@ export function PartsTab({ game, pick, setPick, setSel, refresh }: { game: Game;
   const knownMods = game.known.filter((id) => PART[id]?.kind === 'module');
   const cats = (Object.keys(CAT_INFO) as ModCat[]).filter((c) => c !== 'core' && knownMods.some((id) => MOD[id].cat === c));
   const shownMods = knownMods.filter((id) => cat === 'all' || MOD[id].cat === cat).sort((a, b) => MOD[a].cat.localeCompare(MOD[b].cat));
+
+  // How many copies of each part are installed, in one pass over the grid instead of one
+  // grid scan per part row.
+  const counts: Record<string, number> = {};
+  for (let i = 0; i < game.grid.length; i++) {
+    const g = game.grid[i];
+    if (g && active(i)) counts[g] = (counts[g] ?? 0) + 1;
+  }
   return (
       <>
         <div className="mb-2 flex flex-wrap gap-1">
@@ -27,7 +35,7 @@ export function PartsTab({ game, pick, setPick, setSel, refresh }: { game: Game;
             const ok = game.canAfford(m.cost);
             const on = pick === id;
             const planned = game.goal?.kind === 'module' && game.goal.id === id;
-            const count = game.grid.filter((g, i) => g === id && active(i)).length;
+            const count = counts[id] ?? 0;
             const choose = () => { setPick(on ? null : id); setSel(null); };
             return (
               <div key={id} role="button" tabIndex={0} onClick={choose}

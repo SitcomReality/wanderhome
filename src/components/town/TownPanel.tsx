@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import type { Game } from '../../game/engine';
+import type { Game, KnownTown } from '../../game/engine';
 import { fmtNum } from '../../game/engine';
 import { RES_LIST, RES_INFO, TERRAIN_INFO, PART, TIER_COLOR } from '../../content/index';
 import { TILE } from '../../game/world/world';
@@ -14,8 +14,7 @@ const ROLE_LABEL: Record<string, string> = {
   gardener: 'gardener', tinker: 'tinker', kid: 'kid', watch: 'watch', baker: 'baker', courier: 'courier',
 };
 
-export function TownPanel({ game, onClose, tick }: { game: Game; onClose: () => void; tick: number }) {
-  void tick;
+export function TownPanel({ game, onClose }: { game: Game; onClose: () => void }) {
   const town = game.docked;
   const [tab, setTab] = useState<Tab>(town ? 'workshop' : 'journal');
   const [, force] = useState(0);
@@ -29,8 +28,35 @@ export function TownPanel({ game, onClose, tick }: { game: Game; onClose: () => 
     onClose();
   };
   const known = Object.entries(game.towns);
+  const knownSet = new Set(game.known);
   const tabs: Tab[] = town ? ['workshop', 'market', 'journal'] : ['journal'];
   const seenRes = RES_LIST.filter((r) => game.seenRes.includes(r));
+
+  // Journal pagination: long saves can hold hundreds of towns. Render only one page of
+  // rows per tick while still computing global best-price highlights across every town.
+  const [journalPage, setJournalPage] = useState(0);
+  const JOURNAL_PAGE_SIZE = 40;
+
+  // Best known seller for each resource, computed in a single pass over all towns.
+  // The journal table previously called game.bestKnown(r) -- an O(towns) scan -- for
+  // every (town, resource) cell: O(towns^2 * resources) per render, which dominated
+  // frame time once the journal held a couple of hundred settlements.
+  const bestByRes = new Map<string, KnownTown>();
+  for (const [, kt] of known) {
+    for (const r of seenRes) {
+      const cur = bestByRes.get(r);
+      if (!cur || kt.sell[r] > cur.sell[r]) bestByRes.set(r, kt);
+    }
+  }
+
+  // Journal: sort towns once per tick (distance computed a single time per town) and
+  // only render the current page. Global best-price highlighting still compares every
+  // town via bestByRes above, not just the displayed page.
+  const orderedTowns = known
+    .map(([k, kt]) => ({ k, kt, d: dist(kt.x, kt.y) }))
+    .sort((a, b) => a.d - b.d);
+  const journalPageCount = Math.max(1, Math.ceil(orderedTowns.length / JOURNAL_PAGE_SIZE));
+  const shownTowns = orderedTowns.slice(journalPage * JOURNAL_PAGE_SIZE, (journalPage + 1) * JOURNAL_PAGE_SIZE);
   const defense = town ? game.townDefense(town) : null;
   const prosperity = town ? game.townProsperity(town) : null;
   const style = town ? settlementStyle(town) : null;
@@ -206,39 +232,47 @@ export function TownPanel({ game, onClose, tick }: { game: Game; onClose: () => 
         <>
           {!town && <p className="mb-3 text-sm text-stone-400">Not parked at a town. Roll up to one (🚩) to trade and browse its workshop. Here's everything you've learned on the road:</p>}
           {known.length === 0 ? <p className="text-xs text-stone-500">No towns yet. Homeport is just east of where you started.</p> : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-xs">
-                <thead className="text-left uppercase tracking-wider text-stone-500">
-                  <tr><th className="py-1">Town</th><th>Kind</th><th>Biome</th><th>Dist</th><th>Places</th>{seenRes.map((r) => <th key={r} title={RES_INFO[r].name}>{RES_INFO[r].icon}</th>)}<th>Workshop</th><th></th></tr>
-                </thead>
-                <tbody>
-                  {known.sort((a, b) => dist(a[1].x, a[1].y) - dist(b[1].x, b[1].y)).map(([k, kt]) => {
-                    const tier = kt.tier ? SETTLEMENT_TIERS[kt.tier] : null;
-                    const wealth = game.townWealth[k] ?? 0;
-                    return (
-                      <tr key={k} className="border-t border-white/5">
-                        <td className="py-1.5 font-bold text-stone-200">{kt.name}</td>
-                        <td className="text-stone-400">{tier ? `${tier.icon} ${tier.label}` : k === 'home' ? '🏡 village' : '—'}</td>
-                        <td className="text-stone-400">{TERRAIN_INFO[kt.biome].name}</td>
-                        <td className="text-stone-400">{dist(kt.x, kt.y)}t</td>
-                        <td className="text-stone-400">{kt.pop ?? '—'} · {wealth >= 75 ? '✨' : wealth >= 50 ? '🏮' : wealth >= 25 ? '🪴' : '🌱'}</td>
-                        {seenRes.map((r) => {
-                          const best = game.bestKnown(r);
-                          const isBest = best?.key === k && known.length > 1;
-                          return <td key={r} className={isBest ? 'font-black text-emerald-300' : 'text-stone-300'}>{kt.sell[r].toFixed(0)}</td>;
-                        })}
-                        <td>
-                          <span className="flex gap-0.5">
-                            {kt.stock.map((id) => <span key={id} title={`${PART[id]?.name}${game.known.includes(id) ? ' (known)' : ''}`} className={game.known.includes(id) ? 'opacity-35' : ''}><PartIcon id={id} size={20} /></span>)}
-                          </span>
-                        </td>
-                        <td><button className="rounded bg-sky-400/20 px-1.5 text-sky-200 hover:bg-sky-400/40" onClick={() => goTown(k, kt.x, kt.y)}>go</button></td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
+            <>
+              <div className="overflow-x-auto">
+                <table className="w-full text-xs">
+                  <thead className="text-left uppercase tracking-wider text-stone-500">
+                    <tr><th className="py-1">Town</th><th>Kind</th><th>Biome</th><th>Dist</th><th>Places</th>{seenRes.map((r) => <th key={r} title={RES_INFO[r].name}>{RES_INFO[r].icon}</th>)}<th>Workshop</th><th></th></tr>
+                  </thead>
+                  <tbody>
+                    {shownTowns.map(({ k, kt }) => {
+                      const tier = kt.tier ? SETTLEMENT_TIERS[kt.tier] : null;
+                      const wealth = game.townWealth[k] ?? 0;
+                      return (
+                        <tr key={k} className="border-t border-white/5">
+                          <td className="py-1.5 font-bold text-stone-200">{kt.name}</td>
+                          <td className="text-stone-400">{tier ? `${tier.icon} ${tier.label}` : k === 'home' ? '🏡 village' : '—'}</td>
+                          <td className="text-stone-400">{TERRAIN_INFO[kt.biome].name}</td>
+                          <td className="text-stone-400">{dist(kt.x, kt.y)}t</td>
+                          <td className="text-stone-400">{kt.pop ?? '—'} · {wealth >= 75 ? '✨' : wealth >= 50 ? '🏮' : wealth >= 25 ? '🪴' : '🌱'}</td>
+                          {seenRes.map((r) => {
+                            const isBest = bestByRes.get(r) === kt && known.length > 1;
+                            return <td key={r} className={isBest ? 'font-black text-emerald-300' : 'text-stone-300'}>{kt.sell[r].toFixed(0)}</td>;
+                          })}
+                          <td>
+                            <span className="flex gap-0.5">
+                              {kt.stock.map((id) => <span key={id} title={`${PART[id]?.name}${knownSet.has(id) ? ' (known)' : ''}`} className={knownSet.has(id) ? 'opacity-35' : ''}><PartIcon id={id} size={20} /></span>)}
+                            </span>
+                          </td>
+                          <td><button className="rounded bg-sky-400/20 px-1.5 text-sky-200 hover:bg-sky-400/40" onClick={() => goTown(k, kt.x, kt.y)}>go</button></td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+              {journalPageCount > 1 && (
+                <div className="mt-2 flex items-center justify-between gap-2 text-[10px] text-stone-400">
+                  <button disabled={journalPage === 0} onClick={() => setJournalPage(p => Math.max(0, p - 1))} className="px-2 py-0.5 rounded border border-white/10 disabled:opacity-40 hover:bg-white/5">prev</button>
+                  <span>{journalPage + 1} / {journalPageCount}</span>
+                  <button disabled={journalPage >= journalPageCount - 1} onClick={() => setJournalPage(p => Math.min(journalPageCount - 1, p + 1))} className="px-2 py-0.5 rounded border border-white/10 disabled:opacity-40 hover:bg-white/5">next</button>
+                </div>
+              )}
+            </>
           )}
         </>
       )}

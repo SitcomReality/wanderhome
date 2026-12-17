@@ -1,4 +1,5 @@
 // A wishlisted blueprint: where it's sold, or what it costs to build once known.
+import { useMemo } from 'react';
 import { PART } from '../../content/index';
 import type { Game } from '../../game/engine';
 import { fmtNum } from '../../game/engine';
@@ -8,7 +9,8 @@ export function PinCard({ game, id, onChange, small = false }: { game: Game; id:
   const p = PART[id];
   if (!p) return null;
   const known = game.known.includes(id);
-  const where = game.whereSold(id);
+  // whereSold() scans every town; cache it until the town roster or known set changes.
+  const where = useMemo(() => game.whereSold(id), [game.known.join(','), Object.keys(game.towns).join(',')]);
   const owned = (p.kind === 'loco' && game.ownedLocos.includes(id)) || (p.kind === 'frame' && game.ownedFrames.includes(id));
   const planned = game.goal?.kind === p.kind && game.goal.id === id;
   return (

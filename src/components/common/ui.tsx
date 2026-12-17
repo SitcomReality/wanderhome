@@ -74,7 +74,7 @@ export function CostView({ cost, game, className = '' }: { cost: Cost; game: Gam
 
 export function Modal({ title, onClose, children, wide = false }: { title: ReactNode; onClose: () => void; children: ReactNode; wide?: boolean }) {
   return (
-    <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/50 p-2 backdrop-blur-[2px] sm:p-6" onMouseDown={onClose}>
+    <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/50 p-2 sm:p-6" onMouseDown={onClose}>
       <div
         className={`relative flex max-h-full w-full flex-col overflow-hidden rounded-2xl border border-amber-200/20 bg-[#1d1a22]/95 shadow-2xl shadow-black/60 ${wide ? 'max-w-6xl' : 'max-w-2xl'}`}
         onMouseDown={(e) => e.stopPropagation()}

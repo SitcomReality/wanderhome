@@ -108,8 +108,7 @@ function GoalSection({ game, refresh }: { game: Game; refresh: () => void }) {
   );
 }
 
-export function Stores({ game, onClose, tick }: { game: Game; onClose: () => void; tick: number }) {
-  void tick;
+export function Stores({ game, onClose }: { game: Game; onClose: () => void }) {
   const [, force] = useState(0);
   const refresh = () => force((n) => n + 1);
   const seen = RES_LIST.filter((r) => game.seenRes.includes(r));

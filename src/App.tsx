@@ -111,7 +111,7 @@ export default function App() {
     game.save();
   };
   const closeOffline = () => { game.offlineSeen = true; setOffline(null); };
-  const close = () => setModal(null);
+  const close = useCallback(() => setModal(null), []);
   const playing = !title;
 
   return (
@@ -129,9 +129,9 @@ export default function App() {
           <button onClick={() => setUiHidden(false)} title="Show UI (H)" className="absolute right-2 top-2 rounded-full bg-black/25 px-2 py-1 text-xs text-white/40 transition hover:bg-black/60 hover:text-white">👁️</button>
         </>
       )}
-      {playing && modal === 'stores' && <Stores game={game} tick={tick} onClose={close} />}
-      {playing && modal === 'garage' && <Workshop game={game} tick={tick} onClose={close} />}
-      {playing && modal === 'trade' && <TownPanel game={game} tick={tick} onClose={close} />}
+      {playing && modal === 'stores' && <Stores game={game} onClose={close} />}
+      {playing && modal === 'garage' && <Workshop game={game} onClose={close} />}
+      {playing && modal === 'trade' && <TownPanel game={game} onClose={close} />}
       {playing && modal === 'settings' && <Settings game={game} onClose={close} onNewGame={newGame} />}
       {playing && modal === 'memories' && <Memories game={game} tick={tick} onClose={close} />}
       {playing && modal === 'legacy' && <FamilyPanel game={game} tick={tick} onClose={close} onRetire={retire} />}

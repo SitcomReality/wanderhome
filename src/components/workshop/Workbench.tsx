@@ -15,12 +15,21 @@ export interface WorkbenchProps {
 export function Workbench({ game, pick, sel, hover, preview, setPick, setSel, setHover, refresh }: WorkbenchProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
-  const stateRef = useRef({ pick, sel, hover });
-  stateRef.current = { pick, sel, hover };
+  const stateRef = useRef({ pick, sel });
+  stateRef.current = { pick, sel };
   const previewRef = useRef(preview);
   previewRef.current = preview;
   const active = (idx: number) => activeCell(game, idx);
   const selDef = sel !== null && game.grid[sel] ? MOD[game.grid[sel]!] : null;
+
+  // Hover lives in a ref: the workbench canvas loop reads it every frame, so the whole
+  // React workshop (parts tab, inspector, spec sheet, preview stats) does not re-render at
+  // mouse frequency. setHover is flushed at most once per animation frame for the preview.
+  const hoverRef = useRef<number | null>(hover);
+  hoverRef.current = hover;
+  const flushRef = useRef(0);
+  const flushHover = () => { flushRef.current = 0; setHover(hoverRef.current); };
+  useEffect(() => () => { cancelAnimationFrame(flushRef.current); }, []);
 
   // canvas workbench
   useEffect(() => {
@@ -30,7 +39,10 @@ export function Workbench({ game, pick, sel, hover, preview, setPick, setSel, se
     const dpr = Math.min(2, window.devicePixelRatio || 1);
     const loop = (now: number) => {
       const W = wrap.clientWidth, H = wrap.clientHeight;
-      if (cv.width !== W * dpr || cv.height !== H * dpr) { cv.width = W * dpr; cv.height = H * dpr; }
+      // Round before comparing/assigning: fractional DPR targets (e.g. 1.25×) can make
+      // W*dpr never equal the integer backing size, resetting the context every frame.
+      const targetW = Math.floor(W * dpr), targetH = Math.floor(H * dpr);
+      if (cv.width !== targetW || cv.height !== targetH) { cv.width = targetW; cv.height = targetH; }
       const t = now / 1000;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       // workshop floor
@@ -45,7 +57,8 @@ export function Workbench({ game, pick, sel, hover, preview, setPick, setSel, se
       ctx.translate(W / 2, H / 2); ctx.scale(S, S);
       ctx.fillStyle = 'rgba(0,0,0,0.3)'; ctx.beginPath(); ctx.ellipse(2, 3, game.hw + 8, game.hh + 7, 0, 0, Math.PI * 2); ctx.fill();
       game.drawVehicleLocal(ctx, t, { garage: true, speed: 4 });
-      const { pick: pk, sel: sl, hover: hv } = stateRef.current;
+      const { pick: pk, sel: sl } = stateRef.current;
+      const hv = hoverRef.current;
       const pv = previewRef.current;
       const pickEdge = pk ? MOD[pk]?.tags?.includes('edge') : false;
       for (let gy = 0; gy < game.gridH; gy++) for (let gx = 0; gx < game.gridW; gx++) {
@@ -116,7 +129,18 @@ export function Workbench({ game, pick, sel, hover, preview, setPick, setSel, se
 
   return (
     <div ref={wrapRef} className="relative min-h-[220px] flex-1">
-      <canvas ref={canvasRef} className="absolute inset-0 h-full w-full cursor-pointer" onClick={onClick} onMouseMove={(e) => setHover(cellAt(e))} onMouseLeave={() => setHover(null)}
+      <canvas ref={canvasRef} className="absolute inset-0 h-full w-full cursor-pointer" onClick={onClick}
+        onMouseMove={(e) => {
+          const idx = cellAt(e);
+          if (hoverRef.current !== idx) {
+            hoverRef.current = idx;
+            if (!flushRef.current) flushRef.current = requestAnimationFrame(flushHover);
+          }
+        }}
+        onMouseLeave={() => {
+          hoverRef.current = null;
+          if (!flushRef.current) flushRef.current = requestAnimationFrame(flushHover);
+        }}
         onContextMenu={(e) => { e.preventDefault(); setPick(null); setSel(null); }} />
       <div className="pointer-events-none absolute left-3 top-3 rounded-lg bg-black/50 px-2 py-1 text-[11px] text-stone-300">
         {FRAMES.find((f) => f.id === game.frame)?.name} · {LOCOS.find((l) => l.id === game.loco)?.name} · {game.gridW}×{game.gridH}
