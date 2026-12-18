@@ -674,12 +674,11 @@ function fidget(g: Game, r: Resident, dt: number) {
   }
 }
 
-/** A resident asks for a lift. Only between towns the player has actually visited. */
+/** A resident asks for a lift. Forward-pointing: asks for a coastal/warmer/distant town,
+ *  never a ride back to somewhere already visited. */
 function offerMove(g: Game, town: Town) {
   if (g.moveOffer || g.movers.length >= 3) return;
   if (g.time < (g.moveCooldown[town.key] ?? 0)) return;
-  const destinations = Object.entries(g.towns).filter(([key, kt]) => key !== town.key && Math.hypot(kt.x - town.x, kt.y - town.y) > 180);
-  if (!destinations.length) return;
   const outside = g.residents.filter((r) => r.townKey === town.key && !r.indoors && r.state !== 'loot' && r.state !== 'flee');
   if (!outside.length) return;
   g.moveCooldown[town.key] = g.time + DAY * 1.4;
@@ -689,13 +688,24 @@ function offerMove(g: Game, town: Town) {
   const pool = adults.length && Math.random() > 0.18 ? adults : outside;
   const r = pool[Math.floor(Math.random() * pool.length)];
   if (!r) return;
-  const [toKey, to] = destinations[Math.floor(Math.random() * destinations.length)];
-  g.moveOffer = { def: r.def, fromKey: town.key, fromName: town.name, toKey, toName: to.name, since: g.time };
+
+  // Forward-pointing goals: pull the player into uncharted territory, not back to old towns.
+  const goals: Array<{ key: string; name: string; match: (t: Town) => boolean }> = [
+    { key: 'coastal', name: 'a coastal town', match: (t) => t.biome === 'beach' || t.biome === 'coast' || Math.hypot(t.x - town.x, t.y - town.y) > 300 },
+    { key: 'warmer', name: 'somewhere warmer', match: (t) => t.biome !== town.biome && Math.hypot(t.x - town.x, t.y - town.y) > 200 },
+    { key: 'city', name: 'the next city', match: (t) => t.tier === 'city' && Math.hypot(t.x - town.x, t.y - town.y) > 250 },
+    { key: 'east', name: 'somewhere east', match: (t) => t.x > town.x + 200 },
+    { key: 'west', name: 'somewhere west', match: (t) => t.x < town.x - 200 },
+    { key: 'north', name: 'somewhere north', match: (t) => t.y < town.y - 200 },
+    { key: 'south', name: 'somewhere south', match: (t) => t.y > town.y + 200 },
+  ];
+  const goal = goals[Math.floor(Math.random() * goals.length)];
+  g.moveOffer = { def: r.def, fromKey: town.key, fromName: town.name, toKey: goal.key, toName: goal.name, toGoal: goal.key, since: g.time };
   const plan = g.settlementPlan(town);
   sendTo(g, r, plan.gate.x + (r.seed % 2 ? 5 : -5), plan.gate.y + 4, 'gate', 'react', 'waiting by the gate with a bundle');
   r.reactKind = 'look';
   r.reactUntil = g.time + 9999;
-  g.addLog(`🧳 ${r.def.name} is waiting by the gate with a bundle, hoping for a lift to ${to.name}.`, '#ffe8a3');
+  g.addLog(`🧳 ${r.def.name} is waiting by the gate with a bundle, hoping for a lift to ${goal.name}.`, '#ffe8a3');
 }
 
 /** Send a disappointed traveller back to their ordinary day. */
@@ -716,7 +726,7 @@ export function acceptMover(g: Game) {
   g.residents = g.residents.filter((r) => !(r.townKey === offer.fromKey && r.def.id === offer.def.id));
   const h = hash2(offer.def.id.length, Math.floor(offer.since), 93);
   g.movers.push({
-    def: offer.def, fromKey: offer.fromKey, fromName: offer.fromName, toKey: offer.toKey, toName: offer.toName,
+    def: offer.def, fromKey: offer.fromKey, fromName: offer.fromName, toKey: offer.toKey, toName: offer.toName, toGoal: offer.toGoal,
     acceptedAt: g.time, gift: giftFor(offer.def, h),
   });
   g.addLog(`🧳 ${offer.def.name} climbs aboard, bound for ${offer.toName}. They brought a small bag and a smaller cake.`, '#ffe8a3');
@@ -733,7 +743,27 @@ export function dismissMove(g: Game) {
 
 /** Drop off anyone whose destination is the town just docked at. */
 function arriveMovers(g: Game, town: Town) {
-  const arriving = g.movers.filter((m) => m.toKey === town.key);
+  const matchesGoal = (m: typeof g.movers[number]) => {
+    if (!m.toGoal) return m.toKey === town.key;
+    // Directional goal: match by biome, tier, or direction relative to origin.
+    const parts = m.fromKey.split(':').map(Number);
+    const rx = Number.isFinite(parts[0]) ? parts[0] : 0;
+    const ry = Number.isFinite(parts[1]) ? parts[1] : 0;
+    const from = g.world.townInRegion(rx, ry);
+    const dx = town.x - (from?.x ?? town.x);
+    const dy = town.y - (from?.y ?? town.y);
+    switch (m.toGoal) {
+      case 'coastal': return town.biome === 'beach' || town.biome === 'coast' || Math.hypot(dx, dy) > 300;
+      case 'warmer': return town.biome !== (from?.biome ?? town.biome) && Math.hypot(dx, dy) > 200;
+      case 'city': return town.tier === 'city' && Math.hypot(dx, dy) > 250;
+      case 'east': return dx > 200;
+      case 'west': return dx < -200;
+      case 'north': return dy < -200;
+      case 'south': return dy > 200;
+      default: return m.toKey === town.key;
+    }
+  };
+  const arriving = g.movers.filter(matchesGoal);
   if (!arriving.length) return;
   const plan = g.settlementPlan(town);
   const day = Math.floor(g.time / DAY);

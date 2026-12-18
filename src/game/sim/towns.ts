@@ -290,8 +290,15 @@ export function updateDock(g: Game, dt: number) {
       g.residentsVisit(dock);
       if (g.tradeRun && g.tradeRun.key === dock.key) {
         g.dockPause = 3;
+        const before = (g.townMemory[dock.key]?.trades ?? 0);
         const got = g.autoSellNow(dock);
+        const firstTrade = before === 0 && got > 0;
         g.addLog(got > 0 ? `Sold goods for ${got} 🪙.` : 'Nothing here was unlocked for auto-sell…', got > 0 ? '#ffd166' : '#ff8a80');
+        if (firstTrade) {
+          g.popup(dock.x, dock.y - 40, `First trade at ${dock.name}!`, '#ffe8a3', true);
+          g.burst(dock.x, dock.y - 16, 20, ['#ffd166', '#ffe8a3', '#7fd1e8', '#ff6b9a'], 120, 1, 1.8, 0, 80);
+          g.addLog(`🎉 ${dock.name} strung up lanterns and bunting for your first trade. The street smells of fresh bread.`, '#ffe8a3');
+        }
         g.tradeRun = null;
         g.tradeCd = g.cargoUsed() >= g.cargoCap * 0.85 ? 90 : 10;
       }

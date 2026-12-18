@@ -127,6 +127,8 @@ export interface Mover {
   fromName: string;
   toKey: string;
   toName: string;
+  /** Directional goal for forward-pointing hitchhiker rides (e.g. 'coastal', 'warmer', 'city'). */
+  toGoal?: string;
   acceptedAt: number;
   gift: { coins?: number; res?: { kind: Res; amt: number } };
 }
@@ -138,6 +140,8 @@ export interface MoveOffer {
   fromName: string;
   toKey: string;
   toName: string;
+  /** Directional goal for forward-pointing hitchhiker rides. */
+  toGoal?: string;
   since: number;
 }
 

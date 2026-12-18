@@ -3,6 +3,7 @@ import type { Game } from '../engine';
 import { TAU } from '../core/constants';
 import { LOCO, RES_LIST } from '../../content/index';
 import type { Town } from '../world/world';
+import { TILE } from '../world/world';
 
 export function hasSellable(g: Game) { return RES_LIST.some((r) => g.autoSellRes[r] && g.sellable(r) >= 1); }
 
@@ -114,14 +115,26 @@ export function giveUp(g: Game, key: string) {
 
 export function pickTradeTown(g: Game) {
   const v = g.v;
-  const towns = g.world.townsNear(v.x, v.y, 5000)
-    .sort((a, b) => Math.hypot(a.x - v.x, a.y - v.y) - Math.hypot(b.x - v.x, b.y - v.y));
+  const originD = Math.hypot(g.homeX - v.x, g.homeY - v.y) / TILE;
+  const towns = g.world.townsNear(v.x, v.y, 5000);
+  let best: Town | null = null, bs = -Infinity;
   for (const t of towns) {
     const u = g.unreachable[t.key];
     if (u !== undefined && g.time - u < 300) continue;
-    if (g.townReachable(t)) return t;
+    if (!g.townReachable(t)) continue;
+    const dist = Math.hypot(t.x - v.x, t.y - v.y) / TILE;
+    const visited = !!g.towns[t.key];
+    const originDist = Math.hypot(t.x - g.homeX, t.y - g.homeY) / TILE;
+    // Forward bias: prefer unvisited towns, and towns further from origin than we are.
+    // Distance is only a small penalty so we don't walk past a new town to revisit an old one.
+    let score = 0;
+    if (!visited) score += 40;
+    if (originDist > originD + 5) score += 20;
+    if (originDist > originD + 15) score += 15;
+    score -= dist * 0.5;
+    if (score > bs) { bs = score; best = t; }
   }
-  return null;
+  return best;
 }
 
 export function clearAt(g: Game, a: number, dist: number) {
