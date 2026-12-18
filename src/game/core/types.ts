@@ -34,7 +34,23 @@ export interface Rumor { id: number; text: string; partId: string; where: string
 
 /** What the house is currently gathering for. Costs are derived from content, never saved. */
 export type BuildGoalKind = 'module' | 'frame' | 'loco' | 'expand';
-export interface BuildGoal { kind: BuildGoalKind; id: string }
+/**
+ * A build goal. `site` is only set for module goals: it reserves a fitting site
+ * on the house (a grid index) so a work order can leave a ghost at the place the
+ * part is meant to go. A goal without a site is the existing "gather these
+ * materials" plan.
+ */
+export interface BuildGoal { kind: BuildGoalKind; id: string; site?: number }
+
+/** A work order quoted in a town: fit `part` at `site`, buying `buyHere` now and
+ * gathering the rest. `price` is the total coin quote at current town prices. */
+export interface WorkOrder {
+  part: string;                    // module id to fit
+  site: number;                    // grid index of the fitting site
+  missing: Partial<Record<Res, number>>; // resources still needed beyond what is aboard
+  buyHere: Partial<Record<Res, number>>; // resources to buy from this town to cover the shortfall
+  price: number;                   // total coin quote (part coin cost + buying buyHere)
+}
 
 
 // ---------------------------------------------------------------- residents

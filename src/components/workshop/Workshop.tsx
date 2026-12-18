@@ -2,7 +2,7 @@
 // Memoised: the 200 ms session tick re-renders App and every overlay, but the workshop is expensive
 // (every known part is drawn with a canvas icon), so it should only re-render when the player
 // actually interacts with it. All mutations that change what it shows call `refresh()`.
-import { memo, useCallback, useMemo, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useState } from 'react';
 import { MOD } from '../../content/index';
 import type { Game } from '../../game/engine';
 import { Stats, computeStats } from '../../game/vehicleStats';
@@ -16,15 +16,26 @@ import { activeCell } from './util';
 
 type Tab = 'parts' | 'chassis' | 'leads';
 
-function WorkshopComponent({ game, onClose }: { game: Game; onClose: () => void }) {
+function WorkshopComponent({ game, onClose, preselectPart }: { game: Game; onClose: () => void; preselectPart?: string | null }) {
   const [tab, setTab] = useState<Tab>('parts');
   const [pick, setPick] = useState<string | null>(null);
   const [sel, setSel] = useState<number | null>(null);
   const [hover, setHover] = useState<number | null>(null);
+  const [appliedPreselect, setAppliedPreselect] = useState<string | null>(null);
   const [, force] = useState(0);
   // Stable callback: memo bails on parent re-renders, so this must not change identity.
   const refresh = useCallback(() => force((n) => n + 1), []);
   const active = (idx: number) => activeCell(game, idx);
+
+  // Open the Parts tab and pick a part sent in from the command palette.
+  useEffect(() => {
+    if (preselectPart && preselectPart !== appliedPreselect && game.known.includes(preselectPart)) {
+      setTab('parts');
+      setPick(preselectPart);
+      setSel(null);
+      setAppliedPreselect(preselectPart);
+    }
+  }, [preselectPart, appliedPreselect, game.known]);
 
   // hypothetical stats preview
   const preview = useMemo<{ st: Stats; grid: (string | null)[] } | null>(() => {

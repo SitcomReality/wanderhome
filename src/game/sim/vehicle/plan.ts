@@ -20,7 +20,7 @@ export function validGoal(g: Game, goal: unknown): goal is BuildGoal {
   if (!goal || typeof goal !== 'object') return false;
   const x = goal as Partial<BuildGoal>;
   if (typeof x.id !== 'string') return false;
-  if (x.kind === 'module') return !!MOD[x.id];
+  if (x.kind === 'module') return !!MOD[x.id] && (typeof x.site !== 'number' || (x.site >= 0 && x.site < GRID_MAX_W * GRID_MAX_H));
   if (x.kind === 'frame') return !!FRAME[x.id];
   if (x.kind === 'loco') return !!LOCO[x.id];
   if (x.kind === 'expand') return x.id === 'next' && (g.gridW < GRID_MAX_W || g.gridH < GRID_MAX_H);
@@ -178,9 +178,10 @@ export function foragePriority(g: Game, r: Res): number | null {
   return g.cargoFree() > remaining + 2 ? 40 : null;
 }
 
-/** Point the autopilot at a build and lift any manual cap that would block it. */
-export function setGoal(g: Game, kind: BuildGoalKind, id: string): boolean {
-  const goal: BuildGoal = { kind, id };
+/** Point the autopilot at a build and lift any manual cap that would block it. `site`
+ * reserves a fitting site on the house (a work order) when the build is a module. */
+export function setGoal(g: Game, kind: BuildGoalKind, id: string, site?: number): boolean {
+  const goal: BuildGoal = { kind, id, site };
   if (!validGoal(g, goal)) return false;
   const cost = costFor(g, goal);
   if (!cost) return false;

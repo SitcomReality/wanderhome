@@ -5,7 +5,7 @@
  */
 import type { OfflineReport } from './sim/offline';
 import { CELL, DAY, SAVE_KEY, TAU, nominalSpeed, noCaps, zeroRes } from './core/constants';
-import { ActiveBuff, Beam, Bolt, BuildGoal, Cloud, DayPhase, DriveMode, HarvState, KnownTown, LogMsg, Mob, MoveOffer, Mover, Particle, Pickup, Popup, ProcState, Projectile, Resident, ResidentBond, ResidentMemory, Rumor, Settings, Spoils, TownCat, TownMemory, VisitedMark, WeaponState } from './core/types';
+import { ActiveBuff, Beam, Bolt, BuildGoal, Cloud, DayPhase, DriveMode, HarvState, KnownTown, LogMsg, Mob, MoveOffer, Mover, Particle, Pickup, Popup, ProcState, Projectile, Resident, ResidentBond, ResidentMemory, Rumor, Settings, Spoils, TownCat, TownMemory, VisitedMark, WeaponState, WorkOrder } from './core/types';
 import { BIOME, BuffDef, BuffStat, Cost, GRID_MAX_H, GRID_MAX_W, MobDef, RES_INFO, RES_LIST, Res, ResidentDef, STARTER_PARTS, Terrain, locoSpeed } from '../content/index';
 import { ActiveVisitor, Crew, Toast, applyNewRunPerks, extraCargo, extraComfort, legacyTick, meta, onDiscover, permMul, syncBook } from './family/index';
 import { hashString } from './world/noise';
@@ -25,6 +25,7 @@ import * as Effects from './sim/effects';
 import * as Input from './sim/vehicle/input';
 import * as Workshop from './sim/vehicle/workshop';
 import * as Plan from './sim/vehicle/plan';
+import { fitWorkOrder, workOrderFor, validSite, siteName } from './sim/vehicle/workOrder';
 import * as Rest from './sim/vehicle/rest';
 import * as Residents from './sim/residents';
 import * as Settlement from './world/settlement';
@@ -414,9 +415,13 @@ export class Game {
   buildLoco(id: string) { return Workshop.buildLoco(this, id); }
   buildFrame(id: string) { return Workshop.buildFrame(this, id); }
   expand(dir: 'w' | 'h') { return Workshop.expand(this, dir); }
+  fitWorkOrder(order: WorkOrder) { const t = this.docked; return t ? fitWorkOrder(this, t, order) : { ok: false, reason: 'You must be docked at a town to buy and fit.' }; }
+  quoteWorkOrder(part: string, site: number) { const t = this.docked; return t ? workOrderFor(this, t, part, site) : null; }
+  validSite(idx: number) { return validSite(this, idx); }
+  siteName(idx: number) { return siteName(this, idx); }
 
   // ---- sim/plan ----
-  planGoal(kind: BuildGoal['kind'], id: string) { return Plan.setGoal(this, kind, id); }
+  planGoal(kind: BuildGoal['kind'], id: string, site?: number) { return Plan.setGoal(this, kind, id, site); }
   clearGoal() { return Plan.clearGoal(this); }
   goalLabel() { return Plan.goalLabel(this); }
   goalCost() { return Plan.goalCost(this); }

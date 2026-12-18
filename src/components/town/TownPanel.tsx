@@ -7,8 +7,9 @@ import { SETTLEMENT_TIERS, settlementStyle } from '../../game/world/settlement';
 import { Modal, Btn, PartIcon, CostView, Bar } from '../common/ui';
 import { PartTraits, LocoTerrain } from '../common/PartInfo';
 import { LockControl } from './Stores';
+import { WorkOrderPanel } from '../workshop/WorkOrder';
 
-type Tab = 'market' | 'workshop' | 'journal';
+type Tab = 'blueprints' | 'market' | 'journal';
 
 const ROLE_LABEL: Record<string, string> = {
   gardener: 'gardener', tinker: 'tinker', kid: 'kid', watch: 'watch', baker: 'baker', courier: 'courier',
@@ -16,9 +17,11 @@ const ROLE_LABEL: Record<string, string> = {
 
 export function TownPanel({ game, onClose }: { game: Game; onClose: () => void }) {
   const town = game.docked;
-  const [tab, setTab] = useState<Tab>(town ? 'workshop' : 'journal');
+  const [tab, setTab] = useState<Tab>(town ? 'blueprints' : 'journal');
   const [, force] = useState(0);
   const refresh = () => force((n) => n + 1);
+  const [fitPart, setFitPart] = useState<string | null>(null);
+  const [fitSite, setFitSite] = useState<number | null>(null);
   const dist = (x: number, y: number) => Math.round(Math.hypot(x - game.v.x, y - game.v.y) / TILE);
   const goTown = (key: string, x: number, y: number) => {
     let t = key === 'home' ? game.world.homeTown : game.world.townInRegion(...key.split(':').map(Number) as [number, number]);
@@ -29,7 +32,7 @@ export function TownPanel({ game, onClose }: { game: Game; onClose: () => void }
   };
   const known = Object.entries(game.towns);
   const knownSet = new Set(game.known);
-  const tabs: Tab[] = town ? ['workshop', 'market', 'journal'] : ['journal'];
+  const tabs: Tab[] = town ? ['blueprints', 'market', 'journal'] : ['journal'];
   const seenRes = RES_LIST.filter((r) => game.seenRes.includes(r));
 
   // Journal pagination: long saves can hold hundreds of towns. Render only one page of
@@ -71,7 +74,7 @@ export function TownPanel({ game, onClose }: { game: Game; onClose: () => void }
       <div className="mb-3 flex flex-wrap items-center gap-2">
         {tabs.map((t) => (
           <button key={t} onClick={() => setTab(t)} className={`rounded-lg px-3 py-1 text-xs font-black uppercase tracking-wider ${tab === t ? 'bg-amber-400 text-stone-900' : 'bg-white/5 text-stone-300 hover:bg-white/10'}`}>
-            {t === 'workshop' ? '📐 Workshop' : t === 'market' ? '⚖️ Market' : '📒 Journal'}
+            {t === 'blueprints' ? '📐 Blueprints' : t === 'market' ? '⚖️ Market' : '📒 Journal'}
           </button>
         ))}
         {defense && <span className="rounded-md border border-sky-300/20 bg-sky-400/10 px-1.5 py-0.5 text-[10px] font-bold text-sky-200" title={`${defense.name}: about ${defense.damage} damage per shot at ${Math.round(defense.range)}px range. Armed from local goods, prosperity and the workshop's wares.`}>🛡️ {defense.name}</span>}
@@ -146,37 +149,68 @@ export function TownPanel({ game, onClose }: { game: Game; onClose: () => void }
         </div>
       )}
 
-      {town && tab === 'workshop' && (
+      {town && tab === 'blueprints' && (
         <>
-          <p className="mb-3 text-xs text-stone-400">This town's tinkers sell blueprints. Learn one and you can build it in your Workshop forever. Every region stocks different designs, and rarer ones only turn up far from home.</p>
-          <div className="grid gap-2 md:grid-cols-2">
-            {game.townStock(town).map((id) => {
-              const p = PART[id];
-              const k = game.known.includes(id);
-              const price = game.blueprintPrice(town, id);
-              const pinned = game.pins.includes(id);
-              return (
-                <div key={id} className={`flex gap-3 rounded-xl border p-2.5 ${k ? 'border-emerald-300/20 bg-emerald-400/5' : 'border-white/10 bg-white/[0.03]'}`}>
-                  <div className="shrink-0 rounded-lg bg-black/30 p-1"><PartIcon id={id} size={52} animate /></div>
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-baseline justify-between gap-2"><b className="text-stone-100">{p.name}</b><span className="text-[10px] uppercase tracking-wider text-stone-500">{p.catName}{p.shop && p.shop.tier > 1 ? ` · tier ${p.shop.tier}` : ''}</span></div>
-                    <div className="mb-1 text-[11px] text-stone-400">{p.desc}</div>
-                    <PartTraits id={id} compact />
-                    {p.kind === 'loco' && <LocoTerrain id={id} />}
-                    <div className="mt-1 text-[10px] text-stone-500">Build cost: <CostView cost={p.cost} game={game} /></div>
-                    <div className="mt-1.5 flex items-center gap-1.5">
-                      {k ? <span className="text-xs font-bold text-emerald-300">✓ Blueprint known</span> : (
-                        <>
-                          <Btn active disabled={game.coins < price} onClick={() => { game.buyBlueprint(town, id); refresh(); }}>Learn for 🪙{fmtNum(price)}</Btn>
-                          <Btn active={pinned} onClick={() => { game.togglePin(id); refresh(); }} title="Add to wishlist">📌 {pinned ? 'Pinned' : 'Pin'}</Btn>
-                        </>
-                      )}
+          {fitPart ? (
+            <>
+              <button
+                onClick={() => { setFitPart(null); refresh(); }}
+                className="mb-2 text-[10px] text-stone-400 hover:text-white underline-offset-4 hover:underline"
+              >
+                ← Back to blueprints
+              </button>
+              <WorkOrderPanel
+                game={game}
+                town={town}
+                part={fitPart}
+                site={fitSite ?? 0}
+                setSite={setFitSite}
+                refresh={refresh}
+                onAction={() => { setFitPart(null); refresh(); }}
+              />
+            </>
+          ) : (
+            <>
+              <p className="mb-3 text-xs text-stone-400">This town's tinkers sell blueprints. Learn one, then “Fit to my caravan” to choose a fitting site and buy & install it here — no need to match icons across panels. Every region stocks different designs, and rarer ones only turn up far from home.</p>
+              <div className="grid gap-2 md:grid-cols-2">
+                {game.townStock(town).map((id) => {
+                  const p = PART[id];
+                  const k = game.known.includes(id);
+                  const price = game.blueprintPrice(town, id);
+                  const pinned = game.pins.includes(id);
+                  const planned = game.goal?.kind === 'module' && game.goal.id === id;
+                  return (
+                    <div key={id} className={`flex gap-3 rounded-xl border p-2.5 ${k ? 'border-emerald-300/20 bg-emerald-400/5' : 'border-white/10 bg-white/[0.03]'}`}>
+                      <div className="shrink-0 rounded-lg bg-black/30 p-1"><PartIcon id={id} size={52} animate /></div>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-baseline justify-between gap-2"><b className="text-stone-100">{p.name}</b><span className="text-[10px] uppercase tracking-wider text-stone-500">{p.catName}{p.shop && p.shop.tier > 1 ? ` · tier ${p.shop.tier}` : ''}</span></div>
+                        <div className="mb-1 text-[11px] text-stone-400">{p.desc}</div>
+                        <PartTraits id={id} compact />
+                        {p.kind === 'loco' && <LocoTerrain id={id} />}
+                        <div className="mt-1 text-[10px] text-stone-500">Build cost: <CostView cost={p.cost} game={game} /></div>
+                        <div className="mt-1.5 flex items-center gap-1.5">
+                          {k ? (
+                            <>
+                              <span className="text-xs font-bold text-emerald-300">✓ Blueprint known</span>
+                              {p.kind === 'module' && (
+                                <Btn active={planned} onClick={() => { setFitPart(id); setFitSite(null); refresh(); }} title="Choose a fitting site on your caravan and fit this part here">🔧 Fit to my caravan</Btn>
+                              )}
+                              <Btn active={pinned} onClick={() => { game.togglePin(id); refresh(); }} title="Add to wishlist">📌 {pinned ? 'Pinned' : 'Pin'}</Btn>
+                            </>
+                          ) : (
+                            <>
+                              <Btn active disabled={game.coins < price} onClick={() => { game.buyBlueprint(town, id); refresh(); }}>Learn for 🪙{fmtNum(price)}</Btn>
+                              <Btn active={pinned} onClick={() => { game.togglePin(id); refresh(); }} title="Add to wishlist">📌 {pinned ? 'Pinned' : 'Pin'}</Btn>
+                            </>
+                          )}
+                        </div>
+                      </div>
                     </div>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
+                  );
+                })}
+              </div>
+            </>
+          )}
         </>
       )}
 
@@ -236,7 +270,7 @@ export function TownPanel({ game, onClose }: { game: Game; onClose: () => void }
               <div className="overflow-x-auto">
                 <table className="w-full text-xs">
                   <thead className="text-left uppercase tracking-wider text-stone-500">
-                    <tr><th className="py-1">Town</th><th>Kind</th><th>Biome</th><th>Dist</th><th>Places</th>{seenRes.map((r) => <th key={r} title={RES_INFO[r].name}>{RES_INFO[r].icon}</th>)}<th>Workshop</th><th></th></tr>
+                    <tr><th className="py-1">Town</th><th>Kind</th><th>Biome</th><th>Dist</th><th>Places</th>{seenRes.map((r) => <th key={r} title={RES_INFO[r].name}>{RES_INFO[r].icon}</th>)}<th>Blueprints</th><th></th></tr>
                   </thead>
                   <tbody>
                     {shownTowns.map(({ k, kt }) => {

@@ -96,6 +96,16 @@ export function Workbench({ game, pick, sel, hover, preview, setPick, setSel, se
           ctx.restore();
         }
       }
+      // ghost of the planned part at its reserved fitting site (a work order)
+      const goal = game.goal;
+      if (goal && goal.kind === 'module' && typeof goal.site === 'number' && game.validSite(goal.site) && !game.grid[goal.site] && goal.site !== hv) {
+        const p = game.cellLocal(goal.site);
+        ctx.save(); ctx.globalAlpha = 0.5 + 0.2 * Math.sin(t * 4); ctx.translate(p.x, p.y);
+        ctx.strokeStyle = '#fcd34d'; ctx.lineWidth = 0.35; ctx.strokeRect(-CELL/2 + 0.3, -CELL/2 + 0.3, CELL - 0.6, CELL - 0.6);
+        ctx.globalAlpha = 0.45;
+        drawPart(ctx, goal.id, CELL - 0.6, t);
+        ctx.restore();
+      }
       ctx.restore();
       ctx.fillStyle = 'rgba(252,211,77,0.75)'; ctx.font = '700 11px ui-rounded, system-ui'; ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
       ctx.fillText('FRONT ➜', W - 12, H / 2);

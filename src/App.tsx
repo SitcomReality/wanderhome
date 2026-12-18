@@ -10,6 +10,7 @@ import { useGameLoop } from './app/useGameLoop';
 import { useSessionKeeper } from './app/useSessionKeeper';
 import { useHotkeys } from './app/useHotkeys';
 import { HUD, ModalKind } from './components/hud/HUD';
+import { CommandPalette } from './components/command/CommandPalette';
 import { Workshop } from './components/workshop/Workshop';
 import { TownPanel } from './components/town/TownPanel';
 import { Stores } from './components/town/Stores';
@@ -28,6 +29,8 @@ export default function App() {
   const [title, setTitle] = useState(true);
   const [seed, setSeed] = useState(() => (boot.hadSave ? randomSeed() : boot.game.seedStr));
   const [modal, setModal] = useState<ModalKind | null>(null);
+  const [palette, setPalette] = useState(false);
+  const [preselectPart, setPreselectPart] = useState<string | null>(null);
   const [offline, setOffline] = useState<Report | null>(null);
   const [welcome] = useState(() => WELCOME_LINES[(Math.random() * WELCOME_LINES.length) | 0]);
   const [uiHidden, setUiHidden] = useState(false);
@@ -58,7 +61,14 @@ export default function App() {
     openModal(m);
   }, [openModal]);
   const toggleUi = useCallback(() => { setUiHidden((h) => !h); setModal(null); }, []);
-  useHotkeys(gameRef, playingRef, toggleModal, toggleUi);
+  const openPanel = useCallback((m: ModalKind) => { setPalette(false); setUiHidden(false); setModal(m); }, []);
+  const closePalette = useCallback(() => setPalette(false), []);
+  const togglePalette = useCallback(() => {
+    setUiHidden(false);
+    setModal(null);
+    setPalette((p) => !p);
+  }, []);
+  useHotkeys(gameRef, playingRef, toggleModal, toggleUi, togglePalette, palette);
 
   const onCanvasClick = useCallback((e: React.MouseEvent<HTMLCanvasElement>) => {
     if (!playingRef.current) return;
@@ -130,8 +140,17 @@ export default function App() {
         </>
       )}
       {playing && modal === 'stores' && <Stores game={game} onClose={close} />}
-      {playing && modal === 'garage' && <Workshop game={game} onClose={close} />}
+      {playing && modal === 'garage' && <Workshop game={game} onClose={() => { close(); setPreselectPart(null); }} preselectPart={preselectPart} />}
       {playing && modal === 'trade' && <TownPanel game={game} onClose={close} />}
+      {playing && palette && (
+        <CommandPalette
+          game={game}
+          openPanel={openPanel}
+          closePalette={closePalette}
+          selectPart={(id) => { setPreselectPart(id); openPanel('garage'); }}
+          hideUi={toggleUi}
+        />
+      )}
       {playing && modal === 'settings' && <Settings game={game} onClose={close} onNewGame={newGame} />}
       {playing && modal === 'memories' && <Memories game={game} tick={tick} onClose={close} />}
       {playing && modal === 'legacy' && <FamilyPanel game={game} tick={tick} onClose={close} onRetire={retire} />}
