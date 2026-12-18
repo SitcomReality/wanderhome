@@ -110,6 +110,7 @@ export function fitWorkOrder(g: Game, town: Town, order: WorkOrder): { ok: true;
   // confirmed replacement of a different plan is cleared by the caller.
   for (const [r, n] of Object.entries(holdUse)) g.res[r] -= (n ?? 0);
   g.grid[order.site] = order.part;
+  g.recentParts = [order.part, ...g.recentParts.filter((x) => x !== order.part)].slice(0, 8);
   g.computeStats();
   completeGoal(g, 'module', order.part);
   sfx('buy');

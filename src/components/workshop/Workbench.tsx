@@ -10,15 +10,18 @@ import { activeCell, benchScale } from './util';
 
 export interface WorkbenchProps {
   game: Game; pick: string | null; pickLocker: boolean; sel: number | null; hover: number | null; preview: { st: Stats } | null;
+  siteFocus: number | null; setSiteFocus: (n: number | null) => void;
   setPick: (id: string | null) => void; setPickLocker: (v: boolean) => void; setSel: (n: number | null) => void; setHover: (n: number | null) => void; refresh: () => void;
 }
-export function Workbench({ game, pick, pickLocker, sel, hover, preview, setPick, setPickLocker, setSel, setHover, refresh }: WorkbenchProps) {
+export function Workbench({ game, pick, pickLocker, sel, hover, preview, siteFocus, setSiteFocus, setPick, setPickLocker, setSel, setHover, refresh }: WorkbenchProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
   const stateRef = useRef({ pick, sel });
   stateRef.current = { pick, sel };
   const previewRef = useRef(preview);
   previewRef.current = preview;
+  const siteFocusRef = useRef<number | null>(siteFocus);
+  siteFocusRef.current = siteFocus;
   const active = (idx: number) => activeCell(game, idx);
   const selDef = sel !== null && game.grid[sel] ? MOD[game.grid[sel]!] : null;
 
@@ -60,6 +63,7 @@ export function Workbench({ game, pick, pickLocker, sel, hover, preview, setPick
       const { pick: pk, sel: sl } = stateRef.current;
       const hv = hoverRef.current;
       const pv = previewRef.current;
+      const sf = siteFocusRef.current;
       const changes: { idx: number; label: string }[] = [];
       for (let gy = 0; gy < game.gridH; gy++) for (let gx = 0; gx < game.gridW; gx++) {
         const idx = gy * GRID_MAX_W + gx;
@@ -100,6 +104,10 @@ export function Workbench({ game, pick, pickLocker, sel, hover, preview, setPick
         }
         if (idx === sl) { ctx.strokeStyle = '#fcd34d'; ctx.lineWidth = 0.6; ctx.strokeRect(x + 0.3, y + 0.3, CELL - 0.6, CELL - 0.6); }
         else if (idx === hv) { ctx.strokeStyle = 'rgba(255,255,255,0.9)'; ctx.lineWidth = 0.4; ctx.strokeRect(x + 0.3, y + 0.3, CELL - 0.6, CELL - 0.6); }
+        else if (idx === sf) {
+          ctx.setLineDash([1.4, 1.4]); ctx.strokeStyle = '#7fd1e8'; ctx.lineWidth = 0.55;
+          ctx.strokeRect(x + 0.3, y + 0.3, CELL - 0.6, CELL - 0.6); ctx.setLineDash([]);
+        }
       }
       // ghost of pick / moved part — only where the site rule would accept it
       if (hv !== null && active(hv)) {
@@ -181,23 +189,30 @@ export function Workbench({ game, pick, pickLocker, sel, hover, preview, setPick
   };
   const onClick = (e: React.MouseEvent<HTMLCanvasElement>) => {
     const idx = cellAt(e);
-    if (idx === null) { setSel(null); return; }
+    if (idx === null) { setSel(null); setSiteFocus(null); return; }
     const id = game.grid[idx];
     if (sel !== null) {
       if (sel !== idx) game.moveModule(sel, idx);
-      setSel(null); refresh(); return;
+      setSel(null); setSiteFocus(null); refresh(); return;
     }
     if (pick && !id) {
       const placed = pickLocker ? game.installPart(idx, pick) : game.placeModule(idx, pick);
       if (placed) {
+        setSiteFocus(null);
         refresh();
         if (pickLocker && !(game.locker[pick] ?? 0)) { setPick(null); setPickLocker(false); }
         else if (!pickLocker && !game.canAfford(MOD[pick].cost)) setPick(null);
+      } else {
+        setSiteFocus(idx);
       }
       return;
     }
-    if (id) { setSel(idx); setPick(null); setPickLocker(false); }
+    if (id) { setSel(idx); setPick(null); setPickLocker(false); setSiteFocus(null); return; }
+    // An empty cell click with nothing held selects that fitting so the catalogue can lead
+    // with parts that fit its kind of space.
+    setSel(null); setSiteFocus(idx); refresh();
   };
+  const focusSite = siteFocus !== null && active(siteFocus) && !game.grid[siteFocus] ? siteFocus : null;
 
   return (
     <div ref={wrapRef} className="relative min-h-[220px] flex-1">
@@ -213,13 +228,15 @@ export function Workbench({ game, pick, pickLocker, sel, hover, preview, setPick
           hoverRef.current = null;
           if (!flushRef.current) flushRef.current = requestAnimationFrame(flushHover);
         }}
-        onContextMenu={(e) => { e.preventDefault(); setPick(null); setPickLocker(false); setSel(null); }} />
+        onContextMenu={(e) => { e.preventDefault(); setPick(null); setPickLocker(false); setSel(null); setSiteFocus(null); }} />
       <div className="pointer-events-none absolute left-3 top-3 rounded-lg bg-black/50 px-2 py-1 text-[11px] text-stone-300">
         {FRAMES.find((f) => f.id === game.frame)?.name} · {LOCOS.find((l) => l.id === game.loco)?.name} · {game.gridW}×{game.gridH}
       </div>
-      {(pick || sel !== null) && (
+      {(pick || sel !== null || focusSite !== null) && (
         <div className="pointer-events-none absolute bottom-3 left-1/2 -translate-x-1/2 rounded-full bg-black/70 px-3 py-1 text-xs text-amber-100">
-          {pick ? <>Placing <b>{MOD[pick].name}</b>: click an empty cell{hoverPlaceBad ? ' — not that one, it needs a hull-edge spot' : ''} · right-click to cancel</> : <>Moving <b>{selDef?.name}</b>: click a cell to swap{hoverMoveBad ? ' — that swap doesn’t fit there' : ''} · right-click to cancel</>}
+          {pick ? <>Placing <b>{MOD[pick].name}</b>: click an empty cell{hoverPlaceBad ? ' — not that one, it needs a hull-edge spot' : ''} · right-click to cancel</>
+            : sel !== null ? <>Moving <b>{selDef?.name}</b>: click a cell to swap{hoverMoveBad ? ' — that swap doesn’t fit there' : ''} · right-click to cancel</>
+              : <>Fitting <b>{game.siteName(focusSite!)}</b>: the catalogue leads with parts that fit here · right-click to clear</>}
         </div>
       )}
     </div>

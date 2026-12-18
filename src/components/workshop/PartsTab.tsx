@@ -1,7 +1,7 @@
-// Workshop side panel: the parts you know how to build, plus the locker of finished parts.
-// Views: Buildable (default), My locker, All designs.
+// Workshop side panel: the parts you know how to build, the locker of finished parts, and
+// the catalogue of every design. Views remember their last state in game.uiPrefs.workshop.
 import { useState } from 'react';
-import { CAT_INFO, MOD, ModCat, PART } from '../../content/index';
+import { CAT_INFO, MOD, ModCat } from '../../content/index';
 import type { Game } from '../../game/engine';
 import { PartTraits } from '../common/PartInfo';
 import { Btn, CostView, PartIcon } from '../common/ui';
@@ -10,16 +10,50 @@ import { WorkOrderPanel } from './WorkOrder';
 
 type ShelfView = 'locker' | 'buildable' | 'all';
 
-export function PartsTab({ game, pick, setPick, setPickLocker, setSel, refresh }: { game: Game; pick: string | null; setPick: (id: string | null) => void; setPickLocker: (v: boolean) => void; setSel: (n: number | null) => void; refresh: () => void }) {
-  const [view, setView] = useState<ShelfView>('buildable');
-  const [cat, setCat] = useState<ModCat | 'all'>('all');
+export function PartsTab({ game, pick, setPick, setPickLocker, setSel, refresh, siteFocus, setSiteFocus }: {
+  game: Game;
+  pick: string | null;
+  setPick: (id: string | null) => void;
+  setPickLocker: (v: boolean) => void;
+  setSel: (n: number | null) => void;
+  refresh: () => void;
+  siteFocus: number | null;
+  setSiteFocus: (n: number | null) => void;
+}) {
+  const saved = game.uiPrefs.workshop ?? {};
+  const [view, setViewState] = useState<ShelfView>(() => saved.view === 'locker' || saved.view === 'all' ? saved.view : 'buildable');
+  const [cat, setCatState] = useState<ModCat | 'all'>(() => (saved.cat === 'all' || (saved.cat && CAT_INFO[saved.cat as ModCat] && saved.cat !== 'core') ? saved.cat as ModCat | 'all' : 'all'));
+  const [query, setQueryState] = useState(saved.query ?? '');
   const [salvageId, setSalvageId] = useState<string | null>(null);
   const [fitPart, setFitPart] = useState<string | null>(null);
   const [fitSite, setFitSite] = useState<number | null>(null);
+  const savePref = (patch: { view?: ShelfView; cat?: ModCat | 'all'; query?: string }) => {
+    game.uiPrefs.workshop = { ...(game.uiPrefs.workshop ?? {}), ...patch };
+  };
+  const setView = (v: ShelfView) => { setViewState(v); savePref({ view: v }); };
+  const setCat = (c: ModCat | 'all') => { setCatState(c); savePref({ cat: c }); };
+  const setQuery = (q: string) => { setQueryState(q); savePref({ query: q }); };
+
   const active = (idx: number) => activeCell(game, idx);
-  const knownMods = game.known.filter((id) => PART[id]?.kind === 'module');
-  const cats = (Object.keys(CAT_INFO) as ModCat[]).filter((c) => c !== 'core' && knownMods.some((id) => MOD[id].cat === c));
-  const shownMods = knownMods.filter((id) => cat === 'all' || MOD[id].cat === cat).sort((a, b) => MOD[a].cat.localeCompare(MOD[b].cat));
+  const focusSite = siteFocus !== null && active(siteFocus) && !game.grid[siteFocus] ? siteFocus : null;
+  const fitsHere = (id: string) => focusSite === null || game.siteFits(focusSite, id);
+  const q = query.trim().toLowerCase();
+  const matches = (id: string) => {
+    const m = MOD[id];
+    if (!m) return false;
+    if (!q) return true;
+    return m.name.toLowerCase().includes(q) || m.desc.toLowerCase().includes(q) || m.id.toLowerCase().includes(q) || CAT_INFO[m.cat].name.toLowerCase().includes(q);
+  };
+  const catOk = (id: string) => cat === 'all' || MOD[id]?.cat === cat;
+  const fitsFirst = (a: string, b: string) => Number(fitsHere(b)) - Number(fitsHere(a));
+  const cats = (Object.keys(CAT_INFO) as ModCat[]).filter((c) => c !== 'core');
+  const knownMods = game.known.filter((id) => MOD[id] && MOD[id].cat !== 'core');
+  const shownMods = knownMods
+    .filter((id) => catOk(id) && matches(id))
+    .sort((a, b) => fitsFirst(a, b) || MOD[a].cat.localeCompare(MOD[b].cat) || MOD[a].name.localeCompare(MOD[b].name));
+  const allMods = Object.values(MOD)
+    .filter((m) => m.cat !== 'core' && catOk(m.id) && matches(m.id))
+    .sort((a, b) => fitsFirst(a.id, b.id) || a.name.localeCompare(b.name));
 
   // How many copies of each part are installed, in one pass over the grid.
   const counts: Record<string, number> = {};
@@ -29,12 +63,34 @@ export function PartsTab({ game, pick, setPick, setPickLocker, setSel, refresh }
   }
   const lockerIds = Object.keys(game.locker)
     .filter((id) => MOD[id] && (game.locker[id] ?? 0) > 0)
-    .sort((a, b) => (game.locker[b] ?? 0) - (game.locker[a] ?? 0) || a.localeCompare(b));
+    .sort((a, b) => fitsFirst(a, b) || (game.locker[b] ?? 0) - (game.locker[a] ?? 0) || a.localeCompare(b));
+  const shownLocker = lockerIds.filter((id) => catOk(id) && matches(id));
   const docked = game.docked;
 
   const placeLocker = (id: string) => { setPick(id); setPickLocker(true); setSel(null); refresh(); };
   const salvageLocker = (id: string) => { setSalvageId(id); refresh(); };
   const confirmSalvageLocker = (id: string) => { game.salvageLockerPart(id); setSalvageId(null); refresh(); };
+  const pickBuild = (id: string) => {
+    setPickLocker(false);
+    setPick(pick === id ? null : id);
+    setSel(null);
+    refresh();
+  };
+  const pickRecent = (id: string) => {
+    if ((game.locker[id] ?? 0) > 0) placeLocker(id);
+    else if (game.known.includes(id)) pickBuild(id);
+  };
+  const plannedBadge = (id: string) => {
+    if (!(game.goal?.kind === 'module' && game.goal.id === id)) return null;
+    const where = typeof game.goal.site === 'number' ? ` at the ${game.siteName(game.goal.site)}` : '';
+    return <span className="text-[10px] font-bold text-amber-300" title="Planned build">🎯 planned{where}</span>;
+  };
+  const fitBadge = (id: string) => {
+    if (focusSite === null) return null;
+    return fitsHere(id)
+      ? <span className="text-[10px] font-bold text-emerald-300" title={`Fits the ${game.siteName(focusSite)}`}>✓ fits here</span>
+      : <span className="text-[10px] font-bold text-rose-300" title="This part needs a hull-edge/rail cell">✕ needs a rail</span>;
+  };
 
   const rowActions = (id: string) => {
     const m = MOD[id];
@@ -66,29 +122,76 @@ export function PartsTab({ game, pick, setPick, setPickLocker, setSel, refresh }
     );
   }
 
-  const shelf = (label: string, onClick: () => void, activeView: ShelfView) => (
-    <button onClick={onClick}
-      className={`rounded-lg border px-2.5 py-1 text-xs font-bold transition ${view === activeView ? 'bg-amber-400 text-stone-900 border-amber-400' : 'border-white/15 text-stone-400 hover:bg-white/10 hover:text-stone-200'}`}
+  const shelf = (label: string, target: ShelfView) => (
+    <button onClick={() => setView(target)} aria-pressed={view === target}
+      className={`rounded-lg border px-2.5 py-1 text-xs font-bold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300/50 ${view === target ? 'bg-amber-400 text-stone-900 border-amber-400' : 'border-white/15 text-stone-400 hover:bg-white/10 hover:text-stone-200'}`}
     >
       {label}
     </button>
   );
 
+  const recentIds = game.recentParts.filter((id) => MOD[id] && (game.known.includes(id) || (game.locker[id] ?? 0) > 0)).slice(0, 6);
+  const recentStrip = recentIds.length > 0 && view !== 'locker' ? (
+    <div className="mb-2 rounded-xl border border-white/10 bg-white/[0.02] p-2">
+      <div className="mb-1 text-[10px] font-black uppercase tracking-wider text-stone-400">Recently built / used</div>
+      <div className="flex flex-wrap gap-1">
+        {recentIds.map((id) => (
+          <button key={id} data-recent={id} type="button" title={MOD[id].name}
+            onClick={() => pickRecent(id)}
+            className="flex items-center gap-1 rounded-lg border border-white/10 bg-black/20 px-1.5 py-0.5 text-[10px] text-stone-300 hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300/50">
+            <PartIcon id={id} size={20} />
+            <span className="max-w-[110px] truncate">{MOD[id].name}</span>
+          </button>
+        ))}
+      </div>
+    </div>
+  ) : null;
+
   return (
     <>
       <div className="mb-2 flex flex-wrap items-center gap-1">
-        {shelf('📦 My locker', () => setView('locker'), 'locker')}
-        {shelf('🛠️ Buildable', () => setView('buildable'), 'buildable')}
-        {shelf('📖 All designs', () => setView('all'), 'all')}
+        {shelf('📦 My locker', 'locker')}
+        {shelf('🛠️ Buildable', 'buildable')}
+        {shelf('📖 All designs', 'all')}
       </div>
+
+      <label className="mb-2 block text-[9px] font-bold uppercase tracking-wider text-stone-500">
+        Search parts
+        <input
+          aria-label="Search parts"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          placeholder="Name, description or category…"
+          className="mt-0.5 w-full rounded-lg border border-white/10 bg-black/30 px-2 py-1 text-xs font-normal text-stone-100 outline-none placeholder:text-stone-600 focus:border-amber-300 focus-visible:ring-2 focus-visible:ring-amber-300/40"
+        />
+      </label>
+      <div className="mb-2 flex flex-wrap gap-1">
+        <button type="button" aria-pressed={cat === 'all'} onClick={() => setCat('all')} className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300/50 ${cat === 'all' ? 'bg-stone-200 text-stone-900' : 'bg-white/5 text-stone-300'}`}>All categories</button>
+        {cats.map((c) => (
+          <button type="button" key={c} aria-pressed={cat === c} onClick={() => setCat(c)} className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300/50 ${cat === c ? 'text-stone-900' : 'bg-white/5 text-stone-300'}`} style={cat === c ? { background: CAT_INFO[c].color } : undefined}>{CAT_INFO[c].name}</button>
+        ))}
+      </div>
+      {cat !== 'all' && <p className="mb-2 text-[11px] text-stone-500">{CAT_INFO[cat].blurb}</p>}
+
+      {focusSite !== null && (
+        <div className="mb-2 rounded-lg border border-sky-300/25 bg-sky-400/10 p-2 text-[11px] text-sky-100">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span>Fitting at <b>{game.siteName(focusSite)}</b> — parts that fit here are listed first.</span>
+            <button type="button" onClick={() => setSiteFocus(null)} className="rounded border border-sky-300/25 px-1.5 py-0.5 text-[10px] font-bold hover:bg-sky-400/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300/50">Clear fitting</button>
+          </div>
+        </div>
+      )}
+      {recentStrip}
 
       {/* ---- My locker: finished parts you own ---- */}
       {view === 'locker' && (
         <div className="space-y-1.5">
           {lockerIds.length === 0 ? (
             <p className="mb-2 text-[11px] text-stone-500">Your locker is empty. Buy finished parts in a town workshop, or receive one as a gift. They wait here until you fit them.</p>
+          ) : shownLocker.length === 0 ? (
+            <p className="mb-2 text-[11px] text-stone-500">No locker parts match these filters.</p>
           ) : null}
-          {lockerIds.map((id) => {
+          {shownLocker.map((id) => {
             const m = MOD[id];
             const count = game.locker[id] ?? 0;
             const installed = counts[id] ?? 0;
@@ -104,10 +207,12 @@ export function PartsTab({ game, pick, setPick, setPickLocker, setSel, refresh }
               >
                 <div className="shrink-0 rounded-lg bg-black/30 p-0.5" style={{ boxShadow: `inset 0 0 0 1px ${CAT_INFO[m.cat].color}55` }}><PartIcon id={id} size={42} animate={on} /></div>
                 <div className="min-w-0 flex-1">
-                  <div className="flex items-baseline justify-between gap-2">
+                  <div className="flex flex-wrap items-baseline justify-between gap-2">
                     <span className="text-sm font-bold text-stone-100">{m.name}</span>
                     <span className="text-[10px] font-bold text-stone-400">×{count}</span>
                     {installed > 0 && <span className="text-[10px] font-bold text-emerald-300" title="Fitted on your caravan">✓ installed ×{installed}</span>}
+                    {plannedBadge(id)}
+                    {fitBadge(id)}
                   </div>
                   <div className="mb-1 text-[11px] text-stone-400">{m.desc}</div>
                   <div className="flex items-center gap-1.5 text-[10px]">
@@ -160,31 +265,24 @@ export function PartsTab({ game, pick, setPick, setPickLocker, setSel, refresh }
               </div>
             </div>
           )}
-          <div className="mb-2 flex flex-wrap gap-1">
-            <button onClick={() => setCat('all')} className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${cat === 'all' ? 'bg-stone-200 text-stone-900' : 'bg-white/5 text-stone-300'}`}>All</button>
-            {cats.map((c) => (
-              <button key={c} onClick={() => setCat(c)} className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${cat === c ? 'text-stone-900' : 'bg-white/5 text-stone-300'}`} style={cat === c ? { background: CAT_INFO[c].color } : undefined}>{CAT_INFO[c].name}</button>
-            ))}
-          </div>
-          {cat !== 'all' && <p className="mb-2 text-[11px] text-stone-500">{CAT_INFO[cat].blurb}</p>}
           <div className="space-y-1.5">
+            {shownMods.length === 0 && <p className="text-[11px] text-stone-500">No known designs match these filters.</p>}
             {shownMods.map((id) => {
               const m = MOD[id];
               const on = pick === id;
-              const planned = game.goal?.kind === 'module' && game.goal.id === id;
               const count = counts[id] ?? 0;
-              const choose = () => { setPickLocker(false); setPick(on ? null : id); setSel(null); };
-              const plannedSite = planned && typeof game.goal?.site === 'number' ? ` at the ${game.siteName(game.goal.site)}` : '';
+              const choose = () => pickBuild(id);
               return (
-                <div key={id} role="button" tabIndex={0} onClick={choose}
+                <div key={id} role="button" tabIndex={0} data-part={id} onClick={choose}
                   onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); choose(); } }}
-                  className={`flex w-full cursor-pointer items-start gap-2.5 rounded-xl border p-2 text-left transition ${on ? 'border-emerald-300/70 bg-emerald-400/10' : 'border-white/8 bg-white/[0.03] hover:bg-white/[0.07]'}${planned ? ' border-amber-300/40 bg-amber-400/[0.05]' : ''}`}>
+                  className={`flex w-full cursor-pointer items-start gap-2.5 rounded-xl border p-2 text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300/50 ${on ? 'border-emerald-300/70 bg-emerald-400/10' : 'border-white/8 bg-white/[0.03] hover:bg-white/[0.07]'}${game.goal?.kind === 'module' && game.goal.id === id ? ' border-amber-300/40 bg-amber-400/[0.05]' : ''}`}>
                   <div className="shrink-0 rounded-lg bg-black/30 p-0.5" style={{ boxShadow: `inset 0 0 0 1px ${CAT_INFO[m.cat].color}55` }}><PartIcon id={id} size={42} animate={on} /></div>
                   <div className="min-w-0 flex-1">
-                    <div className="flex items-baseline justify-between gap-2">
+                    <div className="flex flex-wrap items-baseline justify-between gap-2">
                       <span className="text-sm font-bold text-stone-100">{m.name}</span>
                       {count > 0 && <span className="text-[10px] text-stone-500">×{count}</span>}
-                      {planned && <span className="text-[10px] font-bold text-amber-300" title="Planned build">🎯 planned{plannedSite}</span>}
+                      {plannedBadge(id)}
+                      {fitBadge(id)}
                     </div>
                     <div className="mb-1 text-[11px] text-stone-400">{m.desc}</div>
                     <PartTraits id={id} compact />
@@ -205,53 +303,51 @@ export function PartsTab({ game, pick, setPick, setPickLocker, setSel, refresh }
         <div className="space-y-1.5">
           <p className="mb-2 text-[11px] text-stone-500">Every module design. Known ones can be built; locker ones can be placed; unknown ones need a blueprint first.</p>
           <div className="space-y-1">
-            {Object.values(MOD)
-              .filter((m) => m.cat !== 'core')
-              .sort((a, b) => a.name.localeCompare(b.name))
-              .map((m) => {
-                const id = m.id;
-                const known = game.known.includes(id);
-                const installed = counts[id] ?? 0;
-                const inLocker = (game.locker[id] ?? 0) > 0;
-                const on = pick === id;
-                return (
-                  <div key={id} role="button" tabIndex={0}
-                    onClick={() => {
-                      if (inLocker) { placeLocker(id); return; }
-                      if (!known) return;
-                      setPickLocker(false);
-                      setPick(on ? null : id);
-                      setSel(null);
-                      refresh();
-                    }}
-                    onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); if (inLocker) { placeLocker(id); return; } if (!known) return; setPickLocker(false); setPick(on ? null : id); setSel(null); refresh(); } }}
-                    className={`flex w-full cursor-pointer items-start gap-2.5 rounded-xl border p-2 text-left transition ${on ? 'border-emerald-300/70 bg-emerald-400/10' : 'border-white/8 bg-white/[0.03] hover:bg-white/[0.07]'}`}>
-                    <div className="shrink-0 rounded-lg bg-black/30 p-0.5" style={{ boxShadow: `inset 0 0 0 1px ${CAT_INFO[m.cat].color}55` }}><PartIcon id={id} size={36} animate={on} /></div>
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-baseline justify-between gap-2">
-                        <span className="text-sm font-bold text-stone-100">{m.name}</span>
-                        {known ? <span className="text-[10px] font-bold text-emerald-300">✓ known</span> : <span className="text-[10px] font-bold text-rose-300">unknown blueprint</span>}
-                        {installed > 0 && <span className="text-[10px] font-bold text-emerald-300">fitted ×{installed}</span>}
-                        {inLocker && installed === 0 && <span className="text-[10px] font-bold text-stone-300">in locker ×{game.locker[id]}</span>}
-                      </div>
-                      <div className="mb-1 text-[11px] text-stone-400">{m.desc}</div>
-                      <PartTraits id={id} compact />
-                      <div className="mt-1 flex flex-wrap items-center gap-1.5">
-                        {inLocker ? (
-                          <Btn onClick={() => { placeLocker(id); }}>Place from locker</Btn>
-                        ) : known ? (
-                          <>
-                            <CostView cost={m.cost} game={game} />
-                            <Btn onClick={() => { setPickLocker(false); setPick(on ? null : id); setSel(null); refresh(); }}>Build</Btn>
-                          </>
-                        ) : (
-                          <span className="text-[10px] text-stone-500">Learn the blueprint in a town workshop</span>
-                        )}
-                      </div>
+            {allMods.length === 0 && <p className="text-[11px] text-stone-500">No designs match these filters.</p>}
+            {allMods.map((m) => {
+              const id = m.id;
+              const known = game.known.includes(id);
+              const installed = counts[id] ?? 0;
+              const inLocker = (game.locker[id] ?? 0) > 0;
+              const on = pick === id;
+              const canAct = inLocker || known;
+              const choose = () => {
+                if (inLocker) { placeLocker(id); return; }
+                if (known) pickBuild(id);
+              };
+              return (
+                <div key={id} data-part={id} role={canAct ? 'button' : undefined} tabIndex={canAct ? 0 : undefined}
+                  onClick={choose}
+                  onKeyDown={(e) => { if (canAct && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); choose(); } }}
+                  className={`flex w-full items-start gap-2.5 rounded-xl border p-2 text-left transition ${canAct ? 'cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300/50' : ''} ${on ? 'border-emerald-300/70 bg-emerald-400/10' : 'border-white/8 bg-white/[0.03] hover:bg-white/[0.07]'}`}>
+                  <div className="shrink-0 rounded-lg bg-black/30 p-0.5" style={{ boxShadow: `inset 0 0 0 1px ${CAT_INFO[m.cat].color}55` }}><PartIcon id={id} size={36} animate={on} /></div>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-baseline justify-between gap-2">
+                      <span className="text-sm font-bold text-stone-100">{m.name}</span>
+                      {known ? <span className="text-[10px] font-bold text-emerald-300">✓ known</span> : <span className="text-[10px] font-bold text-rose-300">unknown blueprint</span>}
+                      {installed > 0 && <span className="text-[10px] font-bold text-emerald-300">fitted ×{installed}</span>}
+                      {inLocker && installed === 0 && <span className="text-[10px] font-bold text-stone-300">in locker ×{game.locker[id]}</span>}
+                      {plannedBadge(id)}
+                      {fitBadge(id)}
+                    </div>
+                    <div className="mb-1 text-[11px] text-stone-400">{m.desc}</div>
+                    <PartTraits id={id} compact />
+                    <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                      {inLocker ? (
+                        <Btn onClick={() => { placeLocker(id); }}>Place from locker</Btn>
+                      ) : known ? (
+                        <>
+                          <CostView cost={m.cost} game={game} />
+                          <Btn onClick={() => pickBuild(id)}>Build</Btn>
+                        </>
+                      ) : (
+                        <span className="text-[10px] text-stone-500">Learn the blueprint in a town workshop</span>
+                      )}
                     </div>
                   </div>
-                );
-              })}
+                </div>
+              );
+            })}
           </div>
         </div>
       )}

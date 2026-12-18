@@ -5,6 +5,7 @@
 import { memo, useCallback, useEffect, useMemo, useState } from 'react';
 import { MOD } from '../../content/index';
 import type { Game } from '../../game/engine';
+import type { PanelPrefs } from '../../game/core/types';
 import { Stats, computeStats } from '../../game/vehicleStats';
 import { ChassisTab } from './ChassisTab';
 import { Inspector } from './Inspector';
@@ -17,16 +18,20 @@ import { activeCell } from './util';
 type Tab = 'parts' | 'chassis' | 'leads';
 
 function WorkshopComponent({ game, onClose, preselectPart }: { game: Game; onClose: () => void; preselectPart?: string | null }) {
-  const [tab, setTab] = useState<Tab>('parts');
+  const savedPrefs = game.uiPrefs.workshop ?? {};
+  const [tab, setTabState] = useState<Tab>(() => (savedPrefs.tab === 'chassis' || savedPrefs.tab === 'leads' || savedPrefs.tab === 'parts' ? savedPrefs.tab : 'parts'));
   const [pick, setPick] = useState<string | null>(null);
   const [pickLocker, setPickLocker] = useState<boolean>(false);
   const [sel, setSel] = useState<number | null>(null);
+  const [siteFocus, setSiteFocus] = useState<number | null>(null);
   const [hover, setHover] = useState<number | null>(null);
   const [appliedPreselect, setAppliedPreselect] = useState<string | null>(null);
   const [, force] = useState(0);
   // Stable callback: memo bails on parent re-renders, so this must not change identity.
   const refresh = useCallback(() => force((n) => n + 1), []);
   const active = (idx: number) => activeCell(game, idx);
+  const savePref = (patch: Partial<PanelPrefs>) => { game.uiPrefs.workshop = { ...(game.uiPrefs.workshop ?? {}), ...patch }; };
+  const setTab = (t: Tab) => { setTabState(t); savePref({ tab: t }); };
 
   // Open the Parts tab and pick a part sent in from the command palette.
   useEffect(() => {
@@ -74,7 +79,7 @@ function WorkshopComponent({ game, onClose, preselectPart }: { game: Game; onClo
         <div className="grid min-h-0 flex-1 grid-rows-[minmax(220px,1fr)_auto] lg:grid-cols-[1fr_400px] lg:grid-rows-1">
           {/* workbench */}
           <div className="flex min-h-0 flex-col">
-            <Workbench game={game} pick={pick} pickLocker={pickLocker} setPick={setPick} setPickLocker={setPickLocker} sel={sel} hover={hover} preview={preview} setSel={setSel} setHover={setHover} refresh={refresh} />
+            <Workbench game={game} pick={pick} pickLocker={pickLocker} setPick={setPick} setPickLocker={setPickLocker} sel={sel} hover={hover} siteFocus={siteFocus} setSiteFocus={setSiteFocus} preview={preview} setSel={setSel} setHover={setHover} refresh={refresh} />
             {/* inspector + spec sheet */}
             <div className="grid gap-3 border-t border-white/10 bg-black/20 p-3 md:grid-cols-2">
               <Inspector game={game} focusEff={focusEff} pick={pick} sel={sel} setSel={setSel} refresh={refresh} />
@@ -84,7 +89,7 @@ function WorkshopComponent({ game, onClose, preselectPart }: { game: Game; onClo
 
           {/* side panel */}
           <div className="min-h-0 overflow-y-auto border-l border-white/10 bg-[#1c1922] p-3">
-            {tab === 'parts' && <PartsTab game={game} pick={pick} setPick={setPick} setPickLocker={setPickLocker} setSel={setSel} refresh={refresh} />}
+            {tab === 'parts' && <PartsTab game={game} pick={pick} setPick={setPick} setPickLocker={setPickLocker} setSel={setSel} refresh={refresh} siteFocus={siteFocus} setSiteFocus={setSiteFocus} />}
 
             {tab === 'chassis' && <ChassisTab game={game} refresh={refresh} />}
 
