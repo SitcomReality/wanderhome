@@ -240,15 +240,95 @@ function clusterHouses(g: Game, anchor: SettlementPoint, count: number, r: (n: n
     houses.push({ x: p.x, y: p.y, door: { x: p.x, y: p.y + 4 }, seed: r(300 + i) });
     placed.push(p);
   }
-  if (houses.length === 0) houses.push({ x: anchor.x, y: anchor.y + 8, door: anchor, seed: 0.5 });
+  if (houses.length === 0) {
+    const spot =
+      landAt(g, anchor.x, anchor.y + 10) ? { x: anchor.x, y: anchor.y + 10 }
+      : landAt(g, anchor.x, anchor.y) ? anchor
+      : { x: anchor.x, y: anchor.y + 8 };
+    houses.push({ x: spot.x, y: spot.y, door: anchor, seed: 0.5 });
+  }
   return houses;
+}
+
+/**
+ * Deterministic back-fill shared by every tier: once the template's preferred
+ * positions have been tried, add houses up to `target` from seeded candidate
+ * points on rings around `origin`. Every candidate is land-checked and kept at
+ * least `spacing` from everything already placed; spacing relaxes pass by pass
+ * so a settlement fills out whenever the land allows. Returns the number added.
+ */
+function fillRemainingHouses(
+  g: Game,
+  houses: SettlementHouse[],
+  placed: SettlementPoint[],
+  target: number,
+  origin: SettlementPoint,
+  r: (n: number) => number,
+  opts: {
+    limit: number;
+    minRadius?: number;
+    startSpacing?: number;
+    passes?: number;
+    attemptsPerPass?: number;
+    biasAngle?: number;
+    laneOffset?: number;
+    doorOffset?: (p: SettlementPoint) => SettlementPoint;
+  },
+): number {
+  const limit = opts.limit;
+  const minRadius = opts.minRadius ?? 6;
+  const startSpacing = opts.startSpacing ?? 12;
+  const passes = opts.passes ?? 3;
+  const attemptsPerPass = opts.attemptsPerPass ?? 120;
+  const bias = opts.biasAngle ?? 0;
+  const lane = opts.laneOffset ?? 0;
+  const door = opts.doorOffset ?? ((p: SettlementPoint) => ({ x: p.x, y: p.y + 4 }));
+  let cursor = 7000; // r-stream range reserved for back-fill (clear of template-phase r(n))
+  let added = 0;
+  const golden = 2.3999632297; // golden angle: walks the annulus evenly
+  for (let pass = 0; pass < passes && houses.length < target; pass++) {
+    const spacing = Math.max(8, startSpacing - pass);
+    for (let i = 0; i < attemptsPerPass && houses.length < target; i++) {
+      const k = pass * attemptsPerPass + i;
+      const a = bias + k * golden + (r(cursor++) - 0.5) * 0.5;
+      const f = r(cursor++);
+      const rad = minRadius + ((k % 8) + f) / 8 * (limit - minRadius);
+      let p = { x: origin.x + Math.cos(a) * rad, y: origin.y + Math.sin(a) * rad };
+      if (lane > 0) {
+        const side = Math.sin(a - bias) >= 0 ? 1 : -1;
+        p = { x: p.x - Math.sin(a) * side * lane, y: p.y + Math.cos(a) * side * lane };
+      }
+      if (!landAt(g, p.x, p.y)) continue;
+      if (placed.some((q) => Math.hypot(q.x - p.x, q.y - p.y) < spacing)) continue;
+      houses.push({ x: p.x, y: p.y, door: door(p), seed: r(cursor++) });
+      placed.push(p);
+      added++;
+    }
+  }
+  return added;
 }
 
 // ------------------------------------------------------------------ tier templates
 
 function planHamlet(g: Game, t: Town, center: SettlementPoint, radius: number, plaza: number, r: (n: number) => number): SettlementPlan {
   const { well, workshop, green, watch, gate, field, wild } = settlementAnchors(g, t, center, radius, r);
-  const houses = clusterHouses(g, well, t.key === 'home' ? t.pop : 2 + Math.floor(r(10) * 3), r, plaza * 0.9);
+  const hamletTarget = t.key === 'home' ? t.pop : 2 + Math.floor(r(10) * 3);
+  const houses = clusterHouses(g, well, hamletTarget, r, plaza * 0.9);
+  const placed: SettlementPoint[] = [];
+  for (const h of houses) placed.push({ x: h.x, y: h.y });
+  placed.push(well, workshop);
+  if (houses.length < hamletTarget) {
+    fillRemainingHouses(g, houses, placed, hamletTarget, well, r, {
+      limit: plaza * 1.25, minRadius: 4, startSpacing: 12, passes: 3, attemptsPerPass: 120,
+    });
+  }
+  if (houses.length === 0) {
+    const spot =
+      landAt(g, well.x, well.y + 10) ? { x: well.x, y: well.y + 10 }
+      : landAt(g, well.x, well.y) ? well
+      : { x: t.x, y: t.y };
+    houses.push({ x: spot.x, y: spot.y, door: well, seed: 0.5 });
+  }
   const roads: SettlementRoad[] = [];
   const edges: [number, number][] = [];
   const nodes: SettlementPoint[] = [center, well, workshop, green, watch, gate, field, wild];
@@ -284,7 +364,17 @@ function planVillage(g: Game, t: Town, center: SettlementPoint, radius: number, 
       placed.push(p);
     }
   }
-  if (houses.length === 0) houses.push({ x: well.x + 10, y: well.y, door: well, seed: 0.5 });
+  placed.push(well, workshop);
+  if (houses.length < houseTarget) {
+    fillRemainingHouses(g, houses, placed, houseTarget, center, r, {
+      limit: R * 0.85, minRadius: 16, startSpacing: 12, passes: 3, attemptsPerPass: 120,
+      biasAngle: a0, laneOffset: 10,
+    });
+  }
+  if (houses.length === 0) {
+    const spot = pickLand(g, t, [[0, 12], [12, 0], [-12, 0], [0, -12], [14, 14]], well);
+    houses.push({ x: spot.x, y: spot.y, door: well, seed: 0.5 });
+  }
   const roads: SettlementRoad[] = [];
   const edges: [number, number][] = [];
   const nodes: SettlementPoint[] = [center, well, workshop, green, watch, gate, field, wild, ...spine];
@@ -317,7 +407,16 @@ function planTown(g: Game, t: Town, center: SettlementPoint, radius: number, pla
     houses.push({ x: p.x, y: p.y, door: { x: p.x, y: p.y + 4 }, seed: r(300 + i) });
     placed.push(p);
   }
-  if (houses.length === 0) houses.push({ x: center.x + 20, y: center.y, door: center, seed: 0.5 });
+  placed.push(center, well);
+  if (houses.length < houseTarget) {
+    fillRemainingHouses(g, houses, placed, houseTarget, center, r, {
+      limit: radius * 0.42, minRadius: plaza * 0.6, startSpacing: 12, passes: 3, attemptsPerPass: 120,
+    });
+  }
+  if (houses.length === 0) {
+    const spot = pickLand(g, t, [[0, 20], [20, 0], [-20, 0], [0, -20]], center);
+    houses.push({ x: spot.x, y: spot.y, door: center, seed: 0.5 });
+  }
   const roads: SettlementRoad[] = [];
   const edges: [number, number][] = [];
   const nodes: SettlementPoint[] = [center, well, workshop, green, watch, gate, field, wild];
