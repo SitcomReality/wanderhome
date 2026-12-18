@@ -102,30 +102,15 @@ function pickLand(g: Game, t: Town, offsets: readonly (readonly [number, number]
   return { x: t.x, y: t.y };
 }
 
-function nearExisting(p: SettlementPoint, points: SettlementPoint[], min: number) {
-  return points.some((q) => Math.hypot(p.x - q.x, p.y - q.y) < min);
-}
-
-/** Add a lane from an anchor to the nearest street node, so it is reachable by the same walkers. */
-function connectAnchor(p: SettlementPoint, nodes: SettlementPoint[], edges: [number, number][], roads: SettlementRoad[], width = 2) {
-  let best = -1, bd = 150;
-  for (let i = 0; i < nodes.length; i++) {
-    const d = Math.hypot(nodes[i].x - p.x, nodes[i].y - p.y);
-    if (d < bd) { bd = d; best = i; }
-  }
-  if (best >= 0 && bd < 4) return best;
-  nodes.push({ x: p.x, y: p.y });
-  const idx = nodes.length - 1;
-  if (best >= 0) {
-    edges.push([best, idx]);
-    roads.push({ x1: nodes[best].x, y1: nodes[best].y, x2: p.x, y2: p.y, width, kind: 'foot' });
-  }
-  return idx;
-}
-
 /**
  * Build (and cache) a settlement's layout. This is deterministic for a town and independent
  * of when the player arrives, so the place looks the same on every visit.
+ *
+ * Each tier gets its own organic template instead of one radial spiderweb scaled up:
+ *  hamlet  -> a cozy clearing, no road grid
+ *  village -> a curved High Street ribbon
+ *  town    -> a market square with winding lanes
+ *  city    -> a walled district with a caravan apron outside the gate
  */
 export function planSettlement(g: Game, t: Town): SettlementPlan {
   const info = settlementTier(t);
@@ -133,133 +118,15 @@ export function planSettlement(g: Game, t: Town): SettlementPlan {
   const r = (n: number) => hash2(seed, n, g.world.seed + 4141);
   const center = { x: t.x, y: t.y };
   const radius = info.radius;
-  const arms = info.arms;
-  const a0 = r(1) * Math.PI * 2;
-  const points: SettlementPoint[] = [center];
-  const edges: [number, number][] = [];
-  const roads: SettlementRoad[] = [];
-  const layers = [0.33, 0.58, 0.81, 1].slice(0, Math.max(2, info.lanes));
-  const armNodes: number[][] = Array.from({ length: arms }, () => []);
+  const plaza = info.plaza;
 
-  // Radial streets. Arms stop at water, so a coastal town can be lopsided.
-  for (let arm = 0; arm < arms; arm++) {
-    const a = a0 + (arm / arms) * Math.PI * 2;
-    let prev = 0;
-    for (const f of layers) {
-      const p = { x: center.x + Math.cos(a) * radius * f, y: center.y + Math.sin(a) * radius * f };
-      if (!landAt(g, p.x, p.y)) break;
-      points.push(p);
-      const idx = points.length - 1;
-      armNodes[arm].push(idx);
-      edges.push([prev, idx]);
-      roads.push({ x1: points[prev].x, y1: points[prev].y, x2: p.x, y2: p.y, width: f < 0.7 ? 5 : 3.5, kind: 'street' });
-      prev = idx;
-    }
-    if (!armNodes[arm].length) armNodes[arm].push(0);
+  switch (t.tier) {
+    case 'hamlet': return planHamlet(g, t, center, radius, plaza, r);
+    case 'village': return planVillage(g, t, center, radius, plaza, r);
+    case 'town': return planTown(g, t, center, radius, plaza, r);
+    case 'city': return planCity(g, t, center, radius, plaza, r);
   }
-  // Ring streets stitch the arms together at matching depths.
-  for (let layer = 0; layer < layers.length; layer++) {
-    for (let arm = 0; arm < arms; arm++) {
-      const next = (arm + 1) % arms;
-      const a = armNodes[arm][layer], b = armNodes[next][layer];
-      if (!a || !b || a === 0 || b === 0 || a === b) continue;
-      if (Math.hypot(points[a].x - points[b].x, points[a].y - points[b].y) > radius * 0.9) continue;
-      edges.push([a, b]);
-      roads.push({ x1: points[a].x, y1: points[a].y, x2: points[b].x, y2: points[b].y, width: 2.8, kind: 'ring' });
-    }
-  }
-
-  const gate = points[armNodes[0][armNodes[0].length - 1] ?? 0] ?? center;
-  const gateSpot = { x: gate.x + Math.cos(a0) * 5, y: gate.y + Math.sin(a0) * 5 };
-
-  const anchors: SettlementPoint[] = [];
-  const addAnchor = (p: SettlementPoint, min = 14) => {
-    if (nearExisting(p, anchors, min)) return false;
-    anchors.push(p);
-    return true;
-  };
-  const at = (a: number, d: number) => [Math.cos(a) * d, Math.sin(a) * d] as const;
-  const R = radius;
-  const well = pickLand(g, t, [at(a0 + 0.4, info.plaza * 0.5), at(a0 + 2.2, info.plaza * 0.55), at(a0 + 4.2, info.plaza * 0.5)], { x: t.x + 10, y: t.y + 8 });
-  addAnchor(well, 10);
-  const workshop = pickLand(g, t, [at(a0 + 1.1, R * 0.38), at(a0 + 1.5, R * 0.42), at(a0 + 3.7, R * 0.38), at(a0 + 5.0, R * 0.42)], { x: t.x + R * 0.3, y: t.y + 8 });
-  addAnchor(workshop);
-  const green = pickLand(g, t, [at(a0 + 2.6, R * 0.52), at(a0 + 3.1, R * 0.55), at(a0 + 4.8, R * 0.5), at(a0 + 0.9, R * 0.58)], { x: t.x, y: t.y + R * 0.5 });
-  addAnchor(green, 12);
-  const watch = pickLand(g, t, [at(a0 + 3.8, R * 0.68), at(a0 + 4.5, R * 0.72), at(a0 + 2.9, R * 0.7), at(a0 + 5.4, R * 0.68)], { x: t.x - R * 0.4, y: t.y + 4 });
-  addAnchor(watch, 10);
-  const field = pickLand(g, t, [at(a0 + 1.6, R + 34), at(a0 + 4.2, R + 38), at(a0 + 0.7, R + 30), at(a0 + 5.5, R + 40)], { x: t.x + R * 0.6, y: t.y });
-  const wild = pickLand(g, t, [at(a0 + 3.4, R + 62), at(a0 + 0.2, R + 66), at(a0 + 5.9, R + 58), at(a0 + 2.0, R + 60)], field);
-  addAnchor(field, 8);
-  addAnchor(wild, 8);
-
-  // A town can have a few more roofs than residents: workshops, stores, empty rooms.
-  const houseTarget = t.key === 'home' ? t.pop : t.pop + (t.tier === 'city' ? Math.ceil(t.pop * 0.45) : t.tier === 'town' ? 3 : t.tier === 'village' ? 1 : 0);
-
-  // Houses sit just off the street, facing it. Pick from all road-side plots, seeded.
-  const plots: { p: SettlementPoint; door: SettlementPoint; n: number }[] = [];
-  for (let layer = 0; layer < Math.min(3, layers.length); layer++) {
-    for (let arm = 0; arm < arms; arm++) {
-      const idx = armNodes[arm][layer];
-      if (!idx || idx === 0) continue;
-      const node = points[idx];
-      const a = a0 + (arm / arms) * Math.PI * 2;
-      const sideX = Math.cos(a + Math.PI / 2), sideY = Math.sin(a + Math.PI / 2);
-      for (const side of [-1, 1]) {
-        const off = t.tier === 'city' ? 17 : 14;
-        const p = { x: node.x + sideX * side * off, y: node.y + sideY * side * off };
-        const door = { x: node.x + sideX * side * 4.5, y: node.y + sideY * side * 4.5 };
-        if (!landAt(g, p.x, p.y)) continue;
-        if (Math.hypot(p.x - center.x, p.y - center.y) < info.plaza + 4) continue;
-        if (anchors.some((q) => Math.hypot(q.x - p.x, q.y - p.y) < 15)) continue;
-        plots.push({ p, door, n: plots.length });
-      }
-    }
-  }
-  // Always leave a few homes even if coastline pinched the streets.
-  if (plots.length < houseTarget) {
-    for (let i = 0; i < 64 && plots.length < houseTarget; i++) {
-      const a = r(100 + i) * Math.PI * 2, rad = radius * (0.34 + r(200 + i) * 0.5);
-      const p = { x: center.x + Math.cos(a) * rad, y: center.y + Math.sin(a) * rad };
-      if (!landAt(g, p.x, p.y)) continue;
-      if (anchors.some((q) => Math.hypot(q.x - p.x, q.y - p.y) < 15)) continue;
-      if (plots.some((q) => Math.hypot(q.p.x - p.x, q.p.y - p.y) < 19)) continue;
-      plots.push({ p, door: { x: p.x, y: p.y + 4 }, n: 1000 + i });
-    }
-  }
-  const ranked = plots.map((p) => ({ ...p, k: r(300 + p.n) })).sort((a, b) => a.k - b.k);
-  const houses: SettlementHouse[] = [];
-  for (const plot of ranked) {
-    if (houses.length >= houseTarget) break;
-    if (houses.some((q) => Math.hypot(q.x - plot.p.x, q.y - plot.p.y) < 18)) continue;
-    houses.push({ x: plot.p.x, y: plot.p.y, door: plot.door, seed: r(400 + plot.n) });
-  }
-  const housePoints = houses.map((h) => ({ x: h.x, y: h.y }));
-  const placeWide = (p: SettlementPoint) => {
-    if (!nearExisting(p, housePoints, 16)) return p;
-    return { x: p.x + 8, y: p.y + 6 };
-  };
-  const workshopSpot = placeWide(workshop);
-  const watchSpot = placeWide(watch);
-  const greenSpot = placeWide(green);
-
-  // Lanes and graph nodes to the places people actually go.
-  connectAnchor(well, points, edges, roads, 2);
-  connectAnchor(workshopSpot, points, edges, roads, 2.5);
-  connectAnchor(greenSpot, points, edges, roads, 2);
-  connectAnchor(watchSpot, points, edges, roads, 2);
-  const gateNode = connectAnchor(gateSpot, points, edges, roads, 3);
-  connectAnchor(field, points, edges, roads, 2);
-  connectAnchor(wild, points, edges, roads, 1.8);
-  // A footpath to every door means residents can leave the street at the last moment.
-  for (const h of houses) connectAnchor(h.door, points, edges, roads, 1.5);
-
-  return {
-    townKey: t.key, tier: t.tier, radius, plaza: info.plaza, center,
-    houses, workshop: workshopSpot, well, green: greenSpot, field, wild,
-    gate: points[gateNode] ?? gateSpot, watch: watchSpot,
-    roads, pathNodes: points, pathEdges: edges,
-  };
+  return planVillage(g, t, center, radius, plaza, r);
 }
 
 /** Find the nearest path node, then walk the network and leave it for the final few steps. */
@@ -309,4 +176,197 @@ export function routeAlongPaths(plan: SettlementPlan, from: SettlementPoint, to:
   if (Math.hypot(to.x - plan.pathNodes[goal].x, to.y - plan.pathNodes[goal].y) > 4) push(plan.pathNodes[goal]);
   push(to);
   return out.length ? out : [to];
+}
+
+// ------------------------------------------------------------------ shared layout helpers
+
+/** Sample a smooth Catmull-Rom curve through `pts`. */
+function catmullRom(pts: SettlementPoint[], samples = 10): SettlementPoint[] {
+  const out: SettlementPoint[] = [];
+  for (let i = 0; i < pts.length - 1; i++) {
+    const p0 = i === 0 ? pts[0] : pts[i - 1];
+    const p1 = pts[i];
+    const p2 = pts[i + 1];
+    const p3 = i + 2 >= pts.length ? pts[pts.length - 1] : pts[i + 2];
+    for (let s = 0; s <= samples; s++) {
+      const tt = s / samples;
+      const t2 = tt * tt, t3 = t2 * tt;
+      out.push({
+        x: 0.5 * ((2 * p1.x) + (-p0.x + p2.x) * tt + (2 * p0.x - 5 * p1.x + 4 * p2.x - p3.x) * t2 + (-p0.x + 3 * p1.x - 3 * p2.x + p3.x) * t3),
+        y: 0.5 * ((2 * p1.y) + (-p0.y + p2.y) * tt + (2 * p0.y - 5 * p1.y + 4 * p2.y - p3.y) * t2 + (-p0.y + 3 * p1.y - 3 * p2.y + p3.y) * t3),
+      });
+    }
+  }
+  return out;
+}
+
+/** Connect two points with one road segment, reusing existing graph nodes when close. */
+function addRoad(nodes: SettlementPoint[], edges: [number, number][], roads: SettlementRoad[],
+  a: SettlementPoint, b: SettlementPoint, kind: SettlementRoad['kind'] = 'foot', width = 2) {
+  let ia = nodes.findIndex((q) => Math.hypot(q.x - a.x, q.y - a.y) < 2);
+  if (ia < 0) { ia = nodes.length; nodes.push(a); }
+  let ib = nodes.findIndex((q) => Math.hypot(q.x - b.x, q.y - b.y) < 2);
+  if (ib < 0) { ib = nodes.length; nodes.push(b); }
+  edges.push([ia, ib]);
+  roads.push({ x1: a.x, y1: a.y, x2: b.x, y2: b.y, width, kind });
+}
+
+/** Common anchors: well, workshop, green, watch, field, wild, gate. All absolute world points. */
+function settlementAnchors(g: Game, t: Town, center: SettlementPoint, radius: number, r: (n: number) => number) {
+  const R = radius;
+  const a0 = r(1) * Math.PI * 2;
+  const off = (a: number, d: number): [number, number] => [Math.cos(a) * d, Math.sin(a) * d];
+  const abs = (a: number, d: number): SettlementPoint => ({ x: center.x + Math.cos(a) * d, y: center.y + Math.sin(a) * d });
+  const well = pickLand(g, t, [[0, 0]], center);
+  const workshop = pickLand(g, t, [off(a0 + 1, R * 0.38), off(a0 + 4, R * 0.38)], well);
+  const green = pickLand(g, t, [off(a0 + 2.6, R * 0.52), off(a0 + 5.2, R * 0.52)], center);
+  const watch = pickLand(g, t, [off(a0 + 3.8, R * 0.68), off(a0 + 0.6, R * 0.68)], abs(a0, R * 0.7));
+  const gate = pickLand(g, t, [off(a0, R * 0.9)], abs(a0, R));
+  const field = pickLand(g, t, [off(a0 + 1.5, R + 28), off(a0 + 4.5, R + 32)], abs(a0 + 1, R + 30));
+  const wild = pickLand(g, t, [off(a0 + 3.4, R + 56), off(a0 + 0.1, R + 60)], abs(a0 + 2, R + 58));
+  return { well, workshop, green, watch, gate, field, wild };
+}
+
+/** Place houses in an organic cluster around an anchor point. */
+function clusterHouses(g: Game, anchor: SettlementPoint, count: number, r: (n: number) => number, spread: number): SettlementHouse[] {
+  const houses: SettlementHouse[] = [];
+  const placed: SettlementPoint[] = [];
+  for (let i = 0; i < count && i < 60; i++) {
+    const a = r(100 + i) * Math.PI * 2;
+    const rad = (r(200 + i) * 0.5 + 0.25) * spread;
+    const p = { x: anchor.x + Math.cos(a) * rad, y: anchor.y + Math.sin(a) * rad };
+    if (!landAt(g, p.x, p.y)) continue;
+    if (placed.some((q) => Math.hypot(q.x - p.x, q.y - p.y) < 14)) continue;
+    houses.push({ x: p.x, y: p.y, door: { x: p.x, y: p.y + 4 }, seed: r(300 + i) });
+    placed.push(p);
+  }
+  if (houses.length === 0) houses.push({ x: anchor.x, y: anchor.y + 8, door: anchor, seed: 0.5 });
+  return houses;
+}
+
+// ------------------------------------------------------------------ tier templates
+
+function planHamlet(g: Game, t: Town, center: SettlementPoint, radius: number, plaza: number, r: (n: number) => number): SettlementPlan {
+  const { well, workshop, green, watch, gate, field, wild } = settlementAnchors(g, t, center, radius, r);
+  const houses = clusterHouses(g, well, t.key === 'home' ? t.pop : 2 + Math.floor(r(10) * 3), r, plaza * 0.9);
+  const roads: SettlementRoad[] = [];
+  const edges: [number, number][] = [];
+  const nodes: SettlementPoint[] = [center, well, workshop, green, watch, gate, field, wild];
+  // A single worn desire-path from gate to well, plus footpaths to doors.
+  addRoad(nodes, edges, roads, gate, well, 'foot', 1.5);
+  addRoad(nodes, edges, roads, well, green, 'foot', 1.2);
+  for (const h of houses) addRoad(nodes, edges, roads, h.door, well, 'foot', 1.2);
+  return { townKey: t.key, tier: 'hamlet', radius, plaza, center, houses, workshop, well, green, field, wild, gate, watch, roads, pathNodes: nodes, pathEdges: edges };
+}
+
+function planVillage(g: Game, t: Town, center: SettlementPoint, radius: number, plaza: number, r: (n: number) => number): SettlementPlan {
+  const { well, workshop, green, watch, gate, field, wild } = settlementAnchors(g, t, center, radius, r);
+  const R = radius;
+  const a0 = r(1) * Math.PI * 2;
+  const at = (a: number, d: number) => ({ x: center.x + Math.cos(a) * d, y: center.y + Math.sin(a) * d });
+  // Curved High Street ribbon through three control points.
+  const spine = catmullRom([center, at(a0, R * 0.5), at(a0 + 1.2, R * 0.85), at(a0 + 2.4, R)], 8);
+  const houseTarget = t.key === 'home' ? t.pop : 4 + Math.floor(r(10) * 3);
+  const houses: SettlementHouse[] = [];
+  const placed: SettlementPoint[] = [];
+  const perSide = Math.ceil(houseTarget / 2);
+  for (let s = 0; s < 2 && houses.length < houseTarget; s++) {
+    const side = s === 0 ? -1 : 1;
+    for (let i = 0; i < perSide && houses.length < houseTarget; i++) {
+      const idx = Math.floor((i / Math.max(1, perSide - 1)) * (spine.length - 1));
+      const base = spine[idx];
+      const nxt = spine[Math.min(idx + 1, spine.length - 1)];
+      const ang = Math.atan2(nxt.y - base.y, nxt.x - base.x);
+      const p = { x: base.x + side * Math.cos(ang + Math.PI / 2) * 11, y: base.y + side * Math.sin(ang + Math.PI / 2) * 11 + (r(400 + i) - 0.5) * 4 };
+      if (!landAt(g, p.x, p.y)) continue;
+      if (placed.some((q) => Math.hypot(q.x - p.x, q.y - p.y) < 15)) continue;
+      houses.push({ x: p.x, y: p.y, door: { x: p.x - side * Math.cos(ang + Math.PI / 2) * 4, y: p.y - side * Math.sin(ang + Math.PI / 2) * 4 }, seed: r(500 + s * 100 + i) });
+      placed.push(p);
+    }
+  }
+  if (houses.length === 0) houses.push({ x: well.x + 10, y: well.y, door: well, seed: 0.5 });
+  const roads: SettlementRoad[] = [];
+  const edges: [number, number][] = [];
+  const nodes: SettlementPoint[] = [center, well, workshop, green, watch, gate, field, wild, ...spine];
+  // The High Street spine.
+  for (let i = 1; i < spine.length; i++) addRoad(nodes, edges, roads, spine[i - 1], spine[i], 'street', 3.5);
+  addRoad(nodes, edges, roads, well, spine[Math.floor(spine.length * 0.3)], 'foot', 1.5);
+  addRoad(nodes, edges, roads, green, spine[Math.floor(spine.length * 0.6)], 'foot', 1.2);
+  addRoad(nodes, edges, roads, gate, spine[spine.length - 1], 'foot', 2);
+  for (const h of houses) {
+    const near = spine.reduce((best, p) => Math.hypot(p.x - h.x, p.y - h.y) < Math.hypot(best.x - h.x, best.y - h.y) ? p : best, spine[0]);
+    addRoad(nodes, edges, roads, h.door, near, 'foot', 1.2);
+  }
+  return { townKey: t.key, tier: 'village', radius, plaza, center, houses, workshop, well, green, field, wild, gate, watch, roads, pathNodes: nodes, pathEdges: edges };
+}
+
+function planTown(g: Game, t: Town, center: SettlementPoint, radius: number, plaza: number, r: (n: number) => number): SettlementPlan {
+  const { well, workshop, green, watch, gate, field, wild } = settlementAnchors(g, t, center, radius, r);
+  // A paved market square at the centre with 2-3 winding lanes leading out.
+  const houseTarget = t.key === 'home' ? t.pop : t.pop + 3;
+  const houses: SettlementHouse[] = [];
+  const placed: SettlementPoint[] = [];
+  // Cottages cluster in blocks around the square.
+  for (let i = 0; i < houseTarget && i < 60; i++) {
+    const a = r(100 + i) * Math.PI * 2;
+    const rad = plaza * 0.75 + (r(200 + i) * 0.5 + 0.5) * plaza * 0.5;
+    const p = { x: center.x + Math.cos(a) * rad, y: center.y + Math.sin(a) * rad };
+    if (!landAt(g, p.x, p.y)) continue;
+    if (Math.hypot(p.x - center.x, p.y - center.y) < plaza * 0.55) continue; // keep the square clear
+    if (placed.some((q) => Math.hypot(q.x - p.x, q.y - p.y) < 16)) continue;
+    houses.push({ x: p.x, y: p.y, door: { x: p.x, y: p.y + 4 }, seed: r(300 + i) });
+    placed.push(p);
+  }
+  if (houses.length === 0) houses.push({ x: center.x + 20, y: center.y, door: center, seed: 0.5 });
+  const roads: SettlementRoad[] = [];
+  const edges: [number, number][] = [];
+  const nodes: SettlementPoint[] = [center, well, workshop, green, watch, gate, field, wild];
+  // Lanes radiate from the square out to anchors in gentle curves.
+  const laneEnds = [well, workshop, green, watch, gate];
+  for (const end of laneEnds) {
+    const mid = { x: (center.x + end.x) / 2 + (r(nodes.length) - 0.5) * 12, y: (center.y + end.y) / 2 + (r(nodes.length + 1) - 0.5) * 12 };
+    const curve = catmullRom([center, mid, end], 6);
+    for (let i = 1; i < curve.length; i++) addRoad(nodes, edges, roads, curve[i - 1], curve[i], 'street', 3);
+  }
+  for (const h of houses) addRoad(nodes, edges, roads, h.door, center, 'foot', 1.2);
+  return { townKey: t.key, tier: 'town', radius, plaza, center, houses, workshop, well, green, field, wild, gate, watch, roads, pathNodes: nodes, pathEdges: edges };
+}
+
+function planCity(g: Game, t: Town, center: SettlementPoint, radius: number, plaza: number, r: (n: number) => number): SettlementPlan {
+  const { well, workshop, green, watch, gate, field, wild } = settlementAnchors(g, t, center, radius, r);
+  const R = radius;
+  const a0 = r(1) * Math.PI * 2;
+  // Dense district around a central market plaza, plus a caravan apron outside the gate.
+  const houseTarget = t.key === 'home' ? t.pop : t.pop + Math.ceil(t.pop * 0.45);
+  const houses: SettlementHouse[] = [];
+  const placed: SettlementPoint[] = [];
+  for (let i = 0; i < houseTarget && i < 90; i++) {
+    const a = r(100 + i) * Math.PI * 2;
+    const rad = (0.45 + r(200 + i) * 0.45) * R;
+    const p = { x: center.x + Math.cos(a) * rad, y: center.y + Math.sin(a) * rad };
+    if (!landAt(g, p.x, p.y)) continue;
+    if (Math.hypot(p.x - center.x, p.y - center.y) < plaza * 0.6) continue; // keep the plaza clear
+    if (placed.some((q) => Math.hypot(q.x - p.x, q.y - p.y) < 15)) continue;
+    houses.push({ x: p.x, y: p.y, door: { x: p.x, y: p.y + 4 }, seed: r(300 + i) });
+    placed.push(p);
+  }
+  if (houses.length === 0) houses.push({ x: center.x + 30, y: center.y, door: center, seed: 0.5 });
+  const roads: SettlementRoad[] = [];
+  const edges: [number, number][] = [];
+  const nodes: SettlementPoint[] = [center, well, workshop, green, watch, gate, field, wild];
+  // Winding district lanes around the plaza.
+  const laneEnds = [well, workshop, green, watch, gate];
+  for (const end of laneEnds) {
+    const mid = { x: (center.x + end.x) / 2 + (r(nodes.length) - 0.5) * 18, y: (center.y + end.y) / 2 + (r(nodes.length + 1) - 0.5) * 18 };
+    const curve = catmullRom([center, mid, end], 8);
+    for (let i = 1; i < curve.length; i++) addRoad(nodes, edges, roads, curve[i - 1], curve[i], 'street', 4);
+  }
+  // Caravan apron outside the gate (wide parking area for the rolling home).
+  const apron = { x: gate.x + Math.cos(a0) * (R + 34), y: gate.y + Math.sin(a0) * (R + 34) };
+  addRoad(nodes, edges, roads, gate, apron, 'street', 5);
+  for (const h of houses) {
+    const near = nodes.reduce((best, p) => Math.hypot(p.x - h.x, p.y - h.y) < Math.hypot(best.x - h.x, best.y - h.y) ? p : best, center);
+    addRoad(nodes, edges, roads, h.door, near, 'foot', 1.2);
+  }
+  return { townKey: t.key, tier: 'city', radius, plaza, center, houses, workshop, well, green, field, wild, gate, watch, roads, pathNodes: nodes, pathEdges: edges };
 }
