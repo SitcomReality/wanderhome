@@ -5,7 +5,7 @@ import { shade } from './textures';
 export const TILE = 16;
 export const CHUNK = 16;
 export const CHUNK_PX = TILE * CHUNK;
-export const REGION = 40; // tiles per town region
+export const REGION = 110; // tiles per town region (settlements ~3x further apart so each reads as a journey)
 export const LM_CELL = 34; // tiles per landmark cell
 
 function hexRgb(c: string): [number, number, number] {

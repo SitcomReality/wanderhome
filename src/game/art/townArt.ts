@@ -13,7 +13,7 @@ function shadeHex(hex: string, f: number) {
   return `rgb(${r},${g},${b})`;
 }
 
-export function drawTown(ctx: C, town: Town, t: number, docked: boolean, plan: SettlementPlan, wealth = 0) {
+export function drawTown(ctx: C, town: Town, t: number, docked: boolean, plan: SettlementPlan, wealth = 0): { y: number; draw: () => void }[] {
   const style = settlementStyle(town);
   const prosperity = Math.max(0, Math.min(4, Math.floor(wealth / 25)));
   const x = town.x, y = town.y;
@@ -33,10 +33,9 @@ export function drawTown(ctx: C, town: Town, t: number, docked: boolean, plan: S
   }
   parts.push({ y: plan.workshop.y, draw: () => drawWorkshop(ctx, plan.workshop.x, plan.workshop.y, style, t) });
   parts.push({ y: plan.well.y, draw: () => drawWell(ctx, plan.well.x, plan.well.y, style) });
-  parts.push({ y: plan.watch.y, draw: () => drawWatch(ctx, plan.watch.x, plan.watch.y, style, town.tier === 'city' || town.tier === 'town', t) });
+  parts.push({ y: plan.watch.y, draw: () => drawWatch(ctx, plan.watch.x, plan.watch.y, style, town.tier === 'city' || town.tier === 'town', t, plan) });
   parts.push({ y: plan.gate.y, draw: () => drawGate(ctx, plan.gate.x, plan.gate.y, style, docked) });
   parts.sort((a, b) => a.y - b.y);
-  for (const p of parts) p.draw();
 
   // The name board at the gate. Small enough to feel like part of the place.
   ctx.save();
@@ -69,36 +68,56 @@ export function drawTown(ctx: C, town: Town, t: number, docked: boolean, plan: S
       ctx.beginPath(); ctx.arc(x - 5 - p * 12, y - 30 - p * 14, 1.2 + p * 2.5, 0, TAU); ctx.fill();
     }
   }
+  return parts;
 }
 
 function drawRoads(ctx: C, plan: SettlementPlan, style: SettlementStyle, city: boolean) {
   const stone = city || style.foundation === 'stone';
   ctx.save();
   ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
   for (const road of plan.roads) {
-    ctx.strokeStyle = road.kind === 'foot' ? 'rgba(152,124,84,0.6)' : stone ? 'rgba(144,139,129,0.8)' : 'rgba(163,133,91,0.7)';
-    ctx.lineWidth = road.kind === 'foot' ? 1.2 : road.width;
-    ctx.beginPath(); ctx.moveTo(road.x1, road.y1); ctx.lineTo(road.x2, road.y2); ctx.stroke();
-    if (road.kind !== 'foot') {
-      ctx.strokeStyle = stone ? 'rgba(206,201,188,0.4)' : 'rgba(196,164,116,0.42)';
-      ctx.lineWidth = Math.max(0.7, road.width * 0.32);
-      ctx.beginPath(); ctx.moveTo(road.x1, road.y1); ctx.lineTo(road.x2, road.y2); ctx.stroke();
+    const isFoot = road.kind === 'foot';
+    // Gentle organic curve: displace the midpoint perpendicular to the road.
+    const mx = (road.x1 + road.x2) / 2, my = (road.y1 + road.y2) / 2;
+    const dx = road.x2 - road.x1, dy = road.y2 - road.y1;
+    const len = Math.hypot(dx, dy) || 1;
+    const nx = -dy / len, ny = dx / len;
+    const sway = isFoot ? 1 : (road.width / 2);
+    const wave = (road.x1 * 0.03 + road.y1 * 0.03);
+    const cxm = mx + nx * sway * Math.sin(wave) * 0.5, cym = my + ny * sway * Math.sin(wave) * 0.5;
+    const drawOpaque = (color: string, width: number) => {
+      ctx.strokeStyle = color;
+      ctx.lineWidth = width;
+      ctx.beginPath();
+      ctx.moveTo(road.x1, road.y1);
+      ctx.quadraticCurveTo(cxm, cym, road.x2, road.y2);
+      ctx.stroke();
+    };
+    if (isFoot) {
+      drawOpaque('rgba(152,124,84,0.9)', 1.6);
+    } else if (stone) {
+      drawOpaque('rgba(120,116,106,0.95)', road.width + 1.6);   // dark border pass
+      drawOpaque('rgba(174,168,148,0.95)', Math.max(1, road.width * 0.55)); // lighter fill
+    } else {
+      drawOpaque('rgba(150,122,82,0.95)', road.width + 1.6);
+      drawOpaque('rgba(204,184,150,0.95)', Math.max(1, road.width * 0.55));
     }
   }
-  // Paving around the centre.
-  ctx.fillStyle = stone ? 'rgba(156,150,138,0.55)' : 'rgba(174,145,102,0.5)';
+  // Paving around the centre (opaque, not a translucent stain).
+  ctx.fillStyle = stone ? 'rgba(156,150,138,0.95)' : 'rgba(186,166,126,0.95)';
   ctx.beginPath(); ctx.ellipse(plan.center.x, plan.center.y, plan.plaza * 0.92, plan.plaza * 0.7, 0, 0, TAU); ctx.fill();
-  ctx.fillStyle = stone ? 'rgba(192,186,174,0.4)' : 'rgba(197,168,122,0.35)';
+  ctx.fillStyle = stone ? 'rgba(202,196,184,0.9)' : 'rgba(214,198,158,0.88)';
   for (let i = 0; i < 8; i++) {
     const a = (i / 8) * TAU;
     ctx.fillRect(plan.center.x + Math.cos(a) * plan.plaza * 0.3 - 0.8, plan.center.y + Math.sin(a) * plan.plaza * 0.22 - 0.5, 1.6, 1);
   }
   ctx.restore();
-  // A little grass reclaiming the edges of the road.
-  ctx.fillStyle = 'rgba(111,158,79,0.35)';
-  for (let i = 0; i < plan.roads.length; i += 3) {
+  // A little grass reclaiming the road edges.
+  ctx.fillStyle = 'rgba(111,158,79,0.5)';
+  for (let i = 0; i < plan.roads.length; i += 4) {
     const road = plan.roads[i];
-    ctx.fillRect(Math.min(road.x1, road.x2) + 2, Math.min(road.y1, road.y2) - 1, 1.2, 1.2);
+    ctx.fillRect(Math.min(road.x1, road.x2) + 2, Math.min(road.y1, road.y2) - 1, 1.4, 1.4);
   }
 }
 
@@ -206,11 +225,14 @@ function roof(ctx: C, x: number, w: number, h: number, style: SettlementStyle, s
 function drawHouse(ctx: C, h: SettlementHouse, i: number, style: SettlementStyle, town: Town, t: number, prosperity: number) {
   const x = h.x, y = h.y;
   const seed = h.seed;
-  const w = 11 + (seed > 0.8 ? 1 : 0);
+  // Footprint scales with tier: cottages in hamlets, proper homes & wide shops in towns/cities.
+  const baseW = town.tier === 'hamlet' ? 10 : town.tier === 'village' ? 13 : town.tier === 'town' ? 16 : 18;
+  const w = baseW + (seed * 6) + (seed > 0.85 ? 6 : 0);            // 10–24 px wide
+  const wide = seed > 0.85;                                         // double-wide shop / inn
   const tall = town.tier === 'city' && seed > 0.54;
-  const bodyH = tall ? 11 : 8;
+  const bodyH = tall ? 12 : (wide ? 9 : (baseW + seed * 2));        // 8–14 px tall
   const wallTop = y - bodyH - 0.5;
-  drawShadow(ctx, x, y + 1, w / 2 + (tall ? 2 : 1.5), 2.4);
+  drawShadow(ctx, x, y + 1, (w / 2 + (wide ? 3 : 0)) + (tall ? 2 : 1.5), 2.6);
   if (style.foundation === 'stilts') {
     ctx.fillStyle = '#5d4037';
     for (const sx of [-w * 0.34, w * 0.34]) { ctx.fillRect(x + sx, y - 2, 1.3, 4); }
@@ -225,6 +247,12 @@ function drawHouse(ctx: C, h: SettlementHouse, i: number, style: SettlementStyle
   ctx.fillStyle = style.trim;
   ctx.fillRect(x - w / 2, wallTop + bodyH * 0.6, w, 0.8);
   for (const sx of [-w / 2, -w / 2 + 1, w / 2 - 1]) ctx.fillRect(x + sx, wallTop, 0.8, bodyH);
+  // Wide shops / inns read as civic buildings: a covered porch across the front.
+  if (wide) {
+    ctx.fillStyle = shadeHex(style.wall, 0.78); ctx.fillRect(x - w / 2 - 1, wallTop + bodyH * 0.62, w + 2, 3);
+    ctx.fillStyle = style.trim; ctx.fillRect(x - w / 2 - 1, wallTop + bodyH * 0.62, w + 2, 0.9);
+    ctx.fillStyle = '#5d4037'; ctx.fillRect(x - 1, wallTop + bodyH * 0.63, 2, 2.6); ctx.fillRect(x + w / 2 - 1, wallTop + bodyH * 0.63, 2, 2.6);
+  }
   if (tall) {
     ctx.fillStyle = style.trim; ctx.fillRect(x - w / 2, y - 7.3, w, 0.7);
     ctx.fillStyle = prosperity >= 2 ? '#ffe9a8' : '#8fb6c2';
@@ -232,17 +260,20 @@ function drawHouse(ctx: C, h: SettlementHouse, i: number, style: SettlementStyle
     ctx.fillRect(x + w / 2 - 3.4, y - 9.2, 1.6, 1.5);
   }
   // Door and windows. More lamps and flower boxes as the town gets comfortable.
-  ctx.fillStyle = '#5d4037'; ctx.fillRect(x - 1.2, y - 3.4, 2.4, 3.4);
+  ctx.fillStyle = '#5d4037'; ctx.fillRect(x - 1.2, y - 3.4, wide ? 3 : 2.4, wide ? 4 : 3.4);
   ctx.fillStyle = prosperity >= 2 ? '#ffe9a8' : '#8fb6c2';
   ctx.fillRect(x - w / 2 + 1.8, y - 6.2, 1.8, 1.8);
   ctx.fillRect(x + w / 2 - 3.6, y - 6.2, 1.8, 1.8);
+  if (wide) {
+    ctx.fillRect(x - w / 2 + 6, y - 6.2, 1.8, 1.8); ctx.fillRect(x + w / 2 - 7.8, y - 6.2, 1.8, 1.8);
+  }
   if (prosperity >= 2) { ctx.fillStyle = '#7a4a2a'; ctx.fillRect(x - 1.6, y - 7.8, 3.2, 0.7); }
   if (style.detail === 'flowers' || prosperity >= 3) {
     ctx.fillStyle = prosperity % 2 ? '#e07a9a' : '#f2c14e';
     ctx.fillRect(x - w / 2 + 1.5, y - 4.6, 2, 1.2);
     ctx.fillStyle = '#6f9e4f'; ctx.fillRect(x - w / 2 + 1.5, y - 3.6, 2, 0.6);
   }
-  roof(ctx, x, w, tall ? 11 : 10, style, seed, wallTop);
+  roof(ctx, x, w, tall ? 12 : (wide ? 9 : 10), style, seed, wallTop);
   // Chimney and a lazy thread of smoke.
   if (seed > 0.35) {
     ctx.fillStyle = '#6d5a4d'; ctx.fillRect(x + w * 0.2, wallTop - 8, 2, 5);
@@ -315,7 +346,7 @@ function drawWell(ctx: C, x: number, y: number, style: SettlementStyle) {
   ctx.strokeStyle = '#5d4037'; ctx.lineWidth = 0.5; ctx.beginPath(); ctx.moveTo(x, y - 8); ctx.lineTo(x, y - 5); ctx.stroke();
 }
 
-function drawWatch(ctx: C, x: number, y: number, style: SettlementStyle, second: boolean, t: number) {
+function drawWatch(ctx: C, x: number, y: number, style: SettlementStyle, second: boolean, t: number, plan?: SettlementPlan) {
   const tower = (tx: number, ty: number) => {
     drawShadow(ctx, tx, ty + 1, 4, 2);
     ctx.fillStyle = style.foundation === 'stone' ? '#77736d' : '#5d4037'; ctx.fillRect(tx - 1.8, ty - 14, 3.6, 14);
@@ -326,7 +357,12 @@ function drawWatch(ctx: C, x: number, y: number, style: SettlementStyle, second:
     ctx.fillStyle = `rgba(255,209,102,${glow})`; ctx.beginPath(); ctx.arc(tx + 1, ty - 14, 3, 0, TAU); ctx.fill();
   };
   tower(x, y);
-  if (second) tower(x < 0 ? x + 12 : x - 12, y + 2);
+  if (second && plan) {
+    // Second watchtower sits on the far side of the plaza, clear of the first tower.
+    const a = Math.atan2(plan.center.y - y, plan.center.x - x) || 0;
+    const sep = Math.max(plan.plaza * 0.9 + 10, 30);
+    tower(x + Math.cos(a) * sep, y + Math.sin(a) * sep);
+  }
 }
 
 function drawGate(ctx: C, x: number, y: number, style: SettlementStyle, docked: boolean) {

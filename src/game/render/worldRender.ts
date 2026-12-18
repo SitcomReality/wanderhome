@@ -47,6 +47,9 @@ export function render(g: Game, ctx: CanvasRenderingContext2D, W: number, H: num
     ctx.setLineDash([]); ctx.globalAlpha = 1;
   }
 
+  // Collect every drawn structure so buildings, residents and cats can be Y-sorted
+  // together — people walk behind roof peaks and in front of doorsteps.
+  const drawn: { y: number; draw: () => void }[] = [];
   for (const town of g.nearTowns) {
     const plan = g.settlementPlan(town);
     const reach = plan.radius + 70;
@@ -60,21 +63,27 @@ export function render(g: Game, ctx: CanvasRenderingContext2D, W: number, H: num
     ctx.lineWidth = danger ? 1.2 : 0.7;
     ctx.beginPath(); ctx.arc(town.x, town.y, safe, 0, TAU); ctx.stroke();
     ctx.restore();
-    drawTown(ctx, town, t, g.docked?.key === town.key, plan, g.townWealth[town.key] ?? 0);
+    drawn.push(...drawTown(ctx, town, t, g.docked?.key === town.key, plan, g.townWealth[town.key] ?? 0));
   }
   for (const lm of g.nearLandmarks) if (lm.x > x0 - 60 && lm.x < x1 + 60 && lm.y > y0 - 60 && lm.y < y1 + 80) drawLandmark(ctx, lm, t, !!g.visited[lm.key]);
 
-  // world objects (all of them), then the vehicle on top
+  // world objects (all of them)
   g.viewNodes.length = 0;
   g.world.nodesInRect(x0, y0, x1, y1 + 24, t, g.viewNodes);
   g.viewNodes.sort((a, b) => a.y - b.y);
   for (const n of g.viewNodes) drawNode(ctx, n, t);
 
+  // Y-sorted structures + residents + cats: lower y draws first (behind), higher y draws last (in front).
+  const sorted: { y: number; draw: () => void }[] = [...drawn];
   for (const r of g.residents) {
     if (r.x < x0 || r.x > x1 || r.y < y0 || r.y > y1) continue;
-    drawResident(ctx, r, t);
+    sorted.push({ y: r.y + 2, draw: () => drawResident(ctx, r, t) });
   }
-  for (const c of Object.values(g.townCats)) if (c.x > x0 && c.x < x1 && c.y > y0 && c.y < y1) drawCat(ctx, c, t);
+  for (const c of Object.values(g.townCats)) {
+    if (c.x > x0 && c.x < x1 && c.y > y0 && c.y < y1) sorted.push({ y: c.y + 2, draw: () => drawCat(ctx, c, t) });
+  }
+  sorted.sort((a, b) => a.y - b.y);
+  for (const s of sorted) s.draw();
 
   for (const p of g.pickups) {
     const bob = Math.sin(t * 6 + p.x) * 1;
