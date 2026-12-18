@@ -24,6 +24,10 @@ export interface Town {
   key: string; name: string; x: number; y: number; tx: number; ty: number; biome: string; mod: number; seedv: number;
   tier: SettlementTier; pop: number;
 }
+/** A faint winding dirt road between two neighboring settlements, as a polyline of world points. */
+export interface RoadSegment {
+  points: { x: number; y: number }[];
+}
 export interface Landmark { key: string; def: LandmarkDef; x: number; y: number; tx: number; ty: number; seedv: number; biome: string }
 
 interface Chunk { cx: number; cy: number; canvas: HTMLCanvasElement; terrain: string[]; nodes: ResNode[] }
@@ -39,6 +43,7 @@ export class World {
   homeTown!: Town;
   private lmCache = new Map<string, Landmark | null>();
   private townCache = new Map<string, Town | null>();
+  private roadCache = new Map<string, RoadSegment | null>();
 
   constructor(seed: number) {
     this.seed = seed;
@@ -290,6 +295,36 @@ export class World {
       }
     }
 
+    // Road pass: faint winding dirt roads between neighboring settlements, baked into the chunk canvas.
+    // A town's Main Street simply is the country road widening into a plaza.
+    const roadColor = [158, 138, 112];
+    const crx = Math.floor((cx * CHUNK) / REGION);
+    const cry = Math.floor((cy * CHUNK) / REGION);
+    const done = new Set<string>();
+    for (let dy = -1; dy <= 1; dy++) {
+      for (let dx = -1; dx <= 1; dx++) {
+        if (dx === 0 && dy === 0) continue;
+        const r2x = crx + dx, r2y = cry + dy;
+        const key = `${Math.min(crx, r2x)},${Math.min(cry, r2y)}->${Math.max(crx, r2x)},${Math.max(cry, r2y)}`;
+        if (done.has(key)) continue;
+        done.add(key);
+        const seg = this.roadBetween(crx, cry, r2x, r2y);
+        if (!seg) continue;
+        // Quick bounding-box reject: does any part of this road pass through this chunk?
+        let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+        for (const p of seg.points) { minX = Math.min(minX, p.x - ox); maxX = Math.max(maxX, p.x - ox); minY = Math.min(minY, p.y - oy); maxY = Math.max(maxY, p.y - oy); }
+        if (maxX < 0 || minX > CHUNK_PX || maxY < 0 || minY > CHUNK_PX) continue;
+        ctx.beginPath();
+        ctx.moveTo(seg.points[0].x - ox, seg.points[0].y - oy);
+        for (let i = 1; i < seg.points.length; i++) ctx.lineTo(seg.points[i].x - ox, seg.points[i].y - oy);
+        ctx.strokeStyle = `rgb(${roadColor[0]},${roadColor[1]},${roadColor[2]})`;
+        ctx.lineWidth = 3;
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        ctx.stroke();
+      }
+    }
+
     const nodes: ResNode[] = [];
     for (let ty = 0; ty < CHUNK; ty++) {
       for (let tx = 0; tx < CHUNK; tx++) {
@@ -404,6 +439,46 @@ export class World {
     }
     if (Math.hypot(this.homeTown.x - x, this.homeTown.y - y) <= radius) out.push(this.homeTown);
     return out;
+  }
+
+  /** A faint winding dirt road between two neighboring regions, or null if no road connects them.
+   *  Deterministic for the seed; cached per region pair. */
+  roadBetween(rx1: number, ry1: number, rx2: number, ry2: number): RoadSegment | null {
+    const a = Math.min(rx1, rx2), b = Math.min(ry1, ry2);
+    const c = Math.max(rx1, rx2), d = Math.max(ry1, ry2);
+    const key = `${a},${b}->${c},${d}`;
+    if (this.roadCache.has(key)) return this.roadCache.get(key)!;
+
+    const t1 = this.townInRegion(rx1, ry1);
+    const t2 = this.townInRegion(rx2, ry2);
+    if (!t1 || !t2) { this.roadCache.set(key, null); return null; }
+
+    const dist = Math.hypot(t2.x - t1.x, t2.y - t1.y);
+    const maxDist = REGION * TILE * 2.2;
+    if (dist > maxDist) { this.roadCache.set(key, null); return null; }
+    // About 60% of neighboring town pairs get a road.
+    if (hash2(rx1 + ry2 * 1000, ry1 + rx2 * 1000, this.seed + 8888) > 0.6) { this.roadCache.set(key, null); return null; }
+
+    const s = this.seed;
+    const steps = Math.max(6, Math.ceil(dist / 30));
+    const points: { x: number; y: number }[] = [];
+
+    for (let i = 0; i <= steps; i++) {
+      const tt = i / steps;
+      const x = t1.x + (t2.x - t1.x) * tt;
+      const y = t1.y + (t2.y - t1.y) * tt;
+      // Perpendicular noise displacement makes the road wind organically.
+      const nx = (t2.y - t1.y) / dist;
+      const ny = -(t2.x - t1.x) / dist;
+      const warp = fbm(x * 0.0025, y * 0.0025, s + 5000, 2) - 0.5;
+      const warp2 = fbm(x * 0.0025 + 2000, y * 0.0025 + 2000, s + 5001, 2) - 0.5;
+      const offset = (warp * 0.6 + warp2 * 0.4) * Math.min(dist, 300) * 0.1;
+      points.push({ x: x + nx * offset, y: y + ny * offset });
+    }
+
+    const seg: RoadSegment = { points };
+    this.roadCache.set(key, seg);
+    return seg;
   }
 
   // ---------------- landmarks ----------------
