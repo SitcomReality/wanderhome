@@ -16,6 +16,10 @@ export const POWER_ART: Record<string, PartArtFn> = {
     for (let i = 0; i < 8; i++) { const a = i / 8 * TAU; circ(ctx, Math.cos(a) * 3.1, Math.sin(a) * 3.1, 0.3, '#5a3010'); }
     circ(ctx, 1.6, 1.6, 1.2, '#2b2320'); circ(ctx, 1.6, 1.6, 0.6, '#111');
     circ(ctx, -1.6, 1.5, 0.8, '#f5f5f5'); line(ctx, -1.6, 1.5, -1.6 + Math.cos(t * 3) * 0.6, 1.5 + Math.sin(t * 3) * 0.6, '#c0392b', 0.25);
+    for (let i = 0; i < 3; i++) {
+      const p = (t * 0.42 + i / 3) % 1;
+      circ(ctx, -1.6 + Math.sin(t * 2 + i * 2.1) * (0.5 + p * 0.9), 1.2 - p * 5, 0.45 + p * 1.15, `rgba(245,245,245,${0.48 * (1 - p)})`);
+    }
   },
   sail: (ctx, t, o) => {
     rr(ctx, -4, -4, 8, 8, 1, '#8a6a4a');

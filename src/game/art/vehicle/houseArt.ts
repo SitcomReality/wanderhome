@@ -8,6 +8,19 @@ export function drawHouseExtras(ctx: CanvasRenderingContext2D, g: Game, t: numbe
   const hw = g.hw, hh = g.hh;
   const paint = COSMETICS.find((c) => c.id === meta.equipped.paint);
   if (paint?.color) { ctx.strokeStyle = paint.color; ctx.lineWidth = 1.1; ctx.strokeRect(-hw - 1.3, -hh - 1.3, hw * 2 + 2.6, hh * 2 + 2.6); }
+  // A little stovepipe/chimney at the back keeps the house recognisable from the road and
+  // from the cutaway, and gives the room a gentle sign of life.
+  ctx.save();
+  ctx.translate(-hw + 4.2, -hh - 1.4);
+  ctx.fillStyle = '#4a3a30'; ctx.fillRect(-1.2, -4.2, 2.4, 5.2);
+  ctx.fillStyle = '#6a5a50'; ctx.fillRect(-1.7, -4.8, 3.4, 1.1);
+  const smoke = [...g.st.cells.values()].some((e) => e.def.tags?.includes('hot') || !!e.def.burns || e.def.id === 'smelter' || e.def.id === 'kiln');
+  for (let i = 0; i < 3; i++) {
+    const p = (t * (smoke ? 0.34 : 0.16) + i / 3) % 1;
+    ctx.fillStyle = `rgba(232,228,220,${(smoke ? 0.34 : 0.16) * (1 - p)})`;
+    ctx.beginPath(); ctx.arc(Math.sin(t * 1.3 + i * 2) * (0.5 + p), -4.8 - p * (smoke ? 7 : 4), 0.7 + p * 1.5, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.restore();
   // cat napping on a part
   if (meta.cat) {
     // the cat changes napping spot every few minutes (deterministic, so no extra state)

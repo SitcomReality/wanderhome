@@ -72,7 +72,7 @@ export class Game {
   towns: Record<string, KnownTown> = {};
   unreachable: Record<string, number> = {};
   v = { x: 0, y: 0, angle: 0, speed: 0, hp: 80, flash: 0, disabledT: 0, invulnT: 0, shieldT: 0 };
-  av = { inside: true, lx: 0, ly: 0, x: 0, y: 0, hp: 30, maxHp: 30, tx: 0, ty: 0, hasTarget: false, enterOnArrive: false, facing: 0, walk: 0, flash: 0, stunT: 0, exitCd: 0, idleT: 0, swingCd: 0, slingCd: 0, harvCd: 0, returning: false };
+  av = { inside: true, lx: 0, ly: 0, x: 0, y: 0, hp: 30, maxHp: 30, tx: 0, ty: 0, hasTarget: false, enterOnArrive: false, facing: 0, walk: 0, flash: 0, stunT: 0, exitCd: 0, idleT: 0, swingCd: 0, slingCd: 0, harvCd: 0, returning: false, sitting: false, vignette: '', idleSit: false, idleMood: '' };
   mobs: Mob[] = []; pickups: Pickup[] = []; particles: Particle[] = []; projectiles: Projectile[] = [];
   popups: Popup[] = []; beams: Beam[] = []; bolts: Bolt[] = []; clouds: Cloud[] = [];
   cam = { x: 0, y: 0, zoom: 3 };
@@ -478,7 +478,7 @@ export class Game {
   updateMinimap(size = 150, tilesPerPx = 4) { return Minimap.updateMinimap(this, size, tilesPerPx); }
 
   // ---- render/vehicleRender ----
-  drawVehicleLocal(ctx: CanvasRenderingContext2D, t: number, opts: { garage?: boolean; speed?: number } = {}) { return VehicleRender.drawVehicleLocal(this, ctx, t, opts); }
+  drawVehicleLocal(ctx: CanvasRenderingContext2D, t: number, opts: { garage?: boolean; speed?: number; cutaway?: boolean } = {}) { return VehicleRender.drawVehicleLocal(this, ctx, t, opts); }
 
   // ---- render/worldRender ----
   render(ctx: CanvasRenderingContext2D, W: number, H: number) { return WorldRender.render(this, ctx, W, H); }

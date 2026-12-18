@@ -20,6 +20,34 @@ export function drawFrame(ctx: C, frameId: string, gw: number, gh: number, cs: n
   ctx.fillStyle = 'rgba(255,255,255,0.2)'; ctx.fillRect(-hw - pad, -hh - pad, hw * 2 + pad * 2, pad * 0.5);
 }
 
+/** Low, roof-off walls for the workshop cutaway. Drawn over the frame rim so the same
+ *  house reads as a room with walls rather than a flat grid. */
+export function drawCutawayWalls(ctx: C, gw: number, gh: number, cs: number) {
+  const hw = (gw * cs) / 2, hh = (gh * cs) / 2;
+  const pad = cs * 0.17;
+  const t = Math.max(1.2, cs * 0.22);
+  ctx.save();
+  // interior shadow at the wall foot
+  ctx.fillStyle = 'rgba(0,0,0,0.18)';
+  ctx.fillRect(-hw - pad + t, -hh - pad + t, hw * 2 + pad * 2 - t * 2, t * 0.7);
+  ctx.fillRect(-hw - pad + t, hh + pad - t * 1.7, hw * 2 + pad * 2 - t * 2, t * 0.7);
+  // low timber walls
+  ctx.fillStyle = '#4a3324';
+  ctx.fillRect(-hw - pad, -hh - pad, hw * 2 + pad * 2, t);
+  ctx.fillRect(-hw - pad, hh + pad - t, hw * 2 + pad * 2, t);
+  ctx.fillRect(-hw - pad, -hh - pad, t, hh * 2 + pad * 2);
+  ctx.fillRect(hw + pad - t, -hh - pad, t, hh * 2 + pad * 2);
+  // highlight + corner posts
+  ctx.fillStyle = 'rgba(255,236,200,0.18)';
+  ctx.fillRect(-hw - pad, -hh - pad, hw * 2 + pad * 2, t * 0.35);
+  ctx.fillStyle = '#33241a';
+  for (const [x, y] of [[-hw - pad, -hh - pad], [hw + pad - t, -hh - pad], [-hw - pad, hh + pad - t], [hw + pad - t, hh + pad - t]] as [number, number][]) ctx.fillRect(x, y, t, t);
+  // a couple of rafters, cut short, to suggest the lifted roof
+  ctx.strokeStyle = 'rgba(60,42,30,0.5)'; ctx.lineWidth = t * 0.35;
+  for (let i = 1; i < gw; i++) { const x = -hw + i * cs; ctx.beginPath(); ctx.moveTo(x, -hh - pad); ctx.lineTo(x, -hh - pad - t * 0.5); ctx.stroke(); }
+  ctx.restore();
+}
+
 export function drawFrameOverlay(ctx: C, frameId: string, gw: number, gh: number, cs: number) {
   if ((FRAME[frameId] ?? FRAME.f_timber).pattern !== 'glass') return;
   const hw = (gw * cs) / 2, hh = (gh * cs) / 2;

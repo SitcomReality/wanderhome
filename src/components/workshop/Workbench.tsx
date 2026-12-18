@@ -5,7 +5,7 @@ import { drawPart } from '../../game/art/vehicle/moduleArt';
 import { drawTurret } from '../../game/art/vehicle/turretArt';
 import type { Game } from '../../game/engine';
 import { CELL } from '../../game/engine';
-import { Stats } from '../../game/vehicleStats';
+import { Stats, cellChangeLabel } from '../../game/vehicleStats';
 import { activeCell, benchScale } from './util';
 
 export interface WorkbenchProps {
@@ -56,10 +56,11 @@ export function Workbench({ game, pick, pickLocker, sel, hover, preview, setPick
       ctx.save();
       ctx.translate(W / 2, H / 2); ctx.scale(S, S);
       ctx.fillStyle = 'rgba(0,0,0,0.3)'; ctx.beginPath(); ctx.ellipse(2, 3, game.hw + 8, game.hh + 7, 0, 0, Math.PI * 2); ctx.fill();
-      game.drawVehicleLocal(ctx, t, { garage: true, speed: 4 });
+      game.drawVehicleLocal(ctx, t, { garage: true, speed: 4, cutaway: true });
       const { pick: pk, sel: sl } = stateRef.current;
       const hv = hoverRef.current;
       const pv = previewRef.current;
+      const changes: { idx: number; label: string }[] = [];
       for (let gy = 0; gy < game.gridH; gy++) for (let gx = 0; gx < game.gridW; gx++) {
         const idx = gy * GRID_MAX_W + gx;
         const p = game.cellLocal(idx);
@@ -93,6 +94,8 @@ export function Workbench({ game, pick, pickLocker, sel, hover, preview, setPick
               ctx.fillStyle = sb > sa ? `rgba(110,231,160,${0.25 + 0.15 * Math.sin(t * 6)})` : `rgba(255,100,110,${0.25 + 0.15 * Math.sin(t * 6)})`;
               ctx.fillRect(x, y, CELL, CELL);
             }
+            const label = cellChangeLabel(a, b);
+            if (label) changes.push({ idx, label });
           }
         }
         if (idx === sl) { ctx.strokeStyle = '#fcd34d'; ctx.lineWidth = 0.6; ctx.strokeRect(x + 0.3, y + 0.3, CELL - 0.6, CELL - 0.6); }
@@ -117,8 +120,8 @@ export function Workbench({ game, pick, pickLocker, sel, hover, preview, setPick
       if (goal && goal.kind === 'module' && typeof goal.site === 'number' && game.validSiteFor(goal.site, goal.id) && goal.site !== hv) {
         const p = game.cellLocal(goal.site);
         ctx.save(); ctx.globalAlpha = 0.5 + 0.2 * Math.sin(t * 4); ctx.translate(p.x, p.y);
-        ctx.fillStyle = '#fcd34d'; ctx.font = '700 10px ui-rounded, system-ui'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-        ctx.fillText('planned', 0, -CELL / 2 - 6);
+        ctx.fillStyle = '#fcd34d'; ctx.font = '700 2.6px ui-rounded, system-ui'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText('planned', 0, -CELL / 2 - 2.8);
         ctx.setLineDash([6, 6]); ctx.strokeStyle = '#fcd34d'; ctx.lineWidth = 0.5;
         ctx.strokeRect(-CELL / 2 + 0.3, -CELL / 2 + 0.3, CELL - 0.6, CELL - 0.6);
         ctx.setLineDash([]);
@@ -139,6 +142,19 @@ export function Workbench({ game, pick, pickLocker, sel, hover, preview, setPick
         ctx.setLineDash([]);
         ctx.fillStyle = '#fbbf24'; ctx.font = '700 4px ui-rounded, system-ui'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
         ctx.fillText('rear alcove', left + CELL / 2, -game.hh - 4);
+        ctx.restore();
+      }
+      // short preview labels at each affected neighbour, above the cells
+      for (const ch of changes.slice(0, 8)) {
+        const p = game.cellLocal(ch.idx);
+        ctx.save();
+        ctx.font = '700 2.1px ui-rounded, system-ui'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        const w = ctx.measureText(ch.label).width;
+        const lx = p.x, ly = p.y - CELL / 2 - 3.2;
+        ctx.fillStyle = 'rgba(18,16,24,0.82)';
+        ctx.fillRect(lx - w / 2 - 1, ly - 1.7, w + 2, 3.4);
+        ctx.fillStyle = '#fde68a';
+        ctx.fillText(ch.label, lx, ly);
         ctx.restore();
       }
       ctx.restore();

@@ -36,6 +36,8 @@ export default async function ({ page, assert, screenshot, log }) {
     }
     return { stock, sites };
   })()`);
+  // Let the game's own docking settle (nearTowns is refreshed on its own cadence).
+  await page.waitFor("window.__wanderhaus.nearTowns.some(t => t.key === 'home') && window.__wanderhaus.docked?.key === 'home'");
   const docked = await page.evaluate('window.__wanderhaus.docked?.key');
   assert.equal(docked, 'home', 'house should dock at Homeport');
   assert.ok(setup.stock.length > 0, 'Homeport should stock blueprints');
@@ -52,12 +54,26 @@ export default async function ({ page, assert, screenshot, log }) {
   })()`);
   assert.ok(part, 'found a stocked module blueprint that fits at the chosen site');
 
-  // Open the town panel and enter the work order for `part` at `site`.
-  await page.evaluate("[...document.querySelectorAll('button')].find(b => b.textContent.includes('🏘️ Town'))?.click()");
-  await page.waitFor("document.body.innerText.toUpperCase().includes('BLUEPRINTS')");
-  // The panel remembers its last tab; make sure this scenario is on Blueprints.
-  await page.evaluate("[...document.querySelectorAll('button')].find(b => b.textContent.trim() === '📐 Blueprints')?.click()");
-  await page.waitFor("document.body.innerText.includes('Fit to my caravan')");
+  // Open the town panel and enter the work order for `part` at `site`. Retry if the
+  // docking race makes the first open read as the journal instead of the town.
+  const openBlueprints = async () => {
+    for (let attempt = 0; attempt < 5; attempt++) {
+      const open = await page.evaluate("!!document.querySelector('.fixed.inset-0')");
+      if (!open) {
+        await page.evaluate("[...document.querySelectorAll('button')].find(b => b.textContent.includes('🏘️ Town'))?.click()");
+        await page.pause(250);
+      }
+      if (!(await page.text('body')).toUpperCase().includes('BLUEPRINTS')) continue;
+      await page.evaluate("[...document.querySelectorAll('button')].find(b => b.textContent.trim() === '📐 Blueprints')?.click()");
+      await page.pause(150);
+      if ((await page.text('body')).includes('Fit to my caravan')) return;
+      await page.evaluate('document.activeElement?.blur()');
+      await page.press('Escape');
+      await page.pause(150);
+    }
+    assert.ok(false, 'could not open the Blueprints tab with Fit buttons');
+  };
+  await openBlueprints();
   await page.evaluate(`(() => {
     const btn = [...document.querySelectorAll('button')].find(b => b.textContent.includes('🔧 Fit to my caravan'));
     btn?.click();

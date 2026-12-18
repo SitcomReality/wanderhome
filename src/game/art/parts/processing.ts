@@ -19,6 +19,7 @@ export const PROCESSING_ART: Record<string, PartArtFn> = {
     rr(ctx, -4.2, -4.2, 8.4, 8.4, 0.6, '#7a2e1e');
     for (let r = 0; r < 4; r++) for (let c = 0; c < 3; c++) rr(ctx, -4 + c * 2.8 + (r % 2) * 1.4 - 0.7, -4 + r * 2.1, 2.5, 1.8, 0.2, r % 2 ? '#a0402a' : '#8a3420');
     const f = 0.7 + 0.3 * Math.sin(t * 9);
+    circ(ctx, 0, 0, 3.4, `rgba(255,120,40,${0.12 + f * 0.1})`);
     circ(ctx, 0, 0, 2.2, '#2b2320'); circ(ctx, 0, 0, 1.6, `rgb(255,${120 + f * 80},40)`);
   },
   kiln: (ctx, t) => {

@@ -90,3 +90,54 @@ export function computeStats(grid: (string | null)[], gw: number, gh: number, lo
   s.weight = Math.max(1, s.weight);
   return s;
 }
+
+// ---- short neighbour-effect labels for the workshop preview ----
+const NOTE_SHORT: [string, string][] = [
+  ['Cozy corner', 'cozier'],
+  ['Toasty warmth', 'warmer'],
+  ['Racket next door', 'noisier here'],
+  ['Too noisy to read', 'too noisy to read'],
+  ['Shared heat', 'faster cycles'],
+  ['Coolant nearby', 'faster fire rate'],
+  ['Cooled:', 'burns less fuel'],
+  ['Heat exchange', 'more power'],
+  ['Happy hamster', 'happier hamster'],
+  ['Glass dome', 'more solar power'],
+  ['Hot air!', 'more lift'],
+  ['Mounted on the hull edge', 'on the rail'],
+  ['Stuck inside the hull', 'out of reach'],
+  ['Inner plating', 'weaker plating'],
+  ['Spikes do nothing', 'spikes useless'],
+  ['Noisy: bothering', 'disturbing neighbours'],
+  ['Tip: put something hot', 'wants a hot neighbour'],
+];
+
+function shortNote(text: string): string {
+  for (const [prefix, label] of NOTE_SHORT) if (text.startsWith(prefix)) return label;
+  return text;
+}
+
+/**
+ * A short, readable label for the effect of a previewed layout on one existing cell
+ * (e.g. "Smelter: faster cycles" or "Bunk: noisier here"). Null when nothing changed.
+ * The exact numbers stay in CellEff.notes / the Inspector.
+ */
+export function cellChangeLabel(a: CellEff, b: CellEff): string | null {
+  if (a.def.id !== b.def.id) return null;
+  const aNotes = new Set(a.notes.map((n) => n.text));
+  const bNotes = new Set(b.notes.map((n) => n.text));
+  const added = b.notes.filter((n) => !aNotes.has(n.text));
+  const removed = a.notes.filter((n) => !bNotes.has(n.text));
+  const labels: string[] = [];
+  if (added.length) labels.push(...added.map((n) => shortNote(n.text)));
+  else if (removed.length) labels.push(...removed.map((n) => `no longer ${shortNote(n.text)}`));
+  if (!labels.length) {
+    if (b.def.process && b.rate !== a.rate) labels.push(b.rate > a.rate ? 'faster cycles' : 'slower cycles');
+    else if (b.def.weapon && b.rate !== a.rate) labels.push(b.rate > a.rate ? 'faster fire rate' : 'slower fire rate');
+    else if ((b.def.comfort ?? 0) > 0 && b.mul !== a.mul) labels.push(b.mul > a.mul ? 'cozier' : 'less cozy');
+    else if (b.power !== a.power) labels.push(b.power > a.power ? 'more power' : 'less power');
+    else if (b.range !== a.range) labels.push(b.range > a.range ? 'more reach' : 'less reach');
+    else if (b.burn !== a.burn) labels.push(b.burn > a.burn ? 'burns more fuel' : 'burns less fuel');
+  }
+  return labels.length ? `${b.def.name}: ${labels.slice(0, 2).join(', ')}` : null;
+}

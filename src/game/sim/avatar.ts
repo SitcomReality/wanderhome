@@ -1,7 +1,7 @@
 // The little wanderer: walking inside the house, stepping out, harvesting & slingshot on foot, wandering home when idle.
 import type { Game } from '../engine';
 import { Mob } from '../core/types';
-import { BIOME } from '../../content/index';
+import { BIOME, GRID_MAX_W } from '../../content/index';
 import { sfx } from '../sfx';
 import { ResNode } from '../world/world';
 
@@ -16,6 +16,35 @@ export function inputVec(g: Game) {
   return l ? { x: x / l, y: y / l } : { x: 0, y: 0 };
 }
 
+/** A small authored reason for the driver to move around the house. Falls back to an
+ *  ordinary random cell when none of the furniture is there. */
+function chooseIdleSpot(g: Game): { idx: number; sit: boolean; mood: string } {
+  const find = (ids: string[]) => {
+    for (let i = 0; i < g.grid.length; i++) {
+      const id = g.grid[i];
+      if (!id || !ids.includes(id)) continue;
+      const x = i % GRID_MAX_W, y = Math.floor(i / GRID_MAX_W);
+      if (x < g.gridW && y < g.gridH) return i;
+    }
+    return -1;
+  };
+  const choices: { idx: number; sit: boolean; mood: string }[] = [];
+  const window = find(['window']);
+  if (window >= 0) choices.push({ idx: window, sit: true, mood: '☕' });
+  const bunk = find(['bunk']);
+  if (bunk >= 0) choices.push({ idx: bunk, sit: true, mood: '😴' });
+  if (g.docked) {
+    const door = find(['door']);
+    if (door >= 0) choices.push({ idx: door, sit: false, mood: '🚪' });
+  }
+  const heat = find(['smelter', 'kiln', 'ashforge', 'hearth']);
+  if (heat >= 0) choices.push({ idx: heat, sit: false, mood: '🔥' });
+  const boiler = find(['steam', 'combust', 'brimstone']);
+  if (boiler >= 0) choices.push({ idx: boiler, sit: false, mood: '♨️' });
+  if (choices.length) return choices[Math.min(choices.length - 1, Math.floor(Math.random() * choices.length))];
+  return { idx: g.cellIndex((Math.random() * g.gridW) | 0, (Math.random() * g.gridH) | 0), sit: false, mood: '' };
+}
+
 export function updateAvatar(g: Game, dt: number) {
   const a = g.av;
   a.flash = Math.max(0, a.flash - dt);
@@ -28,6 +57,7 @@ export function updateAvatar(g: Game, dt: number) {
     if (g.manual) {
       const p = g.cellLocal(g.grid.findIndex((gx) => gx === 'cockpit'));
       a.lx += (p.x - a.lx) * Math.min(1, dt * 5); a.ly += (p.y - a.ly) * Math.min(1, dt * 5);
+      a.sitting = false; a.vignette = ''; a.idleSit = false; a.idleMood = '';
       return;
     }
     const iv = inputVec(g);
@@ -36,17 +66,26 @@ export function updateAvatar(g: Game, dt: number) {
       a.lx += (iv.x * c - iv.y * s) * 22 * dt; a.ly += (iv.x * s + iv.y * c) * 22 * dt;
       a.walk += dt * 14;
       a.facing = Math.atan2(iv.y, iv.x);
+      a.sitting = false; a.vignette = ''; a.idleSit = false; a.idleMood = '';
       if (Math.abs(a.lx) > bx + 3 || Math.abs(a.ly) > by + 3) g.exitVehicle();
       return;
     }
     a.idleT -= dt;
     if (a.idleT <= 0) {
       a.idleT = 3 + Math.random() * 5;
-      const p = g.cellLocal(g.cellIndex((Math.random() * g.gridW) | 0, (Math.random() * g.gridH) | 0));
+      const spot = chooseIdleSpot(g);
+      const p = g.cellLocal(spot.idx);
       a.tx = p.x; a.ty = p.y;
+      a.idleSit = spot.sit; a.idleMood = spot.mood;
+      a.sitting = false; a.vignette = '';
     }
     const dx = a.tx - a.lx, dy = a.ty - a.ly, d = Math.hypot(dx, dy);
-    if (d > 0.5) { a.lx += (dx / d) * 8 * dt; a.ly += (dy / d) * 8 * dt; a.walk += dt * 8; a.facing = Math.atan2(dy, dx) + g.v.angle; }
+    if (d > 0.5) {
+      a.lx += (dx / d) * 8 * dt; a.ly += (dy / d) * 8 * dt; a.walk += dt * 8; a.facing = Math.atan2(dy, dx) + g.v.angle;
+      a.sitting = false; a.vignette = '';
+    } else {
+      a.sitting = a.idleSit; a.vignette = a.idleMood;
+    }
     a.lx = Math.max(-bx, Math.min(bx, a.lx)); a.ly = Math.max(-by, Math.min(by, a.ly));
     return;
   }
@@ -92,6 +131,7 @@ export function exitVehicle(g: Game) {
   const side = a.ly >= 0 ? 1 : -1;
   const p = g.toWorld(Math.max(-g.hw, Math.min(g.hw, a.lx)), side * (g.hh + 7));
   a.x = p.x; a.y = p.y; a.inside = false; a.exitCd = 0.9; a.hasTarget = false; a.enterOnArrive = false; a.returning = false;
+  a.sitting = false; a.vignette = ''; a.idleSit = false; a.idleMood = '';
   g.manual = false;
   g.burst(p.x, p.y, 6, ['#fff', '#ffd166'], 30, 0.4);
   g.addLog('Stepped outside. The house waits for you. (Autopilot paused)', '#ffd166');
@@ -103,6 +143,7 @@ export function enterVehicle(g: Game) {
   const lp = g.toLocal(a.x, a.y);
   a.lx = Math.max(-g.hw + 2.5, Math.min(g.hw - 2.5, lp.x)); a.ly = Math.max(-g.hh + 2.5, Math.min(g.hh - 2.5, lp.y));
   a.inside = true; a.returning = false; a.hasTarget = false; a.enterOnArrive = false; a.idleT = 1;
+  a.sitting = false; a.vignette = ''; a.idleSit = false; a.idleMood = '';
   g.burst(a.x, a.y, 8, ['#fff', '#7fd1e8'], 30, 0.4);
   sfx('pop', 1.2);
 }
