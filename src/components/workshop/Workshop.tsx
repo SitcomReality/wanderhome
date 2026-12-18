@@ -19,6 +19,7 @@ type Tab = 'parts' | 'chassis' | 'leads';
 function WorkshopComponent({ game, onClose, preselectPart }: { game: Game; onClose: () => void; preselectPart?: string | null }) {
   const [tab, setTab] = useState<Tab>('parts');
   const [pick, setPick] = useState<string | null>(null);
+  const [pickLocker, setPickLocker] = useState<boolean>(false);
   const [sel, setSel] = useState<number | null>(null);
   const [hover, setHover] = useState<number | null>(null);
   const [appliedPreselect, setAppliedPreselect] = useState<string | null>(null);
@@ -32,6 +33,7 @@ function WorkshopComponent({ game, onClose, preselectPart }: { game: Game; onClo
     if (preselectPart && preselectPart !== appliedPreselect && game.known.includes(preselectPart)) {
       setTab('parts');
       setPick(preselectPart);
+      setPickLocker(false);
       setSel(null);
       setAppliedPreselect(preselectPart);
     }
@@ -72,7 +74,7 @@ function WorkshopComponent({ game, onClose, preselectPart }: { game: Game; onClo
         <div className="grid min-h-0 flex-1 grid-rows-[minmax(220px,1fr)_auto] lg:grid-cols-[1fr_400px] lg:grid-rows-1">
           {/* workbench */}
           <div className="flex min-h-0 flex-col">
-            <Workbench game={game} pick={pick} sel={sel} hover={hover} preview={preview} setPick={setPick} setSel={setSel} setHover={setHover} refresh={refresh} />
+            <Workbench game={game} pick={pick} pickLocker={pickLocker} setPick={setPick} setPickLocker={setPickLocker} sel={sel} hover={hover} preview={preview} setSel={setSel} setHover={setHover} refresh={refresh} />
             {/* inspector + spec sheet */}
             <div className="grid gap-3 border-t border-white/10 bg-black/20 p-3 md:grid-cols-2">
               <Inspector game={game} focusEff={focusEff} pick={pick} sel={sel} setSel={setSel} refresh={refresh} />
@@ -82,7 +84,7 @@ function WorkshopComponent({ game, onClose, preselectPart }: { game: Game; onClo
 
           {/* side panel */}
           <div className="min-h-0 overflow-y-auto border-l border-white/10 bg-[#1c1922] p-3">
-            {tab === 'parts' && <PartsTab game={game} pick={pick} setPick={setPick} setSel={setSel} refresh={refresh} />}
+            {tab === 'parts' && <PartsTab game={game} pick={pick} setPick={setPick} setPickLocker={setPickLocker} setSel={setSel} refresh={refresh} />}
 
             {tab === 'chassis' && <ChassisTab game={game} refresh={refresh} />}
 

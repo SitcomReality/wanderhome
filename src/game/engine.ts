@@ -5,7 +5,7 @@
  */
 import type { OfflineReport } from './sim/offline';
 import { CELL, DAY, SAVE_KEY, TAU, nominalSpeed, noCaps, zeroRes } from './core/constants';
-import { ActiveBuff, Beam, Bolt, BuildGoal, Cloud, DayPhase, DriveMode, HarvState, KnownTown, LogMsg, Mob, MoveOffer, Mover, Particle, Pickup, Popup, ProcState, Projectile, Resident, ResidentBond, ResidentMemory, Rumor, Settings, Spoils, TownCat, TownMemory, VisitedMark, WeaponState, WorkOrder } from './core/types';
+import { ActiveBuff, Beam, Bolt, BuildGoal, Cloud, DayPhase, DriveMode, HarvState, KnownTown, LogMsg, Mob, MoveOffer, Mover, Particle, Pickup, Popup, ProcState, Projectile, Resident, ResidentBond, ResidentMemory, Rumor, Settings, Spoils, TownCat, TownMemory, VisitedMark, WeaponState, WorkOrder, PartSource } from './core/types';
 import { BIOME, BuffDef, BuffStat, Cost, GRID_MAX_H, GRID_MAX_W, MobDef, RES_INFO, RES_LIST, Res, ResidentDef, STARTER_PARTS, Terrain, locoSpeed } from '../content/index';
 import { ActiveVisitor, Crew, Toast, applyNewRunPerks, extraCargo, extraComfort, legacyTick, meta, onDiscover, permMul, syncBook } from './family/index';
 import { hashString } from './world/noise';
@@ -59,6 +59,14 @@ export class Game {
   ownedLocos: string[] = ['wheels'];
   ownedFrames: string[] = ['f_timber'];
   known: string[] = [...STARTER_PARTS];
+  /** Finished parts the player owns, counted, distinct from cargo. Never auto-sold. */
+  locker: Record<string, number> = {};
+  /** Provenance for the most recent locker copy of each locker id. */
+  lockerFrom: Record<string, PartSource> = {};
+  /** Provenance for each fitted cell, parallel to `grid`. */
+  gridFrom: Record<number, PartSource> = {};
+  /** Transient: most-recently built/fit/stored/salvaged part ids, most-recent-first, cap 8. Not saved. */
+  recentParts: string[] = [];
   pins: string[] = [];
   rumors: Rumor[] = [];
   towns: Record<string, KnownTown> = {};
@@ -177,6 +185,10 @@ export class Game {
     this.homeX = (this.world.spawnTX + 0.5) * TILE; this.homeY = (this.world.spawnTY + 0.5) * TILE;
     this.v.x = this.homeX; this.v.y = this.homeY;
     this.setCell(2, 0, 'cockpit'); this.setCell(2, 1, 'claw'); this.setCell(0, 0, 'crate'); this.setCell(0, 1, 'catapult');
+    this.gridFrom = {
+      [this.cellIndex(2, 0)]: 'crafted', [this.cellIndex(2, 1)]: 'crafted',
+      [this.cellIndex(0, 0)]: 'crafted', [this.cellIndex(0, 1)]: 'crafted',
+    };
     if (save) { Persistence.applySave(this, save); this.played = true; }
     // A retiring family picks perks & inheritance on the inheritance screen instead (see InheritancePick).
     else if (!meta.pendingInheritance) applyNewRunPerks(this);
@@ -366,6 +378,9 @@ export class Game {
   townPrice(t: Town, r: Res) { return Towns.townPrice(this, t, r); }
   buyPrice(t: Town, r: Res) { return Towns.buyPrice(this, t, r); }
   townStock(t: Town): string[] { return Towns.townStock(this, t); }
+  townPartStock(t: Town): string[] { return Towns.townPartStock(this, t); }
+  partPrice(t: Town, id: string): number { return Towns.partPrice(this, t, id); }
+  buyPart(t: Town, id: string): boolean { return Towns.buyPart(this, t, id); }
   blueprintPrice(t: { x: number; y: number; mod?: number }, id: string) { return Towns.blueprintPrice(this, t, id); }
   buyBlueprint(t: Town, id: string) { return Towns.buyBlueprint(this, t, id); }
   togglePin(id: string) { return Towns.togglePin(this, id); }
@@ -410,7 +425,11 @@ export class Game {
 
   // ---- sim/workshop ----
   placeModule(idx: number, id: string) { return Workshop.placeModule(this, idx, id); }
-  removeModule(idx: number) { return Workshop.removeModule(this, idx); }
+  installPart(idx: number, id: string) { return Workshop.installPart(this, idx, id); }
+  unfitModule(idx: number) { return Workshop.unfitModule(this, idx); }
+  salvageModule(idx: number) { return Workshop.salvageModule(this, idx); }
+  salvageLockerPart(id: string) { return Workshop.salvageLockerPart(this, id); }
+  salvageYield(id: string): Cost { return Workshop.salvageYield(id); }
   moveModule(from: number, to: number) { return Workshop.moveModule(this, from, to); }
   buildLoco(id: string) { return Workshop.buildLoco(this, id); }
   buildFrame(id: string) { return Workshop.buildFrame(this, id); }

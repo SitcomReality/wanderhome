@@ -8,6 +8,8 @@ export interface Settings {
 export interface ActiveBuff { id: string; name: string; icon: string; stat: BuffStat; mult: number; until: number }
 export interface VisitedMark { t: number; x: number; y: number; id: string }
 export type DriveMode = 'forage' | 'wander' | 'heading';
+/** Provenance of a finished part copy: where it came from. */
+export type PartSource = 'crafted' | 'bought' | 'gifted' | 'found';
 
 export interface Mob {
   id: number; def: MobDef; x: number; y: number; vx: number; vy: number; hp: number; maxHp: number; dmg: number; speed: number;

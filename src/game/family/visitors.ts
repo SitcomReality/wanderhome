@@ -6,6 +6,14 @@ import { addPostcard, onDiscover } from './scrapbook';
 import { awayEvent, toast } from './toasts';
 import { pick } from './util';
 
+// A 'tinker' visitor resolves asynchronously via resolveVisitor, so note the part here
+// instead of importing workshop (workshop → workOrder → towns → family would cycle).
+const noteRecent = (g: Game, id: string) => {
+  g.recentParts = g.recentParts.filter((x) => x !== id);
+  g.recentParts.unshift(id);
+  if (g.recentParts.length > 8) g.recentParts.length = 8;
+};
+
 export interface Crew { name: string; role: string; line: string; stat: BuffStat; mult: number; until: number }
 
 export interface ActiveVisitor { id: number; kind: VisitorKind; icon: string; title: string; text: string; expires: number; linger: number; data: any }
@@ -51,6 +59,23 @@ export function spawnVisitor(g: Game, force?: VisitorKind) {
       data = o;
       const rc = Object.entries(o.resCost)[0];
       text = `"Psst. I've got plans for a ${PART[o.partId].name}. Yours for ${rc ? `${rc[1]} ${RES_INFO[rc[0]].icon}` : ''}${rc ? ' or ' : ''}${o.coinPrice} 🪙."`;
+      break;
+    }
+    case 'tinker': {
+      // Prefer a part whose blueprint the player hasn't learned yet; otherwise a spare
+      // is still a spare. Only module designs are physical parts.
+      const maxTier = g.distTiles() > 200 ? 3 : 2;
+      const eligible = PARTS.filter((p) => p.kind === 'module' && p.shop && p.shop.tier <= maxTier);
+      const pool = eligible.filter((p) => !g.known.includes(p.id));
+      const part = pick(pool.length ? pool : eligible);
+      if (!part) {
+        def = VISITORS.find((v) => v.kind === 'letter')!;
+        data = letterData(g);
+        text = data.text;
+        break;
+      }
+      data = { partId: part.id };
+      text = `“A ${part.name}.” The tinker taps the crate. “Picked it up in a trade and it reminded me of your place. Yours, if you want it — just fit it where you like, no plans needed.”`;
       break;
     }
     case 'letter': data = letterData(g); text = data.text; break;
@@ -110,6 +135,24 @@ export function resolveVisitor(g: Game, choice: 'a' | 'b' | 'c' | 'auto', name?:
       if (choice === 'a' && g.canAfford(d.resCost)) { g.pay(d.resCost); learn(); out = `Traded for the ${part.name} blueprint!`; }
       else if (choice === 'b' && g.coins >= d.coinPrice) { g.coins -= d.coinPrice; learn(); out = `Bought the ${part.name} blueprint!`; }
       else { const gift = Math.round(15 + Math.random() * 20); g.coins += gift; out = `The trader tips their hat and leaves a little something for the road. (+${gift} 🪙)`; }
+      break;
+    }
+    case 'tinker': {
+      const id = d.partId;
+      const part = PART[id];
+      const installed = part && g.grid.some((x) => x === id);
+      const inLocker = part && (g.locker[id] ?? 0) > 0;
+      if (choice === 'b') {
+        out = part ? `The tinker nods, tucks the ${part.name} back into their pack, and rolls on.` : 'The tinker nods and rolls on.';
+      } else if (!part) {
+        out = "The tinker's part had vanished by the time you looked. No harm done.";
+      } else {
+        g.locker[id] = (g.locker[id] ?? 0) + 1;
+        g.lockerFrom[id] = 'gifted';
+        noteRecent(g, id);
+        const where = installed ? ` It's already fitted on your caravan — an extra copy.` : inLocker ? ` Another copy for your locker.` : ` It's waiting in your locker.`;
+        out = `The tinker pressed a ${part.name} into your hands.${where}`;
+      }
       break;
     }
     case 'letter':

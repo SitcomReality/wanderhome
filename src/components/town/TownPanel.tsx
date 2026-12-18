@@ -172,6 +172,42 @@ export function TownPanel({ game, onClose }: { game: Game; onClose: () => void }
           ) : (
             <>
               <p className="mb-3 text-xs text-stone-400">This town's tinkers sell blueprints. Learn one, then “Fit to my caravan” to choose a fitting site and buy & install it here — no need to match icons across panels. Every region stocks different designs, and rarer ones only turn up far from home.</p>
+
+              {town && (
+                <div className="mb-3 rounded-xl border border-violet-300/20 bg-violet-400/5 p-2.5">
+                  <p className="mb-2 text-[10px] font-black uppercase tracking-wider text-violet-200">Finished parts in the workshop</p>
+                  <div className="space-y-1.5">
+                    {game.townPartStock(town).map((id) => {
+                      const p = PART[id];
+                      if (!p || p.kind !== 'module') return null;
+                      const price = game.partPrice(town, id);
+                      const inLocker = (game.locker[id] ?? 0) > 0;
+                      const installed = game.grid.some((x) => x === id);
+                      const known = game.known.includes(id);
+                      const affordable = game.coins >= price;
+                      return (
+                        <div key={id} className={`flex items-center gap-2 rounded-lg border p-2 ${inLocker || installed ? 'border-emerald-200/30 bg-emerald-400/5' : 'border-white/10 bg-white/[0.03]'}`}>
+                          <div className="shrink-0 rounded-lg bg-black/30 p-1"><PartIcon id={id} size={34} animate /></div>
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-baseline justify-between gap-1.5">
+                              <b className="text-sm text-stone-100 truncate">{p.name}</b>
+                              <span className="text-[9px] text-stone-400">{p.catName}</span>
+                            </div>
+                            <div className="text-[10px] leading-none text-stone-400">{p.desc}</div>
+                            <div className="mt-0.5 flex flex-wrap items-center gap-1.5">
+                              <span className={`text-[9px] font-bold ${installed ? 'text-emerald-300' : inLocker ? 'text-stone-300' : 'text-violet-300'}`}>
+                                {installed ? '✓ fitted on your caravan' : inLocker ? '✓ in your locker' : known ? 'known blueprint' : 'new part'}
+                              </span>
+                              <span className="text-[10px] text-stone-500">· 🪙{fmtNum(price)}</span>
+                            </div>
+                          </div>
+                          <Btn disabled={!affordable} onClick={() => { game.buyPart(town, id); refresh(); }}>Buy part · 🪙{fmtNum(price)}</Btn>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
               <div className="grid gap-2 md:grid-cols-2">
                 {game.townStock(town).map((id) => {
                   const p = PART[id];

@@ -9,8 +9,8 @@ import { validGoal } from './vehicle/plan';
 export function save(g: Game) {
   if ((globalThis as any).__wanderhausNoSave) return;
   const data = {
-    v: 6, gen: meta.generation, seedStr: g.seedStr, coins: g.coins, res: g.res, keep: g.keep, collectCap: g.collectCap, goal: g.goal, seenRes: g.seenRes, gridW: g.gridW, gridH: g.gridH, grid: g.grid,
-    loco: g.loco, ownedLocos: g.ownedLocos, frame: g.frame, ownedFrames: g.ownedFrames, known: g.known, pins: g.pins, rumors: g.rumors,
+    v: 7, gen: meta.generation, seedStr: g.seedStr, coins: g.coins, res: g.res, keep: g.keep, collectCap: g.collectCap, goal: g.goal, seenRes: g.seenRes, gridW: g.gridW, gridH: g.gridH, grid: g.grid,
+    loco: g.loco, ownedLocos: g.ownedLocos, frame: g.frame, ownedFrames: g.ownedFrames, known: g.known, locker: g.locker, lockerFrom: g.lockerFrom, gridFrom: g.gridFrom, pins: g.pins, rumors: g.rumors,
     vx: g.v.x, vy: g.v.y, angle: g.v.angle, hp: g.v.hp,
     settings: g.settings, stats: g.stats, towns: g.towns, townSat: g.townSat, autoSellRes: g.autoSellRes, residentMemory: g.residentMemory,
     townWealth: g.townWealth, townMemory: g.townMemory, residentBonds: g.residentBonds,
@@ -47,7 +47,30 @@ export function applySave(g: Game, s: any) {
   g.loco = LOCO[s.loco] ? s.loco : 'wheels';
   g.ownedFrames = (s.ownedFrames ?? ['f_timber']).filter((f: string) => FRAME[f]);
   g.frame = FRAME[s.frame] ? s.frame : 'f_timber';
-  g.known = Array.from(new Set([...STARTER_PARTS, ...(Array.isArray(s.known) ? s.known : []), ...g.grid.filter((gx): gx is string => !!gx && gx !== 'cockpit'), ...g.ownedLocos, ...g.ownedFrames])).filter((id) => PART[id]);
+  g.known = Array.from(new Set([...STARTER_PARTS, ...(Array.isArray(s.known) ? s.known : []), ...g.ownedLocos, ...g.ownedFrames])).filter((id) => PART[id]);
+  // Locker & provenance: read defensively, default to empty when absent or corrupt.
+  g.locker = {};
+  if (s.locker && typeof s.locker === 'object') {
+    for (const k of Object.keys(s.locker).slice(0, 200)) {
+      const n = s.locker[k];
+      if (MOD[k] && typeof n === 'number' && Number.isFinite(n) && n >= 0) g.locker[k] = Math.min(999, Math.floor(n));
+    }
+  }
+  g.lockerFrom = {};
+  if (s.lockerFrom && typeof s.lockerFrom === 'object') {
+    for (const k of Object.keys(s.lockerFrom)) {
+      const v = s.lockerFrom[k];
+      if (g.locker[k] && (v === 'crafted' || v === 'bought' || v === 'gifted' || v === 'found')) g.lockerFrom[k] = v;
+    }
+  }
+  g.gridFrom = {};
+  if (s.gridFrom && typeof s.gridFrom === 'object') {
+    for (const key of Object.keys(s.gridFrom)) {
+      const idx = Number(key);
+      const v = s.gridFrom[key];
+      if (idx >= 0 && idx < GRID_MAX_W * GRID_MAX_H && g.grid[idx] && MOD[g.grid[idx]] && (v === 'crafted' || v === 'bought' || v === 'gifted' || v === 'found')) g.gridFrom[idx] = v;
+    }
+  }
   g.pins = (s.pins ?? []).filter((id: string) => PART[id]);
   g.rumors = (s.rumors ?? []).filter((r: any) => PART[r.partId]).map((r: any) => ({ ...r, where: r.where ?? `${TERRAIN_INFO[r.biome]?.name ?? 'Distant'} towns` }));
   g.rumorId = g.rumors.reduce((m, r) => Math.max(m, r.id), 0);

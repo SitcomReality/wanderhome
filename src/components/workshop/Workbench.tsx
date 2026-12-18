@@ -9,10 +9,10 @@ import { Stats } from '../../game/vehicleStats';
 import { activeCell, benchScale } from './util';
 
 export interface WorkbenchProps {
-  game: Game; pick: string | null; sel: number | null; hover: number | null; preview: { st: Stats } | null;
-  setPick: (id: string | null) => void; setSel: (n: number | null) => void; setHover: (n: number | null) => void; refresh: () => void;
+  game: Game; pick: string | null; pickLocker: boolean; sel: number | null; hover: number | null; preview: { st: Stats } | null;
+  setPick: (id: string | null) => void; setPickLocker: (v: boolean) => void; setSel: (n: number | null) => void; setHover: (n: number | null) => void; refresh: () => void;
 }
-export function Workbench({ game, pick, sel, hover, preview, setPick, setSel, setHover, refresh }: WorkbenchProps) {
+export function Workbench({ game, pick, pickLocker, sel, hover, preview, setPick, setPickLocker, setSel, setHover, refresh }: WorkbenchProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
   const stateRef = useRef({ pick, sel });
@@ -140,8 +140,16 @@ export function Workbench({ game, pick, sel, hover, preview, setPick, setSel, se
       if (sel !== idx) game.moveModule(sel, idx);
       setSel(null); refresh(); return;
     }
-    if (pick && !id) { if (game.placeModule(idx, pick)) { refresh(); if (!game.canAfford(MOD[pick].cost)) setPick(null); } return; }
-    if (id) { setSel(idx); setPick(null); }
+    if (pick && !id) {
+      const placed = pickLocker ? game.installPart(idx, pick) : game.placeModule(idx, pick);
+      if (placed) {
+        refresh();
+        if (pickLocker && !(game.locker[pick] ?? 0)) { setPick(null); setPickLocker(false); }
+        else if (!pickLocker && !game.canAfford(MOD[pick].cost)) setPick(null);
+      }
+      return;
+    }
+    if (id) { setSel(idx); setPick(null); setPickLocker(false); }
   };
 
   return (
@@ -158,7 +166,7 @@ export function Workbench({ game, pick, sel, hover, preview, setPick, setSel, se
           hoverRef.current = null;
           if (!flushRef.current) flushRef.current = requestAnimationFrame(flushHover);
         }}
-        onContextMenu={(e) => { e.preventDefault(); setPick(null); setSel(null); }} />
+        onContextMenu={(e) => { e.preventDefault(); setPick(null); setPickLocker(false); setSel(null); }} />
       <div className="pointer-events-none absolute left-3 top-3 rounded-lg bg-black/50 px-2 py-1 text-[11px] text-stone-300">
         {FRAMES.find((f) => f.id === game.frame)?.name} · {LOCOS.find((l) => l.id === game.loco)?.name} · {game.gridW}×{game.gridH}
       </div>

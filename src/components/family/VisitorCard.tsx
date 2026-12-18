@@ -29,6 +29,22 @@ export function VisitorCard({ game, tick }: { game: Game; tick: number }) {
       </>);
       break;
     }
+    case 'tinker': {
+      const part = PART[v.data.partId as string];
+      const installed = part && game.grid.some((x) => x === v.data.partId);
+      const inLocker = part && (game.locker[v.data.partId as string] ?? 0) > 0;
+      buttons = (<>
+        <div className="text-[10px] text-stone-400">{part ? `${part.catName} · ${part.desc}` : 'A spare part for your caravan.'}</div>
+        {part && (
+          <span className={`text-[10px] ${installed ? 'text-emerald-300' : inLocker ? 'text-stone-300' : 'text-violet-300'}`}>
+            {installed ? '✓ Already fitted on your caravan' : inLocker ? 'A copy is already in your locker' : 'New part — goes into your locker'}
+          </span>
+        )}
+        <Btn active onClick={() => act('a')}>Take it</Btn>
+        <Btn onClick={() => act('b')}>No thanks</Btn>
+      </>);
+      break;
+    }
     case 'letter': buttons = <Btn active onClick={() => act('a')}>Open the letter</Btn>; break;
     case 'aurora': buttons = <Btn active onClick={() => act('a')}>Lie back & watch</Btn>; break;
     case 'meteors': buttons = <Btn active onClick={() => act('a')}>Make a wish</Btn>; break;

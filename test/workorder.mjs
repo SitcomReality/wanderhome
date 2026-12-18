@@ -9,6 +9,7 @@
 export default async function ({ page, assert, screenshot, log }) {
   await page.waitFor("!!document.querySelector('h1')");
   await page.evaluate('globalThis.__wanderhausNoSave = true');
+  await page.evaluate('localStorage.removeItem("wanderhaus-save-v1");');
   const href = await page.evaluate('location.href');
   await page.goto(href.split('?')[0] + '?debug=1');
   await page.waitFor('window.__APP_READY__ === true');

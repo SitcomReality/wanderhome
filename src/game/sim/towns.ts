@@ -96,6 +96,62 @@ export function townStock(g: Game, t: Town): string[] {
   return out;
 }
 
+/** Finished parts a town's workshop has for sale right now: deterministic, occasional stock
+ * derived from the town's blueprint stock. Homeport always offers at least one so the feature
+ * is discoverable; other settlements offer one only sometimes (~40-50%), and a prosperous
+ * town or city may offer two. These are finished parts, not blueprint unlocks. */
+export function townPartStock(g: Game, t: Town): string[] {
+  const stock = g.townStock(t).filter((id) => PART[id]?.kind === 'module');
+  if (!stock.length) return [];
+  const seedBase = Math.floor(t.seedv * 1e6) + 777;
+  const level = prosperityLevel(g.townWealth[t.key] ?? 0).level;
+  const home = t.key === 'home';
+  const city = t.tier === 'city';
+  const townTier = t.tier === 'town';
+  const roll = hash2(seedBase, 5, g.world.seed);
+  let count = 0;
+  if (home) count = 1;
+  else if (roll < 0.45) count = 1;
+  if (count === 1 && !home && (city || townTier) && level >= 3 && hash2(seedBase, 6, g.world.seed) < 0.35) count = 2;
+  count = Math.min(count, stock.length);
+  const ordered = stock.map((id, i) => ({ id, k: hash2(seedBase, i, g.world.seed) })).sort((a, b) => a.k - b.k).map((x) => x.id);
+  return ordered.slice(0, count);
+}
+
+/** Finished-part price: build materials at base value plus coin cost plus a workshop
+ * premium, scaled by town mod and distance from home. */
+export function partPrice(g: Game, t: Town, id: string) {
+  const d = MOD[id];
+  if (!d) return 0;
+  let build = 0;
+  for (const [r, n] of Object.entries(d.cost)) {
+    if (r === 'coins') build += n as number;
+    else build += Math.floor((n as number) * (RES_INFO[r as Res]?.base ?? 1));
+  }
+  // A finished part costs more than the blueprint alone: the materials at a premium
+  // plus the workshop's asking price, so it is a convenience/lucky find rather than
+  // a cheaper way to buy your way out of building.
+  const quote = Math.round(build * 1.4 + (PART[id]?.shop?.price ?? build * 0.3));
+  return Math.round(quote * (t.mod ?? 1) * (1 + g.townDist(t) / 4000));
+}
+
+/** Buy a finished part from a town's workshop stock into the locker. Never teaches the blueprint. */
+export function buyPart(g: Game, t: Town, id: string): boolean {
+  if (!townPartStock(g, t).includes(id)) return false;
+  const price = partPrice(g, t, id);
+  if (g.coins < price) return false;
+  g.coins -= price;
+  g.locker[id] = (g.locker[id] ?? 0) + 1;
+  g.lockerFrom[id] = 'bought';
+  addTownWealth(g, t, 2);
+  if (g.townMemory[t.key]) g.townMemory[t.key].trades = (g.townMemory[t.key].trades ?? 0) + 1;
+  g.recordKnown(t);
+  sfx('buy');
+  g.popup(g.v.x, g.v.y - 24, `Part: ${PART[id]?.name ?? id}!`, '#7fd1e8');
+  g.addLog(`📦 Bought ${PART[id]?.name ?? id} at ${t.name}.`, '#7fd1e8');
+  return true;
+}
+
 /** A town's watch is armed from its local goods and the defensive kit it sells. */
 export function townDefense(g: Game, t: Town): TownDefense {
   const goods = BIOME[t.biome]?.goods?.cheap ?? [];
