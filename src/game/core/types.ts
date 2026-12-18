@@ -75,6 +75,11 @@ export interface Resident {
   /** what this walk ends in, so a break or a potter can have its own arrival pose */
   nextState: ResidentState;
   nextActivity: string;
+  /** Street errands: a small loop of anchor points residents cycle through during the day,
+   *  so streets feel lived-in instead of everyone standing at one static work spot. */
+  errands: { x: number; y: number; spot: Resident['spot']; activity: string }[];
+  errandAt: number;
+  errandUntil: number;
   /** when a resident who slept through dawn actually steps outside */
   wakeAt: number;
   /** transient reaction pose: a wave, a look, a curious inspection, or Pip's latest game */

@@ -125,6 +125,7 @@ function makeResident(def: ResidentDef, i: number, plan: SettlementPlan, phase: 
     breakAt: Infinity, breakUntil: Infinity, breakFor: 0, breakX: home.x, breakY: home.y, breakSpot: 'green',
     wanderAt: 0, nextState: night ? 'home' : 'walk', nextActivity: 'at home', wakeAt: 0,
     reactUntil: 0, reactKind: null, traitAt: 3 + i * 2 + seed * 5,
+    errands: [], errandAt: 0, errandUntil: Infinity,
   };
 }
 
@@ -290,82 +291,17 @@ function startDayRoutine(g: Game, r: Resident, plan: SettlementPlan) {
   r.day = Math.floor(g.time / DAY);
   const h = (salt: number) => dayHash(r, salt);
   const role = r.def.role;
-  const sideTrip = h(11) < 0.22;
-  let x: number, y: number, spot: Resident['spot'], activity: string;
 
-  if (role === 'gardener') {
-    if (sideTrip) {
-      spot = 'wild';
-      x = plan.wild.x + (h(12) - 0.5) * 18;
-      y = plan.wild.y + (h(13) - 0.5) * 10;
-      activity = 'gathering windfall at the wild edge';
-    } else {
-      spot = 'field';
-      x = plan.field.x + (h(1) - 0.5) * 30;
-      y = plan.field.y + (h(2) - 0.5) * 14;
-      activity = pick(GARDEN_LINES, h(3));
-    }
-  } else if (role === 'tinker') {
-    if (sideTrip) {
-      spot = 'green';
-      x = plan.green.x + (h(12) - 0.5) * 24;
-      y = plan.green.y + (h(13) - 0.5) * 14;
-      activity = 'looking for a missing bolt on the green';
-    } else {
-      spot = 'workshop';
-      x = plan.workshop.x + 4 + (h(1) - 0.5) * 10;
-      y = plan.workshop.y + 7 + (h(2) - 0.5) * 5;
-      activity = pick(TINKER_LINES, h(3));
-    }
-  } else if (role === 'kid') {
-    if (sideTrip) {
-      spot = 'field';
-      x = plan.field.x + (h(12) - 0.5) * 24;
-      y = plan.field.y + (h(13) - 0.5) * 12;
-      activity = 'helping with the bean rows, sort of';
-    } else {
-      spot = 'green';
-      x = plan.green.x + (h(1) - 0.5) * 28;
-      y = plan.green.y + (h(2) - 0.5) * 16;
-      activity = pick(KID_LINES, h(3));
-    }
-  } else if (role === 'baker') {
-    if (sideTrip) {
-      spot = 'green';
-      x = plan.green.x + (h(12) - 0.5) * 20;
-      y = plan.green.y + (h(13) - 0.5) * 12;
-      activity = 'looking for a quiet spot to let the dough rise';
-    } else {
-      spot = 'well';
-      x = plan.well.x + 16 + (h(1) - 0.5) * 10;
-      y = plan.well.y + 8 + (h(2) - 0.5) * 6;
-      activity = pick(BAKER_LINES, h(3));
-    }
-  } else if (role === 'courier') {
-    if (sideTrip) {
-      spot = 'well';
-      x = plan.well.x + (h(12) - 0.5) * 16;
-      y = plan.well.y + 5 + (h(13) - 0.5) * 8;
-      activity = 'taking a parcel to the well, as instructed';
-    } else {
-      spot = 'gate';
-      x = plan.gate.x + (h(1) - 0.5) * 12;
-      y = plan.gate.y + 5 + (h(2) - 0.5) * 6;
-      activity = pick(COURIER_LINES, h(3));
-    }
-  } else {
-    if (sideTrip) {
-      spot = 'green';
-      x = plan.green.x + (h(12) - 0.5) * 24;
-      y = plan.green.y + (h(13) - 0.5) * 14;
-      activity = 'walking a turn around the green';
-    } else {
-      spot = 'watch';
-      x = plan.watch.x + (h(1) - 0.5) * 5;
-      y = plan.watch.y + (h(2) - 0.5) * 4;
-      activity = pick(WATCH_LINES, h(3));
-    }
-  }
+  // Street errands: a small loop of anchor points so residents walk the streets
+  // instead of standing at one static work spot all day.
+  const loop = errandLoop(role, plan, h);
+  r.errands = loop;
+  r.errandAt = 0;
+  r.errandUntil = Infinity;
+
+  let x: number, y: number, spot: Resident['spot'], activity: string;
+  const first = loop[0];
+  x = first.x; y = first.y; spot = first.spot; activity = first.activity;
 
   r.workX = x; r.workY = y; r.workSpot = spot; r.workActivity = activity;
   r.breakAt = g.time + 32 + h(4) * 58;
@@ -385,6 +321,49 @@ function startDayRoutine(g: Game, r: Resident, plan: SettlementPlan) {
   r.wanderAt = g.time + 2 + h(9) * 5;
   r.anim = h(10) * 8;
   sendTo(g, r, x, y, spot, 'work', activity);
+}
+
+/** Street errand loops: residents cycle through anchor points during the day so the
+ *  streets feel lived-in instead of everyone standing at one static work spot. */
+function errandLoop(role: ResidentRole, plan: SettlementPlan, h: (n: number) => number): { x: number; y: number; spot: Resident['spot']; activity: string }[] {
+  const j = (a: number, b: number) => ({ x: a + (h(b) - 0.5) * 10, y: a + (h(b + 1) - 0.5) * 6 });
+  const house = plan.houses[Math.floor(h(99) * plan.houses.length)] ?? { x: plan.center.x, y: plan.center.y, door: plan.center, seed: 0.5 };
+  const gate = { x: plan.gate.x + 4, y: plan.gate.y + 4 };
+  switch (role) {
+    case 'gardener': return [
+      { ...j(plan.field.x, 1), spot: 'field', activity: pick(GARDEN_LINES, h(3)) },
+      { ...j(plan.well.x, 2), spot: 'well', activity: 'hauling water from the well' },
+      { ...j(plan.green.x, 3), spot: 'green', activity: 'potting seedlings on the green' },
+    ];
+    case 'tinker': return [
+      { ...j(plan.workshop.x, 4), spot: 'workshop', activity: pick(TINKER_LINES, h(3)) },
+      { ...j(plan.green.x, 5), spot: 'green', activity: 'mending a kettle by the green' },
+      { ...j(plan.well.x, 6), spot: 'well', activity: 'sorting a jar of bolts at the well' },
+    ];
+    case 'kid': return [
+      { ...j(plan.green.x, 7), spot: 'green', activity: pick(KID_LINES, h(3)) },
+      { ...j(plan.field.x, 8), spot: 'field', activity: 'chasing a beetle through the beans' },
+    ];
+    case 'baker': return [
+      { ...j(plan.workshop.x, 9), spot: 'workshop', activity: pick(BAKER_LINES, h(3)) },
+      { ...j(plan.well.x + 8, 10), spot: 'well', activity: 'cooling loaves by the well' },
+      { ...j(plan.green.x, 11), spot: 'green', activity: 'taking bread to market' },
+    ];
+    case 'courier': return [
+      { ...j(gate.x, 12), spot: 'gate', activity: pick(COURIER_LINES, h(3)) },
+      { ...j(plan.well.x, 13), spot: 'well', activity: 'a parcel for the well-keeper' },
+      { ...j(house.door.x, house.door.y), spot: 'gate', activity: 'door-to-door with a small bundle' },
+      { ...j(plan.gate.x, 14), spot: 'gate', activity: 'sorting the next round of parcels' },
+    ];
+    case 'watch': return [
+      { ...j(plan.watch.x, 15), spot: 'watch', activity: pick(WATCH_LINES, h(3)) },
+      { ...j(plan.gate.x, 16), spot: 'gate', activity: 'pacing the gate road' },
+      { ...j(plan.well.x, 17), spot: 'well', activity: 'scanning the treeline' },
+    ];
+    default: return [
+      { ...j(plan.green.x, 18), spot: 'green', activity: 'walking a turn around the green' },
+    ];
+  }
 }
 
 function assignSchedule(g: Game, r: Resident, phase: DayPhase, plan: SettlementPlan) {
@@ -446,6 +425,16 @@ function arrive(g: Game, r: Resident) {
   r.activity = r.nextActivity;
   if (r.state === 'react') { r.reactUntil = Math.max(r.reactUntil, g.time + 4); r.walking = false; }
   if (r.state === 'rest') r.breakUntil = g.time + r.breakFor;
+
+  // Advance through the day's errand loop: arriving at one errand means heading to the next.
+  if (r.state === 'work' && r.errands?.length && r.errands.length > 1) {
+    r.errandAt = (r.errandAt + 1) % r.errands.length;
+    const e = r.errands[r.errandAt];
+    r.workX = e.x; r.workY = e.y; r.workSpot = e.spot; r.workActivity = e.activity;
+    r.errandUntil = g.time + 30 + Math.random() * 30;
+    r.wanderAt = Infinity;
+    return;
+  }
 }
 
 function startLoot(g: Game, r: Resident, s: Spoils) {
@@ -866,13 +855,21 @@ export function updateResidents(g: Game, dt: number) {
         r.breakAt = Infinity;
         sendTo(g, r, r.breakX, r.breakY, r.breakSpot, 'rest', pick(BREAK_LINES, Math.random()));
       } else if (g.time >= r.wanderAt) {
-        const radius = r.def.role === 'gardener' ? 13 : r.def.role === 'kid' ? 18 : r.def.role === 'watch' ? 5 : r.def.role === 'courier' ? 6 : 8;
-        const a = Math.random() * Math.PI * 2, rad = Math.sqrt(Math.random()) * radius;
-        sendTo(g, r, r.workX + Math.cos(a) * rad, r.workY + Math.sin(a) * rad, r.workSpot, 'work', r.workActivity);
+        // Cycle to the next errand in the day's loop instead of pacing one spot.
+        if (r.errands?.length && r.errands.length > 1) {
+          r.errandAt = (r.errandAt + 1) % r.errands.length;
+          const e = r.errands[r.errandAt];
+          r.workX = e.x; r.workY = e.y; r.workSpot = e.spot; r.workActivity = e.activity;
+          r.errandUntil = g.time + 30 + Math.random() * 30;
+          sendTo(g, r, e.x, e.y, e.spot, 'work', e.activity);
+        } else {
+          const radius = r.def.role === 'gardener' ? 13 : r.def.role === 'kid' ? 18 : r.def.role === 'watch' ? 5 : r.def.role === 'courier' ? 6 : 8;
+          const a = Math.random() * Math.PI * 2, rad = Math.sqrt(Math.random()) * radius;
+          sendTo(g, r, r.workX + Math.cos(a) * rad, r.workY + Math.sin(a) * rad, r.workSpot, 'work', r.workActivity);
+        }
         r.activity = r.workActivity;
-        r.wanderAt = g.time + 2 + Math.random() * 5;
+        r.wanderAt = g.time + 25 + Math.random() * 35;
       }
-      continue;
     }
 
     if (r.state === 'home' && phase !== 'night') {
