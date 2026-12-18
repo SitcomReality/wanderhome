@@ -143,6 +143,7 @@ export function updateVehicle(g: Game, dt: number) {
   livePower(g, moving, dt);
   let target = throttle * g.baseSpeed() * (g.manual ? 1.25 : 1);
   if (avatarOut) target = 0;
+  if (g.world.onRoad(v.x, v.y)) target *= 1.2; // country-road cruise bonus
   v.speed += (target - v.speed) * Math.min(1, dt * 2.5);
   const cur = g.terrMult(v.x, v.y);
   const c = Math.cos(v.angle), s = Math.sin(v.angle);

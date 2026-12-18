@@ -25,5 +25,5 @@ export const noCaps = (): Record<Res, number> => Object.fromEntries(RES_LIST.map
 
 export function nominalSpeed(st: Stats, locoId: string, power = st.powerMax, cargo = 0) {
   const ratio = power / Math.max(1, st.weight + cargo * 0.015);
-  return 34 * (LOCO[locoId]?.speed ?? 1) * Math.max(0.22, Math.min(1.9, 0.3 + ratio * 0.55));
+  return 38 * (LOCO[locoId]?.speed ?? 1) * Math.max(0.22, Math.min(1.9, 0.3 + ratio * 0.55));
 }
