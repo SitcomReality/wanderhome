@@ -193,7 +193,7 @@ export function TownPanel({ game, onClose }: { game: Game; onClose: () => void }
                             <>
                               <span className="text-xs font-bold text-emerald-300">✓ Blueprint known</span>
                               {p.kind === 'module' && (
-                                <Btn active={planned} onClick={() => { setFitPart(id); setFitSite(null); refresh(); }} title="Choose a fitting site on your caravan and fit this part here">🔧 Fit to my caravan</Btn>
+                                <Btn active={planned} onClick={() => { setFitPart(id); setFitSite((game.goal?.kind === 'module' && game.goal.id === id && typeof game.goal.site === 'number') ? game.goal.site : null); refresh(); }} title="Choose a fitting site on your caravan and fit this part here">🔧 Fit to my caravan</Btn>
                               )}
                               <Btn active={pinned} onClick={() => { game.togglePin(id); refresh(); }} title="Add to wishlist">📌 {pinned ? 'Pinned' : 'Pin'}</Btn>
                             </>

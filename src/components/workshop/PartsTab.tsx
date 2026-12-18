@@ -25,7 +25,10 @@ export function PartsTab({ game, pick, setPick, setSel, refresh }: { game: Game;
   const [fitPart, setFitPart] = useState<string | null>(null);
   const [fitSite, setFitSite] = useState<number | null>(null);
 
-  const chooseFit = (id: string) => { setFitPart(id); setFitSite(null); };
+  const chooseFit = (id: string) => {
+    const plannedSite = game.goal?.kind === 'module' && game.goal.id === id && typeof game.goal.site === 'number' ? game.goal.site : null;
+    setFitPart(id); setFitSite(plannedSite ?? null);
+  };
 
   if (fitPart && docked) {
     return (

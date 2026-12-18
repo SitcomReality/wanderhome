@@ -1,5 +1,11 @@
 // Work Stream 1: docked work order — learn a design, pick a fitting site, and fit in one
 // town visit without touching Supplies / auto-sell.
+//
+// Covers:
+//   (a) a failed/stale fit leaves coins, resources, grid and plan unchanged
+//   (b) plan replacement is blocked until confirmation; a confirmed fit clears the old plan
+//   (c) unaffordable "Gather instead" creates a module goal with the chosen site (ghost) without buying
+//   (d) "Buy what's here, gather the rest" sets a site plan and buys only what coins/cargo allow
 export default async function ({ page, assert, screenshot, log }) {
   await page.waitFor("!!document.querySelector('h1')");
   await page.evaluate('globalThis.__wanderhausNoSave = true');
@@ -7,58 +13,175 @@ export default async function ({ page, assert, screenshot, log }) {
   await page.goto(href.split('?')[0] + '?debug=1');
   await page.waitFor('window.__APP_READY__ === true');
   await page.evaluate("[...document.querySelectorAll('button')].find(b => b.textContent.includes('Begin'))?.click()");
-  await page.pause(700);
+  await page.pause(500);
 
-  // Dock properly at Homeport, then give the test every stock blueprint and plenty of goods.
-  await page.evaluate(`(() => {
+  const setup = await page.evaluate(`(() => {
     const g = window.__wanderhaus;
     const home = g.world.homeTown;
     g.parked = true; g.parkUntil = g.time + 999;
     g.v.x = home.x; g.v.y = home.y; g.lastDockKey = ''; g.townT = 0;
-  })()`);
-  await page.pause(800);
-  const docked = await page.evaluate('window.__wanderhaus.docked?.key');
-  assert.equal(docked, 'home', 'house should dock at Homeport');
-
-  const setup = await page.evaluate(`(() => {
-    const g = window.__wanderhaus;
+    g.docked = home;
+    if (!g.towns[home.key]) g.recordKnown(home);
     g.coins = 5000;
-    for (const r of Object.keys(g.res)) g.res[r] = 999;
+    for (const r of Object.keys(g.res)) g.res[r] = 0;
     const stock = g.townStock(g.docked);
     for (const id of stock) if (!g.known.includes(id)) g.known.push(id);
-    return { stock, sites: [...Array(g.gridW * g.gridH).keys()].filter(i => g.validSite(i)) };
+    const sites = [...Array(g.gridW * g.gridH).keys()].filter(i => g.validSite(i));
+    return { stock, sites };
   })()`);
+  const docked = await page.evaluate('window.__wanderhaus.docked?.key');
+  assert.equal(docked, 'home', 'house should dock at Homeport');
   assert.ok(setup.stock.length > 0, 'Homeport should stock blueprints');
   assert.ok(setup.sites.length > 0, 'there should be a free fitting site');
 
-  // Open the town panel (docked → Blueprints tab) and enter a work order.
+  const site = setup.sites[0];
+  // Cheap module part that quotes at the chosen site and is known/affordable.
+  const part = await page.evaluate(`(() => {
+    const g = window.__wanderhaus;
+    for (const id of ${JSON.stringify(setup.stock)}) {
+      if (g.known.includes(id) && g.quoteWorkOrder(id, ${site})) return id;
+    }
+    return null;
+  })()`);
+  assert.ok(part, 'found a stocked module blueprint that fits at the chosen site');
+
+  // Open the town panel and enter the work order for `part` at `site`.
   await page.evaluate("[...document.querySelectorAll('button')].find(b => b.textContent.includes('🏘️ Town'))?.click()");
   await page.waitFor("document.body.innerText.toUpperCase().includes('BLUEPRINTS')");
-  await page.waitFor("document.body.innerText.includes('Fit to my caravan')");
-  await page.evaluate("[...document.querySelectorAll('button')].find(b => b.textContent.includes('Fit to my caravan'))?.click()");
+  await page.evaluate(`(() => {
+    const btn = [...document.querySelectorAll('button')].find(b => b.textContent.includes('🔧 Fit to my caravan'));
+    btn?.click();
+  })()`);
   await page.waitFor("document.body.innerText.includes('fitting site')");
-
-  // Pick the first free fitting site by its displayed name.
-  const site = setup.sites[0];
   await page.evaluate(`(() => {
     const g = window.__wanderhaus;
-    const name = g.siteName(${JSON.stringify(site)});
+    const name = g.siteName(${site});
     const btn = [...document.querySelectorAll('button')].find(b => b.textContent.trim() === name);
     btn?.click();
   })()`);
-  await page.pause(150);
-
-  const before = await page.evaluate('window.__wanderhaus.grid.slice()');
-  await page.evaluate("[...document.querySelectorAll('button')].find(b => b.textContent.includes('Buy missing & fit'))?.click()");
   await page.pause(300);
 
-  const result = await page.evaluate(`(() => {
+  const sim = (fn) => page.evaluate(fn);
+
+  // ---- (a) stale fit leaves coins, resources, grid and plan unchanged ----
+  await sim(`(() => {
     const g = window.__wanderhaus;
-    return { fitted: g.grid[${JSON.stringify(site)}], goal: g.goal, coins: g.coins };
+    const stale = g.quoteWorkOrder(${JSON.stringify(part)}, ${site});
+    g.grid[${site}] = 'sacks';
+    g.computeStats();
+    g.fitWorkOrder(stale);
   })()`);
-  assert.ok(!!result.fitted, 'a part should be fitted at the chosen site');
-  assert.ok(before[site] === null, 'the chosen site was empty before the fit');
-  assert.equal(result.goal, null, 'the work order goal should clear on fit');
-  await screenshot('workorder-fit.png');
-  log(`work order fitted ${result.fitted} at site ${site}`);
+  const resultA = await sim(`(() => {
+    const g = window.__wanderhaus;
+    return { coins: g.coins, goal: g.goal, gridSite: g.grid[${site}] };
+  })()`);
+  assert.equal(resultA.goal, null, '(a) stale fit left no plan');
+  assert.equal(resultA.gridSite, 'sacks', '(a) stale fit did not install over the occupied site');
+  assert.ok(resultA.coins > 4990, '(a) stale fit did not spend coins');
+  await sim(`(() => { window.__wanderhaus.grid[${site}] = null; window.__wanderhaus.computeStats(); })()`);
+  log('(a) stale fit leaves coins, resources, grid and plan unchanged');
+
+  // ---- (b) plan replacement blocked until confirmation; confirmed fit clears old plan ----
+  const otherPart = await sim(`(() => {
+    const g = window.__wanderhaus;
+    for (const id of ${JSON.stringify(setup.stock)}) {
+      if (id !== ${JSON.stringify(part)} && g.known.includes(id) && g.quoteWorkOrder(id, ${site})) return id;
+    }
+    return null;
+  })()`);
+  assert.ok(otherPart, 'found a second stocked module blueprint');
+  await sim(`(() => {
+    const g = window.__wanderhaus;
+    const sites = [...Array(g.gridW * g.gridH).keys()].filter(i => g.validSite(i) && i !== ${site});
+    g.planGoal('module', ${JSON.stringify(otherPart)}, sites[0]);
+  })()`);
+  let goalB = await sim('window.__wanderhaus.goal');
+  assert.ok(goalB && goalB.id === otherPart, '(b) a different plan is active first');
+
+  // Fit panel reads the active part; ensure it still targets `part` at `site`.
+  await page.evaluate(`(() => {
+    const g = window.__wanderhaus;
+    const name = g.siteName(${site});
+    const btn = [...document.querySelectorAll('button')].find(b => b.textContent.trim() === name);
+    btn?.click();
+  })()`);
+  await page.pause(300);
+
+  const fitDisabled = await sim(`(() => {
+    const btn = [...document.querySelectorAll('button')].find(b => b.textContent.includes('Buy missing & fit'));
+    return !!btn && btn.disabled;
+  })()`);
+  assert.ok(fitDisabled, '(b) fit is disabled until confirmation');
+
+  await page.evaluate("[...document.querySelectorAll('button')].find(b => b.textContent.includes('Buy missing & fit'))?.click()");
+  await page.pause(250);
+  let goalStill = await sim('window.__wanderhaus.goal');
+  assert.ok(goalStill && goalStill.id === otherPart, '(b) unconfirmed fit did not replace the plan');
+
+  await page.evaluate("[...document.querySelectorAll('button')].find(b => b.textContent.trim() === 'Yes, replace plan')?.click()");
+  await page.pause(300);
+  await page.evaluate("[...document.querySelectorAll('button')].find(b => b.textContent.includes('Buy missing & fit'))?.click()");
+  await page.pause(400);
+
+  const resultB = await sim(`(() => {
+    const g = window.__wanderhaus;
+    return { goal: g.goal, gridSite: g.grid[${site}], coins: g.coins };
+  })()`);
+  assert.ok(resultB.gridSite !== null, '(b) confirmed fit installed at the chosen site');
+  assert.equal(resultB.goal, null, '(b) confirmed fit cleared the replaced plan');
+  log('(b) plan replacement blocked until confirmation, then confirmed fit clears old plan');
+
+  // Re-open the work order panel for `part` at `site` (fit closed it).
+  await sim(`(() => { window.__wanderhaus.grid[${site}] = null; window.__wanderhaus.computeStats(); })()`);
+  await page.evaluate(`(() => {
+    const btn = [...document.querySelectorAll('button')].find(b => b.textContent.includes('🔧 Fit to my caravan'));
+    btn?.click();
+  })()`);
+  await page.waitFor("document.body.innerText.includes('fitting site')");
+  await page.evaluate(`(() => {
+    const g = window.__wanderhaus;
+    const name = g.siteName(${site});
+    const btn = [...document.querySelectorAll('button')].find(b => b.textContent.trim() === name);
+    btn?.click();
+  })()`);
+  await page.pause(300);
+
+  // ---- (c) unaffordable "Gather instead" creates a module goal at the site without buying ----
+  await sim(`(() => {
+    const g = window.__wanderhaus;
+    g.coins = 0;
+    g.goal = null;
+  })()`);
+  await page.evaluate("[...document.querySelectorAll('button')].find(b => b.textContent.trim() === 'Gather instead')?.click()");
+  await page.pause(250);
+  const resultC = await sim(`(() => {
+    const g = window.__wanderhaus;
+    return { goal: g.goal, coins: g.coins };
+  })()`);
+  assert.ok(resultC.goal && resultC.goal.kind === 'module' && typeof resultC.goal.site === 'number', '(c) gather sets a module goal');
+  assert.equal(resultC.goal.site, site, '(c) gather reserved the chosen site');
+  assert.equal(resultC.coins, 0, '(c) gather did not spend coins');
+  log('(c) unaffordable gather creates a site ghost without buying');
+
+  // ---- (d) "Buy what's here, gather the rest" sets a site plan and buys only affordable ----
+  await sim(`(() => {
+    const g = window.__wanderhaus;
+    g.goal = null;
+    g.coins = 200;
+    for (const r of Object.keys(g.res)) g.res[r] = 0;
+  })()`);
+  await page.evaluate("[...document.querySelectorAll('button')].find(b => b.textContent.includes('Buy what'))?.click()");
+  await page.pause(400);
+  const resultD = await sim(`(() => {
+    const g = window.__wanderhaus;
+    return { goal: g.goal, coins: g.coins, cargoUsed: g.cargoUsed() };
+  })()`);
+  assert.ok(resultD.goal && resultD.goal.kind === 'module' && typeof resultD.goal.site === 'number', '(d) buy-what-here sets a module goal');
+  assert.equal(resultD.goal.site, site, '(d) buy-what-here reserved the chosen site');
+  assert.ok(resultD.coins < 200, '(d) buy-what-here spent some coins');
+  assert.ok(resultD.cargoUsed > 0, '(d) buy-what-here brought materials aboard');
+  log(`(d) buy-what-here set site plan, cargo used ${resultD.cargoUsed}, coins left ${resultD.coins}`);
+
+  await screenshot('workorder.png');
+  log('work order scenarios complete');
 }

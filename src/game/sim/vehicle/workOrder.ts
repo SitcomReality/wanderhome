@@ -4,9 +4,9 @@
 // `site` (see plan.ts) is the persisted form of "gather the rest at this site".
 import type { Game } from '../../engine';
 import type { WorkOrder } from '../../core/types';
-import { GRID_MAX_H, GRID_MAX_W, MOD, RES_LIST } from '../../../content/index';
+import { GRID_MAX_H, GRID_MAX_W, MOD, RES_LIST, Res } from '../../../content/index';
 import type { Town } from '../../world/world';
-import { buyPrice } from '../towns';
+import { buyPrice, purchaseTownMaterials } from '../towns';
 import { sfx } from '../../sfx';
 import { completeGoal } from './plan';
 
@@ -43,16 +43,9 @@ export function workOrderFor(g: Game, town: Town, part: string, site: number): W
     if (need <= 0) continue;
     const have = Math.floor(g.res[r]);
     const short = Math.max(0, need - have);
-    if (short > 0) { missing[r] = short; buyHere[r] = short; price += Math.ceil(short * buyPrice(g, town, r)); }
+    if (short > 0) { missing[r] = short; buyHere[r] = short; price += short * Math.ceil(buyPrice(g, town, r)); }
   }
   return { part, site, missing, buyHere, price };
-}
-
-/** Active work order for the current plan goal, if it is a module with a site. */
-export function orderForGoal(g: Game, town: Town): WorkOrder | null {
-  const goal = g.goal;
-  if (!goal || goal.kind !== 'module' || typeof goal.site !== 'number') return null;
-  return workOrderFor(g, town, goal.id, goal.site);
 }
 
 /**
@@ -63,32 +56,40 @@ export function orderForGoal(g: Game, town: Town): WorkOrder | null {
  * hold where auto-sell could take them. Lock / auto-sell settings are not touched.
  * Returns what changed, or a reason string when nothing changed.
  */
-export function fitWorkOrder(g: Game, town: Town, order: WorkOrder): { ok: true; part: string; site: number; spent: number; bought: Partial<Record<string, number>> } | { ok: false; reason: string } {
+export function fitWorkOrder(g: Game, town: Town, order: WorkOrder): { ok: true; part: string; site: number; spent: number; bought: Partial<Record<Res, number>> } | { ok: false; reason: string } {
+  const d = MOD[order.part];
+  if (!d) return { ok: false, reason: 'Unknown part.' };
+  if (!g.known.includes(order.part)) return { ok: false, reason: 'Blueprint not known.' };
+  if (!validSite(g, order.site)) return { ok: false, reason: 'That fitting site is no longer free.' };
   const fresh = workOrderFor(g, town, order.part, order.site);
   if (!fresh) return { ok: false, reason: 'That fitting site is no longer free.' };
-  if (g.coins < fresh.price) return { ok: false, reason: 'Not enough coins for the fit.' };
-  if (!validSite(g, order.site)) return { ok: false, reason: 'That fitting site is no longer free.' };
 
-  const d = MOD[order.part];
-  const bought: Partial<Record<string, number>> = {};
-  let spent = d.cost.coins ?? 0;
-  if (spent) { g.coins -= spent; }
+  // Exactly what the hold can cover, and the shortfall to buy at this town's
+  // current prices. Nothing is bought or consumed until the coin check passes.
+  const bought: Partial<Record<Res, number>> = {};
+  const holdUse: Partial<Record<Res, number>> = {};
   for (const r of RES_LIST) {
     const need = Math.ceil(d.cost[r] ?? 0);
     if (need <= 0) continue;
     const have = Math.floor(g.res[r]);
     const use = Math.min(have, need);
-    const buy = need - use;
-    g.res[r] = have - use; // consume from hold; bought materials go straight into the part
-    if (buy > 0) {
-      const cost = Math.ceil(buy * buyPrice(g, town, r));
-      g.coins -= cost; spent += cost; bought[r] = buy;
-    }
+    if (use > 0) holdUse[r] = use;
+    const short = need - use;
+    if (short > 0) bought[r] = short;
   }
+
+  const paid = purchaseTownMaterials(g, town, bought, d.cost.coins ?? 0);
+  if (!paid.ok) return paid; // e.g. 'Not enough coins for the fit.' — nothing mutated
+
+  // Commit: consume exactly what was aboard. Bought materials never touch the
+  // hold, so auto-sell can never take them. Lock / auto-sell settings are not
+  // touched. Fitting the same part clears the plan via completeGoal; a
+  // confirmed replacement of a different plan is cleared by the caller.
+  for (const [r, n] of Object.entries(holdUse)) g.res[r] -= (n ?? 0);
   g.grid[order.site] = order.part;
   g.computeStats();
   completeGoal(g, 'module', order.part);
   sfx('buy');
   g.addLog(`🔧 Fitted ${d.name} at the ${siteName(g, order.site)}.`, '#7fd1e8');
-  return { ok: true, part: order.part, site: order.site, spent, bought };
+  return { ok: true, part: order.part, site: order.site, spent: paid.spent, bought };
 }

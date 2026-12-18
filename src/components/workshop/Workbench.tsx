@@ -97,13 +97,20 @@ export function Workbench({ game, pick, sel, hover, preview, setPick, setSel, se
         }
       }
       // ghost of the planned part at its reserved fitting site (a work order)
+      // drawn distinctly from a picked-part ghost: dashed amber outline, a
+      // centre marker and a "planned" label above the cell.
       const goal = game.goal;
       if (goal && goal.kind === 'module' && typeof goal.site === 'number' && game.validSite(goal.site) && !game.grid[goal.site] && goal.site !== hv) {
         const p = game.cellLocal(goal.site);
         ctx.save(); ctx.globalAlpha = 0.5 + 0.2 * Math.sin(t * 4); ctx.translate(p.x, p.y);
-        ctx.strokeStyle = '#fcd34d'; ctx.lineWidth = 0.35; ctx.strokeRect(-CELL/2 + 0.3, -CELL/2 + 0.3, CELL - 0.6, CELL - 0.6);
+        ctx.fillStyle = '#fcd34d'; ctx.font = '700 10px ui-rounded, system-ui'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText('planned', 0, -CELL / 2 - 6);
+        ctx.setLineDash([6, 6]); ctx.strokeStyle = '#fcd34d'; ctx.lineWidth = 0.5;
+        ctx.strokeRect(-CELL / 2 + 0.3, -CELL / 2 + 0.3, CELL - 0.6, CELL - 0.6);
+        ctx.setLineDash([]);
         ctx.globalAlpha = 0.45;
         drawPart(ctx, goal.id, CELL - 0.6, t);
+        ctx.fillStyle = '#fcd34d'; ctx.beginPath(); ctx.arc(0, 0, 2.5, 0, Math.PI * 2); ctx.fill();
         ctx.restore();
       }
       ctx.restore();

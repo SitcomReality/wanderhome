@@ -226,6 +226,45 @@ export function buy(g: Game, t: Town, r: Res, n: number) {
   return bought;
 }
 
+/**
+ * Buy `lots` from town `t` at current market prices (per-unit `Math.ceil(g.buyPrice)`),
+ * on top of `baseCoins` (e.g. a part's coin price). Every price is computed before
+ * any mutation and `g.coins >= baseCoins + total` is required up front, so a refused
+ * purchase changes nothing. Bought materials are charged to the caller's own
+ * destination (they never sit in the hold where auto-sell could take them): this
+ * helper only deducts coins and applies town side effects — saturation per unit
+ * bought exactly as `buy()` does, town wealth, trade memory, and the price journal.
+ * Returns `{ ok: true, spent }` or `{ ok: false, reason }`.
+ */
+export function purchaseTownMaterials(
+  g: Game, t: Town, lots: Partial<Record<Res, number>>, baseCoins = 0,
+): { ok: true; spent: number } | { ok: false; reason: string } {
+  let total = 0, qtyTotal = 0;
+  for (const [r, n] of Object.entries(lots)) {
+    const qty = Math.ceil(n ?? 0);
+    if (qty <= 0) continue;
+    total += qty * Math.ceil(g.buyPrice(t, r as Res));
+    qtyTotal += qty;
+  }
+  const needed = baseCoins + total;
+  if (g.coins < needed) return { ok: false, reason: 'Not enough coins for the fit.' };
+  g.coins -= needed;
+  const sat = (g.townSat[t.key] ??= {});
+  for (const [r, n] of Object.entries(lots)) {
+    const qty = Math.ceil(n ?? 0);
+    if (qty <= 0) continue;
+    const rr = r as Res;
+    for (let i = 0; i < qty; i++) sat[rr] = Math.min(2.5, (sat[rr] ?? 1) * 1.006);
+  }
+  if (qtyTotal > 0) {
+    addTownWealth(g, t, qtyTotal * 0.1);
+    if (g.townMemory[t.key]) g.townMemory[t.key].trades += qtyTotal;
+    sfx('buy');
+  }
+  g.recordKnown(t);
+  return { ok: true, spent: needed };
+}
+
 export function recordKnown(g: Game, t: Town) {
   const sell = zeroRes();
   for (const r of RES_LIST) sell[r] = g.townPrice(t, r);
