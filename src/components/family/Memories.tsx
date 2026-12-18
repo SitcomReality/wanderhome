@@ -4,7 +4,7 @@ import { fmtNum } from '../../game/engine';
 import { BIOMES, BIOME, RESOURCES, MOBS, LANDMARKS, PARTS, BOOK_CATS, BookCat, BOOK_REWARDS, TOWN_BOOK_TARGET, TIER_COLOR, BIOME_FLAVOR, MOB_FLAVOR, MILESTONES, MILESTONE_GROUPS, MilestoneGroup } from '../../content/index';
 import { meta, BookEntry } from '../../game/family/meta';
 import { bookFound, bookPct, bookTotal, statValue, milestoneTotals, rewardText, TIER_NAMES, TIER_COLORS } from '../../game/family/index';
-import { drawPostcard } from '../../game/art/postcardArt';
+import { drawPostcard } from '../../game/art/ui/postcardArt';
 import { Modal, Bar, CanvasArt, PartIcon } from '../common/ui';
 
 type Tab = 'book' | 'postcards' | 'milestones' | 'guests';

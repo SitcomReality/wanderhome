@@ -42,18 +42,18 @@ Because each chunk is baked once into a 256×256 canvas ([world.ts:125–156](<s
 ## 2. Reworking Settlements & Residents: Killing the Spiderweb
 
 ### Why settlements currently read as "weird spiderwebs"
-Looking at [settlement.ts:141–170](<src/game/world/settlement.ts#L141-L170>), [townArt.ts:74–103](<src/game/art/townArt.ts#L74-L103>), and [residents.ts:289–388](<src/game/sim/residents.ts#L289-L388>), four distinct problems stack on top of each other:
+Looking at [layout.ts](<src/game/world/settlement/layout.ts>), [townArt.ts:74–103](<src/game/art/world/townArt.ts#L74-L103>), and [routines.ts](<src/game/sim/residents/routines.ts>), four distinct problems stack on top of each other:
 
 1. **Literal polar-grid geometry:** `planSettlement` generates `arms` (4–8) straight spokes and straight polygonal chords at fixed radii `[0.33, 0.58, 0.81, 1.0]`. In Cindermoor (8 arms × 4 rings), that is geometrically indistinguishable from an orb-weaver spiderweb. Worse, `drawRoads` paints translucent strokes (`rgba(..., 0.7)`), so every spoke-ring junction double-blends into a dark knot, and `connectAnchor` shoots long razor-straight 1.2px laser-lines across empty ground to the detached oval `field` and `wild` points.
 2. **Sterile, empty interiors & uniform stamps:** [world.ts:180–185](<src/game/world/world.ts#L180-L185>) deletes *every* tree, bush, flower, and rock within `TOWN_RADIUS + 46`, leaving a huge bald disk. Inside Cindermoor's 364px diameter, 28 identical 11×8px houses float alone inside huge empty triangles of snow—no yards, no fences, no hedges, no clustered rows, no variation in building footprints, and no trees. (Meanwhile, the field sits at `R + 34` where `pickNode` *doesn't* fully clear it, which is why Vespermoor has a pine tree growing through its bean rows!)
 3. **Broken visual scale & Z-sorting:**
-   - A resident in [residentArt.ts](<src/game/art/residentArt.ts>) is ~12–13 px tall. A house's wall in [townArt.ts:211](<src/game/art/townArt.ts#L211>) is **8 px tall** (`w = 11`). Residents are literally taller than their own houses!
+   - A resident in [residentArt.ts](<src/game/art/world/residentArt.ts>) is ~12–13 px tall. A house's wall in [townArt.ts:211](<src/game/art/world/townArt.ts#L211>) is **8 px tall** (`w = 11`). Residents are literally taller than their own houses!
    - A 4×3 vehicle (`36×27` px, up to `63×45` px at max 7×5 grid) is larger than the entire market square of a city (Cindermoor screenshot).
    - In [worldRender.ts:63–76](<src/game/render/worldRender.ts#L63-L76>), all of `drawTown` runs before `drawResident`, so residents walk *over* roofs instead of Y-sorting with buildings.
-   - Bonus bug visible in Cindermoor: `drawWatch` ([townArt.ts:329](<src/game/art/townArt.ts#L329>)) places the second watchtower blindly at `x ± 12` without checking house overlap, jamming two glowing towers right on top of a cottage.
+   - Bonus bug visible in Cindermoor: `drawWatch` ([townArt.ts:329](<src/game/art/world/townArt.ts#L329>)) places the second watchtower blindly at `x ± 12` without checking house overlap, jamming two glowing towers right on top of a cottage.
 4. **Why residents never walk the paths:**
-   - `routeAlongPaths` ([settlement.ts:268](<src/game/world/settlement.ts#L268>)) skips pathing whenever `direct < 26`.
-   - At `WALK_SPEED = 18` ([residents.ts:19](<src/game/sim/residents.ts#L19>)), commuting across a village takes only **2–4 seconds**, after which each resident parks at a single work anchor for **32–90 seconds** (`breakAt`), fidgeting in a 5–18px radius (always off-path!).
+   - `routeAlongPaths` ([paths.ts](<src/game/world/settlement/paths.ts>)) skips pathing whenever `direct < 26`.
+   - At `WALK_SPEED = 18` ([constants.ts](<src/game/sim/residents/constants.ts>)), commuting across a village takes only **2–4 seconds**, after which each resident parks at a single work anchor for **32–90 seconds** (`breakAt`), fidgeting in a 5–18px radius (always off-path!).
    - Look at the roles: the **courier** stands still at the gate for a minute instead of walking door-to-door; the **watch** stands still at the tower instead of patrolling a loop; the **baker** stands at the well because there is no bakery building. So 90% of the road network sits completely deserted.
 
 ### How to overhaul settlement layout (abandon the spiderweb completely)
@@ -101,7 +101,7 @@ Looking at the numbers in [world.ts:5–9](<src/game/world/world.ts#L5-L9>) and 
 | Parameter | Current Value | What it feels like |
 | --- | --- | --- |
 | Town region (`REGION`) | `40` tiles (`640 px`), 66% spawn chance | A town every **10–18 seconds** of driving! A city (`radius 182`, safe ring `236`) eats ~75% of its entire region. |
-| Moisture noise (`moist`) | `0.006` (~166-tile wavelength) | With **11** land biomes packed into `temp × moist` Voronoi space ([biomes.ts:39–72](<src/content/biomes.ts#L39-L72>)), a single biome patch is often only **30–60 tiles wide**—barely wider than one town! |
+| Moisture noise (`moist`) | `0.006` (~166-tile wavelength) | With **11** land biomes packed into `temp × moist` Voronoi space ([biomes.ts:39–72](<src/content/world/biomes.ts#L39-L72>)), a single biome patch is often only **30–60 tiles wide**—barely wider than one town! |
 | Patch biomes (`crystal`, etc.) | `0.008–0.012` | Tiny 1–2 screen blotches cutting right through settlements. |
 | Landmark cell (`LM_CELL`) | `34` tiles (`544 px`), 42% chance | Almost as dense as towns, leaving little sense of "wilderness." |
 
@@ -136,10 +136,10 @@ Looking at the numbers in [world.ts:5–9](<src/game/world/world.ts#L5-L9>) and 
 
 Right now, several subtle systems in the code actively pull the player *backward* toward Homeport or previously visited towns:
 
-1. **Homeport is treated as the "real" home** ([world.ts:92](<src/game/world/world.ts#L92>), [residents.ts:16–17, 93](<src/game/sim/residents.ts#L16-L17>)): Only Homeport has hand-written characters (`Mira`, `Tobin`, `Pip`, etc.) and `Biscuit` the cat. Every other town is procedural.
-2. **Moving Day forces backtracking** ([residents.ts:692](<src/game/sim/residents.ts#L692>)): `offerMove` only picks destinations from `g.towns`—towns you have *already visited*! Taking a passenger literally requires turning around.
-3. **Prosperity & Town Memory only reward repeat visits** ([towns.ts:38–51](<src/game/sim/towns.ts#L38-L51>), [residents.ts:589](<src/game/sim/residents.ts#L589>)): If you keep rolling forward into new lands, every town stays `humble (0)` and `visits: 1`, so you never see flourishing towns or familiar faces.
-4. **Autopilot drifts in circles around spawn** ([driving.ts:123](<src/game/sim/driving.ts#L123>), [navigation.ts:115](<src/game/sim/navigation.ts#L115>)): `wanderA` is an unbiased random walk, and `pickTradeTown` always returns to the **nearest** town (often the one you just left!).
+1. **Homeport is treated as the "real" home** ([world.ts:92](<src/game/world/world.ts#L92>), [residents/](<src/game/sim/residents/>)): Only Homeport has hand-written characters (`Mira`, `Tobin`, `Pip`, etc.) and `Biscuit` the cat. Every other town is procedural.
+2. **Moving Day forces backtracking** ([movers.ts](<src/game/sim/residents/movers.ts>)): `offerMove` only picks destinations from `g.towns`—towns you have *already visited*! Taking a passenger literally requires turning around.
+3. **Prosperity & Town Memory only reward repeat visits** ([towns.ts:38–51](<src/game/sim/towns.ts#L38-L51>), [interactions.ts](<src/game/sim/residents/interactions.ts>)): If you keep rolling forward into new lands, every town stays `humble (0)` and `visits: 1`, so you never see flourishing towns or familiar faces.
+4. **Autopilot drifts in circles around spawn** ([driving.ts:123](<src/game/sim/vehicle/driving.ts#L123>), [navigation.ts:115](<src/game/sim/vehicle/navigation.ts#L115>)): `wanderA` is an unbiased random walk, and `pickTradeTown` always returns to the **nearest** town (often the one you just left!).
 5. **The Trade Journal encourages back-and-forth arbitrage** ([TownPanel.tsx:206–210](<src/components/town/TownPanel.tsx#L206-L210>)): `"Best elsewhere: @ OldTown [go]"` pulls you back to old towns to sell cargo.
 6. **Difficulty & blueprint tiers are purely radial from `(homeX, homeY)`** ([engine.ts:220](<src/game/engine.ts#L220>), [towns.ts:80](<src/game/sim/towns.ts#L80>)): Even the copy says *"far from home"* when it means *far from the spawn coordinates*.
 
@@ -164,7 +164,7 @@ Right now, several subtle systems in the code actively pull the player *backward
 
 4. **Forward-biased Autopilot & "Next Town Ahead" Trade Runs:**
    - Give `wander` and `forage` modes a gentle **drift bias** (e.g., slowly drifting along a broad compass arc or following country roads outward, avoiding recently visited chunks via a small breadcrumb ring buffer).
-   - Update `pickTradeTown` ([navigation.ts:115](<src/game/sim/navigation.ts#L115>)) so when cargo is full, the house strongly prefers an **unvisited or forward town** (within reasonable range) over turning around to the town it just left!
+   - Update `pickTradeTown` ([navigation.ts:115](<src/game/sim/vehicle/navigation.ts#L115>)) so when cargo is full, the house strongly prefers an **unvisited or forward town** (within reasonable range) over turning around to the town it just left!
    - Replace back-and-forth arbitrage ("buy here, go back to Homeport") with **forward specialty trade**: each biome's goods sell for a handsome bonus in *any* contrasting biome ahead (`cold` goods sell dear in `hot` towns, `coastal` goods sell dear inland, `raw` goods sell dear in `cities`), rewarding a continuous one-way caravan route.
 
 5. **Shift the Progression Axis from "Distance from Origin" to "Journey Milestones / Frontier Depth":**
@@ -213,13 +213,13 @@ If you want maximum visual and feel payoff without getting bogged down in a mono
    - Corner-interpolated continuous climate/elevation + domain-warped dithering at biome seams.
    - Replace 1px TV-static specks with organic tiny tufts/clusters + ecotone node jitter.
    - Stretch biome noise wavelengths (`~2.5×`) so biomes feel like real regions, not cramped tiles.
-2. **Phase 2 — Settlement Layout & Scale Overhaul ([settlement.ts](<src/game/world/settlement.ts>), [townArt.ts](<src/game/art/townArt.ts>), [worldRender.ts](<src/game/render/worldRender.ts>)):**
+2. **Phase 2 — Settlement Layout & Scale Overhaul ([settlement/](<src/game/world/settlement/>), [townArt.ts](<src/game/art/world/townArt.ts>), [worldRender.ts](<src/game/render/worldRender.ts>)):**
    - Kill the radial spoke-and-ring spiderweb; replace with tiered organic templates (clearing → curved High Street → market square + clustered blocks → walled district + caravan pad).
    - Opaque two-pass curved roads, varied building footprints (bakery, workshop, inn, cottages with yards/trees inside town), Y-sorted residents/buildings, and fix the overlapping double-watchtower bug.
    - Increase `REGION` spacing (`40 → 90–120+`) so larger, richer towns feel like memorable discoveries rather than clutter.
-3. **Phase 3 — Living Streets ([residents.ts](<src/game/sim/residents.ts>)):**
+3. **Phase 3 — Living Streets ([residents/](<src/game/sim/residents/>)):**
    - Convert static work spots into visible street errands & patrol loops (couriers going door-to-door, watch patrolling, bakers/gardeners hauling between shop/well/market).
-4. **Phase 4 — Nomadic Loop Rebalance ([driving.ts](<src/game/sim/driving.ts>), [navigation.ts](<src/game/sim/navigation.ts>), [towns.ts](<src/game/sim/towns.ts>), [residents.ts](<src/game/sim/residents.ts>)):**
+4. **Phase 4 — Nomadic Loop Rebalance ([driving.ts](<src/game/sim/vehicle/driving.ts>), [navigation.ts](<src/game/sim/vehicle/navigation.ts>), [towns.ts](<src/game/sim/towns.ts>), [residents/](<src/game/sim/residents/>)):**
    - Forward-biased autopilot & trade-town selection, forward-pointing Moving Day / hitchhiker quests ("take me to a coastal town / anywhere warmer"), recurring traveling NPCs, and single-visit town celebrations + traveling reputation so you never feel pressured to turn back.
 
 If any particular pillar—like prototyping the dithered biome shader, designing the new organic settlement generator, or sketching out the nomadic autopilot/hitchhiker loop—jumps out as what you want to explore deeper next, we can drill right into the details and algorithms for it.

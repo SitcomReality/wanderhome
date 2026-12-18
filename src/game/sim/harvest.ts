@@ -5,7 +5,7 @@ import { Pickup } from '../core/types';
 import { NODE, RES_INFO, Res } from '../../content/index';
 import { sfx } from '../sfx';
 import { ResNode } from '../world/world';
-import { collectionRoom, foragePriority } from './plan';
+import { collectionRoom, foragePriority } from './vehicle/plan';
 
 export function hitNode(g: Game, n: ResNode, power: number, yieldMul: number, collector: 'v' | 'a', fromX: number, fromY: number, finds?: { res: Res; chance: number }[]) {
   if (n.hp <= 0) return;

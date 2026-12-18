@@ -9,7 +9,7 @@ import { hash2 } from '../world/noise';
 import { sfx } from '../sfx';
 import { TILE, Town } from '../world/world';
 import { settlementRadius } from '../world/settlement';
-import { goalProtect } from './plan';
+import { goalProtect } from './vehicle/plan';
 
 /** Base safe ring; larger settlements push their watch farther out. */
 export const TOWN_SAFE_RADIUS = 160;

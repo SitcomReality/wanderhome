@@ -70,22 +70,25 @@ src/
   content/                  ALL game data; plain typed lists (see content/MODDING.md)
     types.ts                  content interfaces
     registry.ts               lookup tables, validation, registerContent()
-    helpers.ts                queries: biome matching, prices, cost expansion
-    resources.ts              carryable/tradeable resources
-    grounds.ts                ground types
-    biomes.ts                 biomes, bands, climate/patch rules, tags
-    nodes.ts                  harvestable world objects
-    mobs.ts                   critters
-    landmarks.ts              points of interest and rewards
-    residents.ts              Homeport's hand-written people + procedural name/line vocab
-    locomotion.ts             wheels/legs/fins per-ground speed
-    frames.ts                 chassis floors
-    parts/                    vehicle modules, one file per category
+    queries.ts                queries: biome matching, prices, cost expansion
+    world/                    world-facing data
+      resources.ts            carryable/tradeable resources
+      grounds.ts              ground types
+      biomes.ts               biomes, bands, climate/patch rules, tags
+      nodes.ts                harvestable world objects
+      mobs.ts                 critters
+      landmarks.ts            points of interest and rewards
+    vehicle/                  vehicle data
+      locomotion.ts           wheels/legs/fins per-ground speed
+      frames.ts               chassis floors
+      parts/                  vehicle modules, one file per category
                               (cargo, comfort, defense, harvest, power, processing, weapons)
-    legacy.ts                 Legacy upgrades, inheritance, cosmetics, retire requirement
-    milestones.ts             achievement definitions
-    visitors.ts               visitor events
-    flavor.ts                 scrapbook/postcard/letter text
+    family/                   persistent family data
+      residents.ts            Homeport's hand-written people + procedural name/line vocab
+      legacy.ts               Legacy upgrades, inheritance, cosmetics, retire requirement
+      milestones.ts           achievement definitions
+      visitors.ts             visitor events
+      flavor.ts               scrapbook/postcard/letter text
     index.ts                  barrel re-export
     MODDING.md                content recipes
   game/
@@ -95,21 +98,32 @@ src/
       types.ts                  simulation types (Mob, Town, Settings, …)
       math.ts                   angle helpers
       format.ts                 number formatting
-    sim/                      one behaviour per file
-      driving.ts                engine power, throttle, autopilot, stuck recovery
-      navigation.ts             pathing, reachability, trade runs
-      plan.ts                   build goals, collection limits, plan-aware sell floor
-      rest.ts                   timed parking, waypoint arrival stops, park countdowns
+    sim/                      behaviour modules, grouped by capability
+      vehicle/                  driving, navigation, planning, parking, input and workshop
+        driving.ts              engine power, throttle, autopilot, stuck recovery
+        navigation.ts           pathing, reachability, trade runs
+        plan.ts                 build goals, collection limits, plan-aware sell floor
+        rest.ts                 timed parking, waypoint arrival stops, park countdowns
+        input.ts                keys, clicks, waypoints, zoom
+        workshop.ts             place/remove parts, build locomotion/frames, expand
+      residents/                settlement life, split by capability
+        roster.ts               town rosters, spawning and resident creation
+        routines.ts             daily schedules, errands and trait reactions
+        movement.ts             walking, routing, loot and flee movement
+        cats.ts                 town cats and startle behaviour
+        movers.ts               ride offers, goals, pickup and drop-off
+        interactions.ts         visit, honk, watch-fire and town-kill events
+        update.ts               per-tick resident state machine and spoils
+        memory.ts               day phase, town memory and bonds
+        constants.ts            speeds, ranges, role patterns and activity lines
+        index.ts                public resident API
       avatar.ts                 walking inside/outside the house
       harvest.ts                hitting nodes, pickups, processing
       weapons.ts                firing, damage, explosions
       critters.ts               mob spawning and AI
       towns.ts                  docking, prices, stock, blueprints, rumours
-      residents.ts              all nearby settlements: rosters, schedules, path routes, traits, memory, cats, movers
       exploration.ts            landmark visits and buffs
       effects.ts                particles, popups, camera shake
-      input.ts                  keys, clicks, waypoints, zoom
-      workshop.ts               place/remove parts, build locomotion/frames, expand
       persistence.ts            save/applySave
       offline.ts                the single away-time credit path
     render/                   per-frame drawing
@@ -118,14 +132,14 @@ src/
       minimap.ts                minimap canvas
     art/                      procedural drawings, no assets
       primitives.ts             low-level shapes
-      nodeArt.ts / landmarkArt.ts / mobArt.ts / townArt.ts / residentArt.ts / catArt.ts
-      houseArt.ts / locoArt.ts / frameArt.ts / turretArt.ts / avatarArt.ts
-      postcardArt.ts / moduleArt.ts / partIcon.ts
+      world/                    nodeArt.ts, landmarkArt.ts, mobArt.ts, townArt.ts, residentArt.ts, catArt.ts
+      vehicle/                  houseArt.ts, locoArt.ts, frameArt.ts, turretArt.ts, avatarArt.ts, moduleArt.ts
+      ui/                       partIcon.ts, postcardArt.ts
       parts/<category>.ts       per-part artwork, keyed by part id (cargo, comfort, core,
                                 defense, harvest, power, processing, weapons) + types.ts
     world/                    procedural world
       world.ts                  World: chunks, terrain, tiered towns, country roads, landmarks, spawning and settlement clearings
-      settlement.ts             tier templates (clearing, High Street, market square, district), footpaths, houses, anchors and local architecture style
+      settlement/               deterministic layouts: types, style, paths and tier templates behind an index barrel
       noise.ts                  seeded hash/noise helpers
       textures.ts               ground texture painting
     family/                   persistent family systems
@@ -156,12 +170,24 @@ src/
     settings/                 Settings.tsx, SaveTransfer.tsx, ResetSave.tsx
     screens/                  TitleScreen.tsx, OfflineReport.tsx
   utils/cn.ts               className merge helper
-test/
-  firsts.mjs                harness scenario: first-postcard toast
+test/                       browser scenarios; see docs/testing.md
+  firsts.mjs                first-postcard toast
+  planner.mjs               plans, HUD goal bar, collection limits
+  park.mjs                  manual waypoint and park/resume
+  settlements.mjs           residents, moving day, town growth and tiers
+  settlement-save.mjs       save migration and mover/offer round-trip
+  settlements-visual.mjs    settlement visual captures
+  world-health.mjs          terrain/town/road/errand/mover regressions
 ```
 
 Generated or local-only: `dist/` (single-file build), `.artifacts/` (browser runs),
 `node_modules/`. All are gitignored.
+
+Deliberate shapes, not cleanup targets without a concrete reason: `engine.ts` owns the
+`Game` state and its thin delegators; `world.ts` is one cohesive procedural generator;
+`townArt.ts` is one drawing routine; and `family/` stays flat as one persistent domain
+(11 files, just over the usual directory budget). Splitting these further would scatter
+shared state or create cycles.
 
 ## Data flow
 
@@ -200,9 +226,9 @@ Generated or local-only: `dist/` (single-file build), `.artifacts/` (browser run
 | --- | --- |
 | New resource/biome/node/mob/landmark/part/milestone | The matching list in `src/content/`; see `MODDING.md` |
 | New content shape or weapon kind | `game/art/` or `game/sim/weapons.ts`; data alone cannot add behaviour |
-| New simulation behaviour | New file in `game/sim/`, call it from `Game.update()`, add a delegator if UI needs it |
+| New simulation behaviour | New file in the matching capability folder under `game/sim/`, call it from `Game.update()`, add a delegator if UI needs it |
 | New part statistic or placement synergy | `game/vehicleStats.ts` (and the `ModuleDef` field in `content/types.ts`) |
 | New family/persistent system | New module in `game/family/`, hook `legacyTick`, extend `Meta` + `normalizeMeta` |
-| New saved field | `sim/persistence.ts`, `saveTransfer.ts` (bump version + migration) |
+| New saved field | `game/sim/persistence.ts`, `saveTransfer.ts` (bump version + migration) |
 | New screen or panel | `components/`, `ModalKind` in `hud/HUD.tsx`, render it in `App.tsx` |
 | New visual effect/art | `game/art/` or `game/render/`; draw it, don't ship an asset |

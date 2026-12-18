@@ -5,7 +5,7 @@ import { RES_INFO, RES_LIST, TIER_COLOR } from '../../content/index';
 import { fmtNum } from '../../game/engine';
 import { coffeeReady, drinkCoffee, retireProgress } from '../../game/family/index';
 import { meta } from '../../game/family/meta';
-import { goalCoins, goalEntries, goalLabel, goalReady } from '../../game/sim/plan';
+import { goalCoins, goalEntries, goalLabel, goalReady } from '../../game/sim/vehicle/plan';
 import { Bar } from '../common/ui';
 import { PinCard } from '../workshop/PinCard';
 import { Minimap } from './Minimap';

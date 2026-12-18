@@ -1,12 +1,12 @@
 // Draws the house in vehicle-local space. Shared by the world view and the Workshop workbench.
 import type { Game } from '../engine';
 import { CELL, TAU } from '../core/constants';
-import { drawAvatar } from '../art/avatarArt';
-import { drawLoco } from '../art/locoArt';
-import { drawHouseExtras } from '../art/houseArt';
-import { drawFrame, drawFrameOverlay } from '../art/frameArt';
-import { drawPart } from '../art/moduleArt';
-import { drawTurret } from '../art/turretArt';
+import { drawAvatar } from '../art/vehicle/avatarArt';
+import { drawLoco } from '../art/vehicle/locoArt';
+import { drawHouseExtras } from '../art/vehicle/houseArt';
+import { drawFrame, drawFrameOverlay } from '../art/vehicle/frameArt';
+import { drawPart } from '../art/vehicle/moduleArt';
+import { drawTurret } from '../art/vehicle/turretArt';
 
 /** Draws the vehicle in its own local space (origin = centre, +x = front). Shared by world + garage. */
 export function drawVehicleLocal(g: Game, ctx: CanvasRenderingContext2D, t: number, opts: { garage?: boolean; speed?: number } = {}) {

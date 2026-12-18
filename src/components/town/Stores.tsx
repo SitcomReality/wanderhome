@@ -2,7 +2,7 @@ import { useState } from 'react';
 import type { Game } from '../../game/engine';
 import { fmtNum } from '../../game/engine';
 import { GRID_MAX_H, GRID_MAX_W, RES_LIST, RES_INFO, Res, TIER_COLOR } from '../../content/index';
-import { goalCoins, goalEntries, goalLabel, goalReady, planDirect, planInputs, planNeeds } from '../../game/sim/plan';
+import { goalCoins, goalEntries, goalLabel, goalReady, planDirect, planInputs, planNeeds } from '../../game/sim/vehicle/plan';
 import { Modal, Bar, Btn } from '../common/ui';
 
 /** The lower bound: keep this much of a resource back from auto-sell. */

@@ -5,7 +5,7 @@ import type { Game } from '../engine';
 import { RES_LIST, Res } from '../../content/index';
 import { DAY } from '../core/constants';
 import { noteAway, offlineCapSec, offlineMult } from '../family/bonuses';
-import { collectionRoom } from './plan';
+import { collectionRoom } from './vehicle/plan';
 
 export interface OfflineReport { id: number; seconds: number; gains: Partial<Record<Res | 'coins', number>>; events: string[] }
 

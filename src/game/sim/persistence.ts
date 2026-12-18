@@ -4,7 +4,7 @@ import { SAVE_KEY, noCaps, zeroRes } from '../core/constants';
 import { BIOME, FRAME, GRID_MAX_H, GRID_MAX_W, LOCO, MOD, PART, RESIDENT_ROLES, RESIDENT_TRAITS, RES_LIST, Res, ResidentDef, STARTER_PARTS, TERRAIN_INFO } from '../../content/index';
 import { meta, saveMeta } from '../family/meta';
 import { applyOfflineProgress } from './offline';
-import { validGoal } from './plan';
+import { validGoal } from './vehicle/plan';
 
 export function save(g: Game) {
   if ((globalThis as any).__wanderhausNoSave) return;

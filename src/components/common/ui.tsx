@@ -2,7 +2,7 @@ import { ReactNode, useEffect, useRef } from 'react';
 import { Cost, RES_INFO, Res } from '../../content/index';
 import type { Game } from '../../game/engine';
 import { fmtNum } from '../../game/engine';
-import { drawPartIcon } from '../../game/art/partIcon';
+import { drawPartIcon } from '../../game/art/ui/partIcon';
 
 export function PartIcon({ id, size = 44, animate = false, className = '' }: { id: string; size?: number; animate?: boolean; className?: string }) {
   const ref = useRef<HTMLCanvasElement>(null);

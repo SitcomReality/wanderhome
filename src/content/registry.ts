@@ -2,15 +2,15 @@
  * CONTENT REGISTRY: collects every content list into fast lookup tables, validates cross-references
  * (warnings appear in the console) and exposes registerContent() for content packs. See MODDING.md.
  */
-import { BIOMES, BIOME_TAGS } from './biomes';
-import { FRAMES } from './frames';
-import { GROUNDS } from './grounds';
-import { LANDMARKS } from './landmarks';
-import { LOCOS } from './locomotion';
-import { MOBS } from './mobs';
-import { NODES } from './nodes';
-import { CAT_INFO, MODULES } from './parts';
-import { RESOURCES } from './resources';
+import { BIOMES, BIOME_TAGS } from './world/biomes';
+import { FRAMES } from './vehicle/frames';
+import { GROUNDS } from './world/grounds';
+import { LANDMARKS } from './world/landmarks';
+import { LOCOS } from './vehicle/locomotion';
+import { MOBS } from './world/mobs';
+import { NODES } from './world/nodes';
+import { CAT_INFO, MODULES } from './vehicle/parts';
+import { RESOURCES } from './world/resources';
 import { Band, BiomeDef, Cost, FrameDef, GroundDef, LandmarkDef, LocoDef, MobDef, ModuleDef, NodeDef, ResourceDef, Shop, Tier, Where } from './types';
 
 /**

@@ -1,8 +1,8 @@
 // The animated workbench canvas: draws the house, ghosts, synergy highlights and handles cell clicks.
 import { useEffect, useRef } from 'react';
 import { FRAMES, GRID_MAX_W, LOCOS, MOD } from '../../content/index';
-import { drawPart } from '../../game/art/moduleArt';
-import { drawTurret } from '../../game/art/turretArt';
+import { drawPart } from '../../game/art/vehicle/moduleArt';
+import { drawTurret } from '../../game/art/vehicle/turretArt';
 import type { Game } from '../../game/engine';
 import { CELL } from '../../game/engine';
 import { Stats } from '../../game/vehicleStats';

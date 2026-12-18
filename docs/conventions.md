@@ -59,8 +59,8 @@ hard gate, and the codebase is deliberately compact.
   Otherwise add an entry in `game/art/parts/<category>.ts`.
 - Content packs call `registerContent()` once, before any `Game` is created (see
   `MODDING.md`). Packs override by id.
-- `src/content/flavor.ts` is writing, not filler: keep lines cozy, specific, and in the
-  game's voice.
+- `src/content/family/flavor.ts` is writing, not filler: keep lines cozy, specific, and in
+  the game's voice.
 
 ## React and UI
 

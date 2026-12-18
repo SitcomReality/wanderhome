@@ -6,24 +6,24 @@ registry (`index.ts`) prints a console warning for any id that doesn't resolve.
 
 | File | What it holds |
 |---|---|
-| `resources.ts` | Everything you can carry/trade (`id, name, icon, color, base value, tier, found`) |
-| `grounds.ts` | Ground types (sand, mud, snow…). Locomotion speeds are set per ground |
-| `biomes.ts` | Biomes: band, climate point or patch rule, ground, texture, node spawns, trade goods, weather |
-| `nodes.ts` | Harvestable world objects: a drawing `shape` + `colors` palette + resource |
-| `mobs.ts` | Critters: shape, stats, biomes, drops, night-only/swimming/flying |
-| `landmarks.ts` | Points of interest: rewards, buffs, rumours, map reveals |
-| `residents.ts` | Homeport's hand-written people plus the name, line, quirk and role vocab used to generate every other settlement |
-| `locomotion.ts` | Wheels, legs, fins… speed per ground |
-| `frames.ts` | Chassis floors |
-| `parts/*.ts` | Vehicle modules, one file per category |
-| `legacy.ts` | Family upgrades (Legacy Sparks), inheritance cards, cosmetics, Scrapbook rewards, retirement requirement |
-| `milestones.ts` | Achievements: group, tiers, rewards. `stat` keys are computed in `game/family/milestones.ts → statValue` |
-| `visitors.ts` | Cozy visitor event types, weights and how long they linger |
-| `flavor.ts` | Scrapbook descriptions, postcard lines, cat names, crew, letters, welcome-back lines |
+| `world/resources.ts` | Everything you can carry/trade (`id, name, icon, color, base value, tier, found`) |
+| `world/grounds.ts` | Ground types (sand, mud, snow…). Locomotion speeds are set per ground |
+| `world/biomes.ts` | Biomes: band, climate point or patch rule, ground, texture, node spawns, trade goods, weather |
+| `world/nodes.ts` | Harvestable world objects: a drawing `shape` + `colors` palette + resource |
+| `world/mobs.ts` | Critters: shape, stats, biomes, drops, night-only/swimming/flying |
+| `world/landmarks.ts` | Points of interest: rewards, buffs, rumours, map reveals |
+| `vehicle/locomotion.ts` | Wheels, legs, fins… speed per ground |
+| `vehicle/frames.ts` | Chassis floors |
+| `vehicle/parts/*.ts` | Vehicle modules, one file per category |
+| `family/residents.ts` | Homeport's hand-written people plus the name, line, quirk and role vocab used to generate every other settlement |
+| `family/legacy.ts` | Family upgrades (Legacy Sparks), inheritance cards, cosmetics, Scrapbook rewards, retirement requirement |
+| `family/milestones.ts` | Achievements: group, tiers, rewards. `stat` keys are computed in `game/family/milestones.ts → statValue` |
+| `family/visitors.ts` | Cozy visitor event types, weights and how long they linger |
+| `family/flavor.ts` | Scrapbook descriptions, postcard lines, cat names, crew, letters, welcome-back lines |
 
 ## Recipes
 
-**A new resource:** add a line to `resources.ts`. It appears automatically in Stores, markets,
+**A new resource:** add a line to `world/resources.ts`. It appears automatically in Stores, markets,
 journals and auto-sell. To make it findable, give some node `res: 'yourId'` or a `find`, or
 make a mob `drop` it.
 
@@ -46,18 +46,18 @@ Climate biomes compete by nearest `climate` within their band. For rare splotche
 locomotion is defined per *ground*, a new biome works with all vehicles right away. Its tags
 also make it pick up any shop or landmark that targets `'#fertile'` etc.
 
-**A new vehicle part:** add an object to the right `parts/*.ts` file. Give it a `shop` to make
+**A new vehicle part:** add an object to the right `vehicle/parts/*.ts` file. Give it a `shop` to make
 it a blueprint sold in matching towns (`where: ['desert', '#cold']`, tier 1–3), or leave `shop`
 off to make it a starter part. Set `art: 'steam'` to borrow an existing part's drawing.
 Without that, it gets a generic coloured drawing for its category. Supported behaviours are
 the optional fields on `ModuleDef` (power, burns, cargo, harvest, weapon, process, comfort…).
 
-**A new resident flavour:** add names, surnames, quirks or role lines to `residents.ts`.
+**A new resident flavour:** add names, surnames, quirks or role lines to `family/residents.ts`.
 Generated residents are deterministic per town and index, so they need no save entries; only
 the `ResidentDef` fields (`name`, `role`, `trait`, `color`, `accent`, `line`, `remember`,
 `quirk`) are stored when someone moves between towns.
 
-**A new landmark:** add to `landmarks.ts` with an existing `shape`, `where`, `weight` and some
+**A new landmark:** add to `world/landmarks.ts` with an existing `shape`, `where`, `weight` and some
 `reward`/`buff`/`rumor`/`reveal`.
 
 ## Content packs
@@ -71,15 +71,15 @@ registerContent({ resources: [...], nodes: [...], biomes: [...], modules: [...] 
 Then import the pack once at the top of `src/main.tsx` (before the game starts).
 
 ## Where the behaviour lives (for new mechanics)
-- New node **shapes**: `game/art/nodeArt.ts`. New landmark shapes: `game/art/landmarkArt.ts`.
-- New mob shapes: `game/art/mobArt.ts`. Locomotion art: `game/art/locoArt.ts`. New part art: add an entry to `game/art/parts/<category>.ts` (keyed by part id). Parts without one get a generic drawing.
+- New node **shapes**: `game/art/world/nodeArt.ts`. New landmark shapes: `game/art/world/landmarkArt.ts`.
+- New mob shapes: `game/art/world/mobArt.ts`. Locomotion art: `game/art/vehicle/locoArt.ts`. New part art: add an entry to `game/art/parts/<category>.ts` (keyed by part id). Parts without one get a generic drawing.
 - New texture styles: `game/world/textures.ts`. New weapon kinds: `game/sim/weapons.ts` → `updateWeapons`.
 - Placement synergies (hot/cold/noisy/edge): `game/vehicleStats.ts`.
 
 ## Family systems (Legacy, Scrapbook, Milestones, Visitors)
 - Persistent family data lives in `game/family/meta.ts` under its own localStorage key, so it survives retirement.
-- A new milestone is one entry in `milestones.ts`. A new stat needs one `case` in `statValue()` (game/family/milestones.ts).
-- A new legacy upgrade with an existing bonus kind works with no code changes. New cosmetics need a few lines in `drawHouseExtras` (game/art/houseArt.ts).
+- A new milestone is one entry in `family/milestones.ts`. A new stat needs one `case` in `statValue()` (game/family/milestones.ts).
+- A new legacy upgrade with an existing bonus kind works with no code changes. New cosmetics need a few lines in `drawHouseExtras` (game/art/vehicle/houseArt.ts).
 - Scrapbook pages are generated from the existing content lists, so new biomes, critters, landmarks and parts appear automatically.
 - New visitor kinds need a `case` in `spawnVisitor`/`resolveVisitor` (game/family/visitors.ts) and buttons in `components/family/VisitorCard.tsx`.
 - Save versions: `game/saveTransfer.ts → migrateRunSave` upgrades older run saves. Add a step there when the save format changes.

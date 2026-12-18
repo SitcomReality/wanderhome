@@ -129,15 +129,15 @@ also pull in the inputs for any installed processor that makes them.
 
 | System | What it does | Code |
 | --- | --- | --- |
-| Driving and navigation | engine power, throttle, autopilot target choice, stuck recovery, trade runs | `game/sim/driving.ts`, `navigation.ts` |
+| Driving and navigation | engine power, throttle, autopilot target choice, stuck recovery, trade runs | `game/sim/vehicle/driving.ts`, `game/sim/vehicle/navigation.ts` |
 | Harvest | edge tools hit nodes; drops, magnets, and processing chains | `game/sim/harvest.ts` |
 | Combat | weapons, projectiles, critters, damage, temporary breakdowns | `game/sim/weapons.ts`, `critters.ts` |
 | Towns and trade | docking, prices, stock, blueprints, rumours, auto-sell | `game/sim/towns.ts` |
 | Town watch | static town defenses, safe zones, no spawns near settlements | `game/sim/towns.ts` |
-| Settlements & residents | procedural towns, path networks, local architecture, schedules, traits, memories, cats and moving day | `game/world/settlement.ts`, `game/sim/residents.ts` |
-| Parking | timed stops, waypoint arrivals, town browsing | `game/sim/rest.ts` |
-| Supplies & plans | per-resource collection limits, build goals, plan-aware sell protection and foraging | `game/sim/plan.ts` |
-| Workshop | grid placement, synergies, locomotion/frames, expansion | `game/sim/workshop.ts`, `vehicleStats.ts` |
+| Settlements & residents | procedural towns, path networks, local architecture, schedules, traits, memories, cats and moving day | `game/world/settlement/`, `game/sim/residents/` |
+| Parking | timed stops, waypoint arrivals, town browsing | `game/sim/vehicle/rest.ts` |
+| Supplies & plans | per-resource collection limits, build goals, plan-aware sell protection and foraging | `game/sim/vehicle/plan.ts` |
+| Workshop | grid placement, synergies, locomotion/frames, expansion | `game/sim/vehicle/workshop.ts`, `vehicleStats.ts` |
 | Exploration | landmarks, buffs, rumours, map reveals | `game/sim/exploration.ts` |
 | Offline | away earnings at the sampled rate | `game/sim/offline.ts` |
 | Family | generations, sparks, perks, inheritance, Scrapbook, postcards, milestones, visitors, coffee, cat | `game/family/` |
@@ -183,7 +183,7 @@ also pull in the inputs for any installed processor that makes them.
 
 ## Writing and tone
 
-- Flavor lives in `src/content/flavor.ts` (Scrapbook lines, postcards, cat names, crew,
+- Flavor lives in `src/content/family/flavor.ts` (Scrapbook lines, postcards, cat names, crew,
   letters, welcome-back lines) and in the `desc`/`lines` fields of content definitions.
 - Prefer concrete, sensory detail over generic fantasy: a chipped kettle, a cat on the step,
   rain on a tin roof.

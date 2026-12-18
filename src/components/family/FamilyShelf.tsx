@@ -1,7 +1,7 @@
 // Past generations with tiny painted portraits; click one for its run summary.
 import { useState } from 'react';
 import { BIOME } from '../../content/index';
-import { drawPortrait } from '../../game/art/postcardArt';
+import { drawPortrait } from '../../game/art/ui/postcardArt';
 import { fmtNum } from '../../game/engine';
 import { meta } from '../../game/family/meta';
 import { CanvasArt } from '../common/ui';
