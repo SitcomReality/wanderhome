@@ -13,23 +13,25 @@ function shadeHex(hex: string, f: number) {
   return `rgb(${r},${g},${b})`;
 }
 
-export function drawTown(ctx: C, town: Town, t: number, docked: boolean, plan: SettlementPlan, wealth = 0): { y: number; draw: () => void }[] {
+export function drawTown(ctx: C, town: Town, t: number, docked: boolean, plan: SettlementPlan, wealth = 0, celebrating = false): { y: number; draw: () => void }[] {
   const style = settlementStyle(town);
   const prosperity = Math.max(0, Math.min(4, Math.floor(wealth / 25)));
+  // A first visit strings up extra decorations even in a humble hamlet.
+  const show = celebrating ? Math.max(prosperity, 2) : prosperity;
   const x = town.x, y = town.y;
   const r = (k: number) => (town.seedv * 997 * (k + 1)) % 1;
 
   drawField(ctx, plan.field.x, plan.field.y, town.seedv, style.crop);
   if (town.tier === 'city') drawCityWall(ctx, plan, style);
   drawRoads(ctx, plan, style, town.tier === 'city');
-  drawPlaza(ctx, plan, style, prosperity);
-  drawMarket(ctx, plan, style, t, prosperity);
+  drawPlaza(ctx, plan, style, show);
+  drawMarket(ctx, plan, style, t, show);
   drawGreen(ctx, plan.green.x, plan.green.y, town.seedv, style);
 
   const parts: { y: number; draw: () => void }[] = [];
   for (let i = 0; i < plan.houses.length; i++) {
     const h = plan.houses[i];
-    parts.push({ y: h.y, draw: () => drawHouse(ctx, h, i, style, town, t, prosperity) });
+    parts.push({ y: h.y, draw: () => drawHouse(ctx, h, i, style, town, t, show) });
   }
   parts.push({ y: plan.workshop.y, draw: () => drawWorkshop(ctx, plan.workshop.x, plan.workshop.y, style, t) });
   parts.push({ y: plan.well.y, draw: () => drawWell(ctx, plan.well.x, plan.well.y, style) });
@@ -48,9 +50,22 @@ export function drawTown(ctx: C, town: Town, t: number, docked: boolean, plan: S
   ctx.fillText(town.name, plan.gate.x, plan.gate.y - 16);
   ctx.restore();
 
-  drawLamps(ctx, plan, style, prosperity);
+  drawLamps(ctx, plan, style, show);
   drawChickens(ctx, plan, town, t);
-  drawBanners(ctx, plan, style, t, prosperity);
+  drawBanners(ctx, plan, style, t, show);
+  if (celebrating) {
+    // A little musician's notes drifting over the plaza.
+    ctx.save();
+    ctx.font = '4px ui-rounded, system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * TAU + 0.4;
+      const px = plan.center.x + Math.cos(a) * plan.plaza * 0.9;
+      const py = plan.center.y + Math.sin(a) * plan.plaza * 0.62 - 5 - ((t * 5 + i * 3) % 11);
+      ctx.fillStyle = i % 2 ? '#ffd166' : '#ff8fab';
+      ctx.fillText(i % 2 ? '♪' : '♫', px, py);
+    }
+    ctx.restore();
+  }
 
   // Town-centre sign and flag. Kept tiny; the streets do most of the storytelling.
   ctx.fillStyle = '#4e342e'; ctx.fillRect(x - 1, y - 28, 1.2, 18);

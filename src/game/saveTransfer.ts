@@ -34,6 +34,10 @@ export function migrateRunSave(s: any): any {
     out.townHidden = out.townHidden ?? [];
     out.uiPrefs = out.uiPrefs ?? {};
   }
+  if (v < 9) {
+    out.townRep = out.townRep ?? {};
+    out.journey = out.journey ?? [];
+  }
   out.v = SAVE_VERSION;
   return out;
 }

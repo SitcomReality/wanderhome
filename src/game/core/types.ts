@@ -33,6 +33,16 @@ export interface HarvState { idx: number; def: ModuleDef; cd: number; range: num
 export interface ProcState { idx: number; def: ModuleDef; t: number; rate: number }
 export interface KnownTown { name: string; x: number; y: number; biome: Terrain; sell: Record<Res, number>; t: number; stock: string[]; tier?: 'hamlet' | 'village' | 'town' | 'city'; pop?: number }
 
+/** One place remembered on the road behind you, in discovery order. */
+export interface JourneyEntry {
+  key: string; name: string; x: number; y: number; biome: Terrain;
+  tier?: 'hamlet' | 'village' | 'town' | 'city';
+  /** simulation time of discovery */
+  t: number;
+  /** whole day of discovery */
+  day: number;
+}
+
 /** Cached best-known price reference for one resource at one town. `price` is the
  * stored sell price for "best sell", or `Math.ceil(sell * 1.3)` for "best buy". */
 export interface TownPriceRef { key: string; name: string; x: number; y: number; price: number }

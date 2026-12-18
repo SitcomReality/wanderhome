@@ -5,17 +5,18 @@ import { BIOME, FRAME, GRID_MAX_H, GRID_MAX_W, LOCO, MOD, PART, RESIDENT_ROLES, 
 import { meta, saveMeta } from '../family/meta';
 import { applyOfflineProgress } from './offline';
 import { validGoal } from './vehicle/plan';
-import type { PanelPrefs } from '../core/types';
+import type { JourneyEntry, PanelPrefs } from '../core/types';
 
 export function save(g: Game) {
   if ((globalThis as any).__wanderhausNoSave) return;
   const data = {
-    v: 8, gen: meta.generation, seedStr: g.seedStr, coins: g.coins, res: g.res, keep: g.keep, collectCap: g.collectCap, goal: g.goal, seenRes: g.seenRes, gridW: g.gridW, gridH: g.gridH, grid: g.grid,
+    v: 9, gen: meta.generation, seedStr: g.seedStr, coins: g.coins, res: g.res, keep: g.keep, collectCap: g.collectCap, goal: g.goal, seenRes: g.seenRes, gridW: g.gridW, gridH: g.gridH, grid: g.grid,
     loco: g.loco, ownedLocos: g.ownedLocos, frame: g.frame, ownedFrames: g.ownedFrames, known: g.known, locker: g.locker, lockerFrom: g.lockerFrom, gridFrom: g.gridFrom, pins: g.pins, rumors: g.rumors,
     vx: g.v.x, vy: g.v.y, angle: g.v.angle, hp: g.v.hp,
     settings: g.settings, stats: g.stats, towns: g.towns, townSat: g.townSat, autoSellRes: g.autoSellRes, residentMemory: g.residentMemory,
     townWealth: g.townWealth, townMemory: g.townMemory, residentBonds: g.residentBonds,
     townPins: g.townPins, townHidden: g.townHidden, uiPrefs: g.uiPrefs,
+    townRep: g.townRep, journey: g.journey,
     movers: g.movers, moveOffer: g.moveOffer, departedByTown: g.departedByTown, movedIn: g.movedIn,
     rates: g.rates, mode: g.mode, headingAngle: g.headingAngle, time: g.time, lastSave: Date.now(),
     visited: g.visited, buffs: g.buffs.map((b) => ({ ...b, left: b.until - g.time })),
@@ -88,6 +89,29 @@ export function applySave(g: Game, s: any) {
   g.townPins = Array.isArray(s.townPins) ? s.townPins.filter((k: unknown) => typeof k === 'string').slice(0, 400) as string[] : [];
   g.townHidden = Array.isArray(s.townHidden) ? s.townHidden.filter((k: unknown) => typeof k === 'string').slice(0, 400) as string[] : [];
   g.uiPrefs = cleanPrefs(s.uiPrefs);
+  g.townRep = {};
+  if (s.townRep && typeof s.townRep === 'object') {
+    for (const key of Object.keys(s.townRep).slice(0, 500)) {
+      const v = s.townRep[key];
+      if (typeof v === 'number' && Number.isFinite(v)) g.townRep[key] = Math.max(0, Math.min(100, v));
+    }
+  }
+  g.journey = [];
+  if (Array.isArray(s.journey)) {
+    const tiers = ['hamlet', 'village', 'town', 'city'];
+    for (const j of s.journey.slice(-120)) {
+      if (!j || typeof j.key !== 'string' || typeof j.name !== 'string' || typeof j.biome !== 'string' || !BIOME[j.biome]) continue;
+      g.journey.push({
+        key: j.key, name: j.name,
+        x: typeof j.x === 'number' ? j.x : 0, y: typeof j.y === 'number' ? j.y : 0,
+        biome: j.biome as JourneyEntry['biome'],
+        tier: tiers.includes(j.tier) ? j.tier : undefined,
+        t: typeof j.t === 'number' ? j.t : 0,
+        day: typeof j.day === 'number' ? j.day : 0,
+      });
+    }
+  }
+  g.celebration = {};
   if (s.autoSellRes) for (const r of RES_LIST) if (typeof s.autoSellRes[r] === 'boolean') g.autoSellRes[r] = s.autoSellRes[r];
   g.rates = s.rates ?? {};
   g.mode = s.mode ?? 'forage'; g.headingAngle = s.headingAngle ?? 0;

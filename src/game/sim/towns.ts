@@ -1,6 +1,6 @@
 // Towns: prices, markets, blueprint workshops, the price journal, rumours, docking & auto-sell.
 import type { Game } from '../engine';
-import { zeroRes } from '../core/constants';
+import { DAY, zeroRes } from '../core/constants';
 import type { KnownTown, Mob, TownIntel, TownPriceRef } from '../core/types';
 import { BIOME, MOD, PART, PARTS, RES_INFO, RES_LIST, Res, TERRAIN_INFO, TIER_DIST, Terrain, biomePriceMul, describeWhere, matchesWhere, partHint } from '../../content/index';
 import { onDiscover } from '../family/index';
@@ -47,6 +47,38 @@ export function addTownWealth(g: Game, t: Town, amount: number) {
     if (g.played && Math.hypot(t.x - g.v.x, t.y - g.v.y) < 900) {
       g.addLog(`🏘️ ${t.name} feels a little more ${PROSPERITY[after].label}. ${PROSPERITY[after].blurb}.`, '#ffe8a3');
     }
+  }
+}
+
+/** Deterministic starting prosperity for a settlement, so a dusty hamlet and a bustling
+ *  city can exist before the player trades a single coin. Homeport stays the familiar zero. */
+export function townStartWealth(g: Game, t: Town): number {
+  if (t.key === 'home') return 0;
+  const base = t.tier === 'city' ? 45 : t.tier === 'town' ? 25 : t.tier === 'village' ? 10 : 0;
+  const [rx, ry] = t.key.split(':').map(Number);
+  const roll = Number.isFinite(rx) && Number.isFinite(ry) ? hash2(rx, ry, g.world.seed + 9008) : 0;
+  return Math.min(74, base + Math.floor(roll * 26));
+}
+
+/** Add travelling reputation to a town; a quarter of a meaningful gain spreads one road-hop
+ *  ahead (including to settlements not yet discovered). Cosmetic, never a price modifier. */
+export function addTownRep(g: Game, t: { key: string }, amount: number) {
+  if (!(amount > 0)) return;
+  const bump = (key: string, n: number) => {
+    const cur = g.townRep[key] ?? 0;
+    g.townRep[key] = Math.min(100, cur + n);
+  };
+  bump(t.key, amount);
+  if (t.key === 'home') return;
+  const spread = Math.floor(amount * 0.25);
+  if (spread <= 0) return;
+  const [rx, ry] = t.key.split(':').map(Number);
+  if (!Number.isFinite(rx) || !Number.isFinite(ry)) return;
+  for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as [number, number][]) {
+    const nx = rx + dx, ny = ry + dy;
+    if (!g.world.roadBetween(rx, ry, nx, ny)) continue;
+    const u = g.world.townInRegion(nx, ny);
+    if (u) bump(u.key, spread);
   }
 }
 
@@ -144,6 +176,7 @@ export function buyPart(g: Game, t: Town, id: string): boolean {
   g.locker[id] = (g.locker[id] ?? 0) + 1;
   g.lockerFrom[id] = 'bought';
   addTownWealth(g, t, 2);
+  addTownRep(g, t, 1);
   if (g.townMemory[t.key]) g.townMemory[t.key].trades = (g.townMemory[t.key].trades ?? 0) + 1;
   g.recordKnown(t);
   sfx('buy');
@@ -225,6 +258,7 @@ export function buyBlueprint(g: Game, t: Town, id: string) {
   g.coins -= price;
   g.known.push(id);
   addTownWealth(g, t, 2.5);
+  addTownRep(g, t, 1);
   onDiscover(g, 'blueprints', id);
   meta.lifetime.bought++;
   sfx('buy');
@@ -260,6 +294,7 @@ export function sell(g: Game, t: Town, r: Res, n: number) {
   if (sold) {
     g.coins += c; g.stats.earned += c;
     addTownWealth(g, t, sold * 0.22 + c * 0.008);
+    addTownRep(g, t, 1);
     if (g.townMemory[t.key]) g.townMemory[t.key].trades += sold;
     g.gainPopup(g.v.x, g.v.y - 14, 'coins', c);
     g.burst(g.v.x, g.v.y - 10, Math.min(30, 4 + sold), ['#ffd166', '#fff3b0', '#f4a261'], 90, 0.7, 1.6, 4, 60);
@@ -278,7 +313,7 @@ export function buy(g: Game, t: Town, r: Res, n: number) {
     g.coins -= p; g.addRes(r, 1); bought++;
     sat[r] = Math.min(2.5, (sat[r] ?? 1) * 1.006);
   }
-  if (bought) { addTownWealth(g, t, bought * 0.1); if (g.townMemory[t.key]) g.townMemory[t.key].trades += bought; sfx('buy'); g.recordKnown(t); }
+  if (bought) { addTownWealth(g, t, bought * 0.1); addTownRep(g, t, 1); if (g.townMemory[t.key]) g.townMemory[t.key].trades += bought; sfx('buy'); g.recordKnown(t); }
   return bought;
 }
 
@@ -314,6 +349,7 @@ export function purchaseTownMaterials(
   }
   if (qtyTotal > 0) {
     addTownWealth(g, t, qtyTotal * 0.1);
+    addTownRep(g, t, 1);
     if (g.townMemory[t.key]) g.townMemory[t.key].trades += qtyTotal;
     sfx('buy');
   }
@@ -322,9 +358,19 @@ export function purchaseTownMaterials(
 }
 
 export function recordKnown(g: Game, t: Town) {
+  const first = !g.towns[t.key];
+  if (first) {
+    g.stats.townsVisited++;
+    onDiscover(g, 'towns', `${g.seedStr}:${t.key}`, { name: t.name, biome: t.biome });
+    // Seed the settlement's pre-existing prosperity before its stock is first rolled.
+    const start = townStartWealth(g, t);
+    if (start > (g.townWealth[t.key] ?? 0)) g.townWealth[t.key] = start;
+    g.stockCache.delete(t.key);
+    g.journey.push({ key: t.key, name: t.name, x: t.x, y: t.y, biome: t.biome, tier: t.tier, t: g.time, day: Math.floor(g.time / DAY) });
+    if (g.journey.length > 120) g.journey.shift();
+  }
   const sell = zeroRes();
   for (const r of RES_LIST) sell[r] = g.townPrice(t, r);
-  if (!g.towns[t.key]) { g.stats.townsVisited++; onDiscover(g, 'towns', `${g.seedStr}:${t.key}`, { name: t.name, biome: t.biome }); }
   g.towns[t.key] = { name: t.name, x: t.x, y: t.y, biome: t.biome, sell, t: g.time, stock: g.townStock(t), tier: t.tier, pop: t.pop };
   // Price data changed: invalidate the cached best-known intel on the next read.
   g.townsRev++;
@@ -432,12 +478,17 @@ export function updateDock(g: Game, dt: number) {
     if (g.lastDockKey !== dock.key) {
       g.lastDockKey = dock.key;
       const first = !g.towns[dock.key];
+      const repBefore = g.townRep[dock.key] ?? 0;
       g.recordKnown(dock);
       const newBp = g.townStock(dock).filter((id) => !g.known.includes(id)).length;
       g.addLog(first ? `🏘️ Discovered ${dock.name} (${TERRAIN_INFO[dock.biome].name}).${newBp ? ` Its workshop has ${newBp} blueprint${newBp > 1 ? 's' : ''} you don't know!` : ''}` : `🏘️ Rolled into ${dock.name}.`, '#ffd166');
       if (first) {
         g.popup(dock.x, dock.y - 30, dock.name, '#ffd166', true);
         g.burst(dock.x, dock.y - 20, 24, ['#ffd166', '#ff6b9a', '#7fd1e8', '#fff'], 100, 1, 1.6, 0, 80);
+        // A single-visit celebration: lanterns, bunting and a musician for a while.
+        g.celebration[dock.key] = g.time + 90;
+        g.addLog(`🎉 ${dock.name} strings up lanterns and bunting for a first visit. A fiddler tunes up near the gate.`, '#ffe8a3');
+        if (repBefore >= 25) g.addLog(`👋 Word of your road has reached ${dock.name} already.`, '#ffe8a3');
         if (Math.random() < 0.75) g.makeRumor(dock);
       }
       const pinned = g.townStock(dock).filter((id) => g.pins.includes(id) && !g.known.includes(id));
@@ -448,6 +499,7 @@ export function updateDock(g: Game, dt: number) {
         const before = (g.townMemory[dock.key]?.trades ?? 0);
         const got = g.autoSellNow(dock);
         const firstTrade = before === 0 && got > 0;
+        if (firstTrade) addTownRep(g, dock, 12);
         g.addLog(got > 0 ? `Sold goods for ${got} 🪙.` : 'Nothing here was unlocked for auto-sell…', got > 0 ? '#ffd166' : '#ff8a80');
         if (firstTrade) {
           g.popup(dock.x, dock.y - 40, `First trade at ${dock.name}!`, '#ffe8a3', true);

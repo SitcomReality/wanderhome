@@ -5,7 +5,7 @@
  */
 import type { OfflineReport } from './sim/offline';
 import { CELL, DAY, SAVE_KEY, TAU, nominalSpeed, noCaps, zeroRes } from './core/constants';
-import type { ActiveBuff, Beam, Bolt, BuildGoal, Cloud, DayPhase, DriveMode, HarvState, KnownTown, LogMsg, Mob, MoveOffer, Mover, Particle, Pickup, Popup, ProcState, Projectile, Resident, ResidentBond, ResidentMemory, Rumor, Settings, Spoils, TownCat, TownIntel, TownMemory, VisitedMark, WeaponState, WorkOrder, PartSource, PanelPrefs } from './core/types';
+import type { ActiveBuff, Beam, Bolt, BuildGoal, Cloud, DayPhase, DriveMode, HarvState, JourneyEntry, KnownTown, LogMsg, Mob, MoveOffer, Mover, Particle, Pickup, Popup, ProcState, Projectile, Resident, ResidentBond, ResidentMemory, Rumor, Settings, Spoils, TownCat, TownIntel, TownMemory, VisitedMark, WeaponState, WorkOrder, PartSource, PanelPrefs } from './core/types';
 import { BIOME, BuffDef, BuffStat, Cost, GRID_MAX_H, GRID_MAX_W, MobDef, RES_INFO, RES_LIST, Res, ResidentDef, STARTER_PARTS, Terrain, locoSpeed } from '../content/index';
 import { ActiveVisitor, Crew, Toast, applyNewRunPerks, extraCargo, extraComfort, legacyTick, meta, onDiscover, permMul, syncBook } from './family/index';
 import { hashString } from './world/noise';
@@ -141,6 +141,12 @@ export class Game {
   townHidden: string[] = [];
   /** Remembered per-panel state: tab, sort, query, page, etc. */
   uiPrefs: Record<string, PanelPrefs> = {};
+  /** Word of your trading that travels along the roads, keyed by town key (0–100, cosmetic). */
+  townRep: Record<string, number> = {};
+  /** The road behind you, in the order settlements were first discovered. */
+  journey: JourneyEntry[] = [];
+  /** Transient: town key → simulation time until which its first-visit celebration is drawn. */
+  celebration: Record<string, number> = {};
   /** Active settlement context for residents, keyed by town. */
   residentTowns: Record<string, Town> = {};
   townCats: Record<string, TownCat> = {};

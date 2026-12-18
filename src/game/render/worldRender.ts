@@ -63,7 +63,8 @@ export function render(g: Game, ctx: CanvasRenderingContext2D, W: number, H: num
     ctx.lineWidth = danger ? 1.2 : 0.7;
     ctx.beginPath(); ctx.arc(town.x, town.y, safe, 0, TAU); ctx.stroke();
     ctx.restore();
-    drawn.push(...drawTown(ctx, town, t, g.docked?.key === town.key, plan, g.townWealth[town.key] ?? 0));
+    const celebrating = (g.celebration[town.key] ?? 0) > g.time;
+    drawn.push(...drawTown(ctx, town, t, g.docked?.key === town.key, plan, g.townWealth[town.key] ?? 0, celebrating));
   }
   for (const lm of g.nearLandmarks) if (lm.x > x0 - 60 && lm.x < x1 + 60 && lm.y > y0 - 60 && lm.y < y1 + 80) drawLandmark(ctx, lm, t, !!g.visited[lm.key]);
 

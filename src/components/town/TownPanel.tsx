@@ -167,6 +167,11 @@ export function TownPanel({ game, onClose }: { game: Game; onClose: () => void }
             <div className="mt-1 flex flex-wrap gap-x-2 gap-y-0.5 text-[10px] text-stone-500">
               <span title="Visits and trades are remembered per town">🧠 {memory?.visits ?? 0} visit{memory?.visits === 1 ? '' : 's'} · {memory?.trades ?? 0} traded</span>
               {(memory?.visits ?? 0) > 1 && <span className="font-bold text-amber-200">👋 familiar face</span>}
+              {(game.townRep[town.key] ?? 0) > 0 && (
+                <span className="font-bold text-violet-200" title={`Reputation: ${Math.round(game.townRep[town.key] ?? 0)} / 100. Word travels along trade roads and never changes prices.`}>
+                  {game.townRep[town.key] >= 50 ? '🏆 renowned' : game.townRep[town.key] >= 25 ? '👋 heard of on the road' : `👋 ${Math.round(game.townRep[town.key] ?? 0)} rep`}
+                </span>
+              )}
               {game.movers.length > 0 && <span className="text-sky-200">🚚 {game.movers.length} passenger{game.movers.length > 1 ? 's' : ''} aboard</span>}
             </div>
           </div>
@@ -378,6 +383,32 @@ export function TownPanel({ game, onClose }: { game: Game; onClose: () => void }
           {!town && <p className="mb-3 text-sm text-stone-400">Not parked at a town. Roll up to one (🚩) to trade and browse its workshop. Here's everything you've learned on the road:</p>}
           {known.length === 0 ? <p className="text-xs text-stone-500">No towns yet. Homeport is just east of where you started.</p> : (
             <>
+              {game.journey.length > 0 && (
+                <div className="mb-3 rounded-xl border border-violet-300/15 bg-violet-400/[0.04] p-2.5">
+                  <div className="mb-1.5 flex flex-wrap items-baseline justify-between gap-2">
+                    <span className="text-[10px] font-black uppercase tracking-wider text-violet-200">🧭 The road behind you</span>
+                    <span className="text-[10px] text-stone-500">
+                      {game.journey.length} place{game.journey.length === 1 ? '' : 's'} passed
+                      {game.movers.length > 0 ? ` · 🚚 ${game.movers.length} passenger${game.movers.length > 1 ? 's' : ''} aboard` : ''}
+                      {game.crew ? ` · 🎒 ${game.crew.name} riding along` : ''}
+                    </span>
+                  </div>
+                  <div className="flex gap-1 overflow-x-auto pb-1">
+                    {game.journey.slice(-24).map((j) => {
+                      const ji = TERRAIN_INFO[j.biome];
+                      return (
+                        <button key={j.key + ':' + j.t} type="button" onClick={() => goTown(j.key, j.x, j.y)}
+                          title={`${j.name} · ${ji?.name ?? j.biome} · discovered on day ${j.day + 1}`}
+                          className="shrink-0 rounded-lg border border-white/10 bg-black/20 px-2 py-1 text-left text-[10px] text-stone-300 hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300/50">
+                          <span className="mr-1 inline-block h-2 w-2 rounded-full align-middle" style={{ background: ji?.color ? `rgb(${ji.color.join(',')})` : '#8a8f96' }} />
+                          <b className="text-stone-100">{j.name}</b>
+                          <span className="ml-1 text-stone-500">day {j.day + 1}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
               <div className="mb-3 rounded-xl border border-white/10 bg-white/[0.03] p-2.5">
                 <div className="flex flex-wrap items-end gap-2">
                   <label className="flex min-w-[150px] flex-1 flex-col gap-1 text-[9px] font-bold uppercase tracking-wider text-stone-500">
