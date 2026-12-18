@@ -78,8 +78,8 @@ export default async function ({ page, assert, screenshot, log }) {
 }
 ```
 
-See `test/firsts.mjs`, `test/planner.mjs`, `test/park.mjs`, `test/settlements.mjs` and
-`test/settlement-save.mjs` for working versions:
+See `test/firsts.mjs`, `test/planner.mjs`, `test/park.mjs`, `test/settlements.mjs`,
+`test/settlement-save.mjs` and `test/world-health.mjs` for working versions:
 
 ```bash
 node ../webgame-tools/bin/webgame-harness.mjs run --scenario test/firsts.mjs
@@ -88,7 +88,14 @@ node ../webgame-tools/bin/webgame-harness.mjs run --scenario test/park.mjs
 node ../webgame-tools/bin/webgame-harness.mjs run --scenario test/settlements.mjs
 node ../webgame-tools/bin/webgame-harness.mjs run --scenario test/settlement-save.mjs
 node ../webgame-tools/bin/webgame-harness.mjs run --scenario test/settlements-visual.mjs
+node ../webgame-tools/bin/webgame-harness.mjs run --scenario test/world-health.mjs
 ```
+
+`test/world-health.mjs` covers the terrain/town/errand/road/mover-goal regression:
+rawTerrain vs fieldSample/biomeFromFields agreement, towns on walkable land with matching
+biome, a walkable Homeport and spawn tile with one house per resident, roadBetween symmetry,
+errand anchors within 25 px of their plan anchors, and mover/moveOffer `toGoal` surviving
+save/load.
 
 The visual scenario captures a prosperous Homeport, a lift request and a city at 100 prosperity
 under `.artifacts/webgame/`.

@@ -124,8 +124,8 @@ src/
       parts/<category>.ts       per-part artwork, keyed by part id (cargo, comfort, core,
                                 defense, harvest, power, processing, weapons) + types.ts
     world/                    procedural world
-      world.ts                  World: chunks, terrain, tiered towns, landmarks, spawning and settlement clearings
-      settlement.ts             deterministic streets, footpaths, houses, anchors and local architecture style
+      world.ts                  World: chunks, terrain, tiered towns, country roads, landmarks, spawning and settlement clearings
+      settlement.ts             tier templates (clearing, High Street, market square, district), footpaths, houses, anchors and local architecture style
       noise.ts                  seeded hash/noise helpers
       textures.ts               ground texture painting
     family/                   persistent family systems

@@ -57,12 +57,19 @@ taller houses and a market that never quite empties. Most places are small; a ci
 to be a landmark you remember finding. The minimap marker, safe ring, watch range, stock and
 footprint all scale with the tier.
 
-Every settlement is laid out deterministically from its seed. Radial streets and one or two
-ring roads connect a plaza, well, workshop, watchtower and gate. Each building has a footpath
-to the nearest street. Residents do not pathfind through walls: they walk to the nearest path
-node, follow the network toward their destination, leave it at the closest point, and cover
-the last few steps in a straight line. Each morning's work spots, breaks and small side trips
-are seeded by the day, so the same town has a different Tuesday.
+Every settlement is laid out deterministically from its seed, using a template that fits its
+tier: a hamlet is a clearing around a well, a village is a curved High Street, a town is a
+market square with winding lanes, and a city is a dense district with a caravan apron. A
+plaza, well, workshop, watchtower and gate anchor every layout. Faint dirt roads are
+deterministically laid between neighbouring settlements and baked into the terrain, so a
+country road widens into the town's own streets. Each building has a footpath to the nearest
+street. Settlements are much farther apart than they once were — each region is 110 tiles
+across — so reaching the next town is a journey rather than a stroll, and the house cruises
+about 20% faster while it is on a country road. Residents do not pathfind through walls: they
+walk to the nearest path node, follow the network toward their destination, leave it at the
+closest point, and cover the last few steps in a straight line. Each morning's work anchors,
+errands, breaks and small side trips are seeded by the day, so the same town has a different
+Tuesday.
 
 Architecture follows the land and its local goods. A taiga town has steep snow-capped roofs
 and stone footings; a desert town has flat adobe roofs and sun awnings; a jungle town stands
@@ -79,7 +86,10 @@ lighthouses*. Roles include gardeners, tinkers, children, watchfolk, bakers and 
 a city feels like a place with several kinds of day happening at once.
 
 Residents leave home at staggered times, work, take seated breaks, socialise at the well or
-green, and go indoors at night (the watch stays out). Traits break the routine: the curious
+green, and go indoors at night (the watch stays out). During the day they run small errand
+loops between a few anchors — a gardener walks from the field to the well to the green, a
+courier does a round of doorsteps — pausing at each before moving on, instead of standing at
+one spot. Traits break the routine: the curious
 inspect the parked house, the playful follow a watcher or chase a beetle, the steady walk the
 gate, the bold size up critters, the dreamy watch clouds, and the wry tell terrible jokes at
 the well. Honking gets waves, a watch shot makes people look up, and the local cat bolts.
@@ -99,11 +109,12 @@ Selling goods, buying wares and learning blueprints fill a town's little budget.
 watch gets a little stronger, and its workshop stocks an extra design. Prosperity never
 decays; a place you have traded with stays a little more comfortable.
 
-Sometimes a resident is waiting at the gate with a bundle and would like a lift to another
-town you have visited. Accept and they ride along, appearing in the HUD; dock at their
-destination and they step down, give you a small thank-you, and become part of that town.
-Their old home remembers that they left, and the new one remembers they arrived. The whole
-moving day survives a save.
+Sometimes a resident is waiting at the gate with a bundle and a place in mind: a coastal
+town, somewhere warmer, the next city, or simply somewhere east, west, north or south.
+Accept and they ride along, appearing in the HUD; dock at any town that satisfies that goal
+and they step down, give you a small thank-you, and become part of that town. Their old home
+remembers that they left, and the new one remembers they arrived. The whole moving day,
+goal included, survives a save.
 
 **Supplies & plans (I)** can be opened anywhere, not just in town. Each resource has a
 **Lock** (a floor that is never auto-sold) and a **Collect up to** limit (an upper bound

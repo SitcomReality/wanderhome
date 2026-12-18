@@ -90,7 +90,8 @@ export default async function ({ page, assert, screenshot, log }) {
     const g = window.__wanderhaus;
     const home = g.world.homeTown;
     let dest = null;
-    for (const t of g.nearTowns) if (t.key !== home.key) { dest = t; break; }
+    // Settlements are far apart now; an isolated Homeport can have no neighbour in nearTowns.
+    for (const t of g.world.townsNear(home.x, home.y, 12000)) if (t.key !== home.key) { dest = t; break; }
     if (!dest) return null;
     g.recordKnown(dest);
     g.moveOffer = null;
@@ -118,7 +119,11 @@ export default async function ({ page, assert, screenshot, log }) {
   const dropoff = await page.evaluate(`(() => {
     const g = window.__wanderhaus;
     const mover = g.movers[0];
-    const dest = g.nearTowns.find(t => t.key === mover.toKey) || null;
+    // Directional-goal riders get a concrete suggested destination in toKey; resolve it
+    // directly (it can be beyond the nearTowns cache on an isolated start).
+    const parts = mover.toKey.split(':').map(Number);
+    const dest = mover.toKey === 'home' ? g.world.homeTown
+      : Number.isFinite(parts[0]) && Number.isFinite(parts[1]) ? g.world.townInRegion(parts[0], parts[1]) : null;
     if (!dest) return { error: 'destination not near' };
     g.v.x = dest.x; g.v.y = dest.y; g.lastDockKey = ''; g.townT = 0; g.parked = true; g.parkUntil = g.time + 999;
     return { key: dest.key, name: dest.name, id: mover.def.id };
