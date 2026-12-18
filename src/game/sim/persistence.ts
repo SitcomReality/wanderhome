@@ -164,6 +164,7 @@ export function applySave(g: Game, s: any) {
       const resKind = gift.res && RES_LIST.includes(gift.res.kind) ? gift.res.kind : null;
       g.movers.push({
         def, fromKey: m.fromKey, fromName: str(m.fromName, 'a settlement'), toKey: m.toKey, toName: str(m.toName, 'a settlement'),
+        toGoal: typeof m.toGoal === 'string' ? m.toGoal : undefined,
         acceptedAt: num(m.acceptedAt, g.time),
         gift: {
           coins: typeof gift.coins === 'number' && Number.isFinite(gift.coins) ? Math.max(0, Math.floor(gift.coins)) : undefined,
@@ -178,7 +179,9 @@ export function applySave(g: Game, s: any) {
     if (def && typeof s.moveOffer.fromKey === 'string' && typeof s.moveOffer.toKey === 'string') {
       g.moveOffer = {
         def, fromKey: s.moveOffer.fromKey, fromName: str(s.moveOffer.fromName, 'a settlement'),
-        toKey: s.moveOffer.toKey, toName: str(s.moveOffer.toName, 'a settlement'), since: num(s.moveOffer.since, g.time),
+        toKey: s.moveOffer.toKey, toName: str(s.moveOffer.toName, 'a settlement'),
+        toGoal: typeof s.moveOffer.toGoal === 'string' ? s.moveOffer.toGoal : undefined,
+        since: num(s.moveOffer.since, g.time),
       };
     }
   }

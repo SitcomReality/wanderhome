@@ -3,7 +3,7 @@ import type { Game } from '../engine';
 import { TAU } from '../core/constants';
 import { LOCO, RES_LIST } from '../../content/index';
 import type { Town } from '../world/world';
-import { TILE } from '../world/world';
+import { REGION, TILE } from '../world/world';
 
 export function hasSellable(g: Game) { return RES_LIST.some((r) => g.autoSellRes[r] && g.sellable(r) >= 1); }
 
@@ -36,7 +36,7 @@ export function walkableNear(g: Game, x: number, y: number, maxR = 64) {
   return null;
 }
 
-function townFor(g: Game, t: { key: string; x: number; y: number }): Town | null {
+export function townFor(g: Game, t: { key: string; x: number; y: number }): Town | null {
   if (t.key === 'home') return g.world.homeTown;
   const near = g.nearTowns.find((q) => q.key === t.key);
   if (near) return near;
@@ -116,12 +116,17 @@ export function giveUp(g: Game, key: string) {
 export function pickTradeTown(g: Game) {
   const v = g.v;
   const originD = Math.hypot(g.homeX - v.x, g.homeY - v.y) / TILE;
-  const towns = g.world.townsNear(v.x, v.y, 5000);
-  let best: Town | null = null, bs = -Infinity;
+  // Search several regions: an isolated Homeport can be more than one region from its
+  // nearest neighbour, and the old fixed 5000px radius (about 2.8 regions) could leave
+  // autopilot with nothing to trade with.
+  const towns = g.world.townsNear(v.x, v.y, Math.max(5000, REGION * TILE * 6));
+  // Score first, then check reachability in preference order: townApproach/settlementPlan
+  // are much more expensive than the distance/visited scoring, and with the wider search
+  // there can be many towns.
+  const ranked: { t: Town; score: number }[] = [];
   for (const t of towns) {
     const u = g.unreachable[t.key];
     if (u !== undefined && g.time - u < 300) continue;
-    if (!g.townReachable(t)) continue;
     const dist = Math.hypot(t.x - v.x, t.y - v.y) / TILE;
     const visited = !!g.towns[t.key];
     const originDist = Math.hypot(t.x - g.homeX, t.y - g.homeY) / TILE;
@@ -132,9 +137,11 @@ export function pickTradeTown(g: Game) {
     if (originDist > originD + 5) score += 20;
     if (originDist > originD + 15) score += 15;
     score -= dist * 0.5;
-    if (score > bs) { bs = score; best = t; }
+    ranked.push({ t, score });
   }
-  return best;
+  ranked.sort((a, b) => b.score - a.score);
+  for (const { t } of ranked) if (g.townReachable(t)) return t;
+  return null;
 }
 
 export function clearAt(g: Game, a: number, dist: number) {

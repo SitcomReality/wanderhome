@@ -5,13 +5,14 @@
 import type { Game } from '../engine';
 import { DAY } from '../core/constants';
 import type { DayPhase, Resident, ResidentBond, Spoils, TownCat, TownMemory } from '../core/types';
-import { CAT_NAMES, RESIDENTS, RES_INFO, RESIDENT_TRAITS, TOWN_CAT, makeGeneratedResident } from '../../content/index';
+import { BIOME, CAT_NAMES, RESIDENTS, RES_INFO, RESIDENT_TRAITS, TOWN_CAT, makeGeneratedResident } from '../../content/index';
 import type { ResidentDef, ResidentRole, Res } from '../../content/index';
 import { routeAlongPaths } from '../world/settlement';
 import type { SettlementPlan } from '../world/settlement';
 import { hash2 } from '../world/noise';
 import { addTownWealth } from './towns';
-import type { Town } from '../world/world';
+import { TILE, TOWN_RADIUS, type Town } from '../world/world';
+import { townFor } from './navigation';
 
 /** Homeport's key; kept as a named anchor for old save memory and the home cat. */
 export const RESIDENT_TOWN_KEY = 'home';
@@ -326,42 +327,46 @@ function startDayRoutine(g: Game, r: Resident, plan: SettlementPlan) {
 /** Street errand loops: residents cycle through anchor points during the day so the
  *  streets feel lived-in instead of everyone standing at one static work spot. */
 function errandLoop(role: ResidentRole, plan: SettlementPlan, h: (n: number) => number): { x: number; y: number; spot: Resident['spot']; activity: string }[] {
-  const j = (a: number, b: number) => ({ x: a + (h(b) - 0.5) * 10, y: a + (h(b + 1) - 0.5) * 6 });
+  // Anchor a jittered point at a real plan position (x base from the point's x, y base from its y).
+  const j = (p: { x: number; y: number }, salt: number, spreadX = 10, spreadY = 6) => ({
+    x: p.x + (h(salt) - 0.5) * spreadX,
+    y: p.y + (h(salt + 1) - 0.5) * spreadY,
+  });
   const house = plan.houses[Math.floor(h(99) * plan.houses.length)] ?? { x: plan.center.x, y: plan.center.y, door: plan.center, seed: 0.5 };
   const gate = { x: plan.gate.x + 4, y: plan.gate.y + 4 };
   switch (role) {
     case 'gardener': return [
-      { ...j(plan.field.x, 1), spot: 'field', activity: pick(GARDEN_LINES, h(3)) },
-      { ...j(plan.well.x, 2), spot: 'well', activity: 'hauling water from the well' },
-      { ...j(plan.green.x, 3), spot: 'green', activity: 'potting seedlings on the green' },
+      { ...j(plan.field, 1), spot: 'field', activity: pick(GARDEN_LINES, h(3)) },
+      { ...j(plan.well, 2), spot: 'well', activity: 'hauling water from the well' },
+      { ...j(plan.green, 3), spot: 'green', activity: 'potting seedlings on the green' },
     ];
     case 'tinker': return [
-      { ...j(plan.workshop.x, 4), spot: 'workshop', activity: pick(TINKER_LINES, h(3)) },
-      { ...j(plan.green.x, 5), spot: 'green', activity: 'mending a kettle by the green' },
-      { ...j(plan.well.x, 6), spot: 'well', activity: 'sorting a jar of bolts at the well' },
+      { ...j(plan.workshop, 4), spot: 'workshop', activity: pick(TINKER_LINES, h(3)) },
+      { ...j(plan.green, 5), spot: 'green', activity: 'mending a kettle by the green' },
+      { ...j(plan.well, 6), spot: 'well', activity: 'sorting a jar of bolts at the well' },
     ];
     case 'kid': return [
-      { ...j(plan.green.x, 7), spot: 'green', activity: pick(KID_LINES, h(3)) },
-      { ...j(plan.field.x, 8), spot: 'field', activity: 'chasing a beetle through the beans' },
+      { ...j(plan.green, 7), spot: 'green', activity: pick(KID_LINES, h(3)) },
+      { ...j(plan.field, 8), spot: 'field', activity: 'chasing a beetle through the beans' },
     ];
     case 'baker': return [
-      { ...j(plan.workshop.x, 9), spot: 'workshop', activity: pick(BAKER_LINES, h(3)) },
-      { ...j(plan.well.x + 8, 10), spot: 'well', activity: 'cooling loaves by the well' },
-      { ...j(plan.green.x, 11), spot: 'green', activity: 'taking bread to market' },
+      { ...j(plan.workshop, 9), spot: 'workshop', activity: pick(BAKER_LINES, h(3)) },
+      { ...j({ x: plan.well.x + 8, y: plan.well.y }, 10), spot: 'well', activity: 'cooling loaves by the well' },
+      { ...j(plan.green, 11), spot: 'green', activity: 'taking bread to market' },
     ];
     case 'courier': return [
-      { ...j(gate.x, 12), spot: 'gate', activity: pick(COURIER_LINES, h(3)) },
-      { ...j(plan.well.x, 13), spot: 'well', activity: 'a parcel for the well-keeper' },
-      { ...j(house.door.x, house.door.y), spot: 'gate', activity: 'door-to-door with a small bundle' },
-      { ...j(plan.gate.x, 14), spot: 'gate', activity: 'sorting the next round of parcels' },
+      { ...j(gate, 12), spot: 'gate', activity: pick(COURIER_LINES, h(3)) },
+      { ...j(plan.well, 13), spot: 'well', activity: 'a parcel for the well-keeper' },
+      { ...j(house.door, 13), spot: 'gate', activity: 'door-to-door with a small bundle' },
+      { ...j(plan.gate, 14), spot: 'gate', activity: 'sorting the next round of parcels' },
     ];
     case 'watch': return [
-      { ...j(plan.watch.x, 15), spot: 'watch', activity: pick(WATCH_LINES, h(3)) },
-      { ...j(plan.gate.x, 16), spot: 'gate', activity: 'pacing the gate road' },
-      { ...j(plan.well.x, 17), spot: 'well', activity: 'scanning the treeline' },
+      { ...j(plan.watch, 15), spot: 'watch', activity: pick(WATCH_LINES, h(3)) },
+      { ...j(plan.gate, 16), spot: 'gate', activity: 'pacing the gate road' },
+      { ...j(plan.well, 17), spot: 'well', activity: 'scanning the treeline' },
     ];
     default: return [
-      { ...j(plan.green.x, 18), spot: 'green', activity: 'walking a turn around the green' },
+      { ...j(plan.green, 18), spot: 'green', activity: 'walking a turn around the green' },
     ];
   }
 }
@@ -426,11 +431,9 @@ function arrive(g: Game, r: Resident) {
   if (r.state === 'react') { r.reactUntil = Math.max(r.reactUntil, g.time + 4); r.walking = false; }
   if (r.state === 'rest') r.breakUntil = g.time + r.breakFor;
 
-  // Advance through the day's errand loop: arriving at one errand means heading to the next.
+  // Dwell at each errand of the day's loop: set the dwell deadline, but never advance the
+  // index here - updateResidents walks to the next errand once errandUntil passes.
   if (r.state === 'work' && r.errands?.length && r.errands.length > 1) {
-    r.errandAt = (r.errandAt + 1) % r.errands.length;
-    const e = r.errands[r.errandAt];
-    r.workX = e.x; r.workY = e.y; r.workSpot = e.spot; r.workActivity = e.activity;
     r.errandUntil = g.time + 30 + Math.random() * 30;
     r.wanderAt = Infinity;
     return;
@@ -674,6 +677,29 @@ function fidget(g: Game, r: Resident, dt: number) {
   }
 }
 
+/** Enough of a town to test a directional goal: key, position, biome, tier. */
+type GoalTown = { key: string; x: number; y: number; biome: string; tier?: 'hamlet' | 'village' | 'town' | 'city' };
+
+/** Minimum travel for any goal: a real journey, not the next street over (~20 tiles). */
+const GOAL_MIN_DIST = 20 * TILE;
+function goalDistant(a: GoalTown, b: GoalTown) { return Math.hypot(a.x - b.x, a.y - b.y) >= GOAL_MIN_DIST; }
+
+/** Shared goal predicate: used both when offering a ride and when checking delivery on arrival. */
+function goalMatches(goal: string, from: GoalTown, to: GoalTown): boolean {
+  if (to.key === from.key) return false;
+  if (!goalDistant(from, to)) return false;
+  switch (goal) {
+    case 'coastal': return (BIOME[to.biome]?.band ?? '') === 'shore';
+    case 'warmer': return (BIOME[to.biome]?.climate?.temp ?? 0) > (BIOME[from.biome]?.climate?.temp ?? 0) + 0.1;
+    case 'city': return to.tier === 'city';
+    case 'east': return to.x > from.x + GOAL_MIN_DIST;
+    case 'west': return to.x < from.x - GOAL_MIN_DIST;
+    case 'north': return to.y < from.y - GOAL_MIN_DIST;
+    case 'south': return to.y > from.y + GOAL_MIN_DIST;
+    default: return false;
+  }
+}
+
 /** A resident asks for a lift. Forward-pointing: asks for a coastal/warmer/distant town,
  *  never a ride back to somewhere already visited. */
 function offerMove(g: Game, town: Town) {
@@ -690,17 +716,31 @@ function offerMove(g: Game, town: Town) {
   if (!r) return;
 
   // Forward-pointing goals: pull the player into uncharted territory, not back to old towns.
-  const goals: Array<{ key: string; name: string; match: (t: Town) => boolean }> = [
-    { key: 'coastal', name: 'a coastal town', match: (t) => t.biome === 'beach' || t.biome === 'coast' || Math.hypot(t.x - town.x, t.y - town.y) > 300 },
-    { key: 'warmer', name: 'somewhere warmer', match: (t) => t.biome !== town.biome && Math.hypot(t.x - town.x, t.y - town.y) > 200 },
-    { key: 'city', name: 'the next city', match: (t) => t.tier === 'city' && Math.hypot(t.x - town.x, t.y - town.y) > 250 },
-    { key: 'east', name: 'somewhere east', match: (t) => t.x > town.x + 200 },
-    { key: 'west', name: 'somewhere west', match: (t) => t.x < town.x - 200 },
-    { key: 'north', name: 'somewhere north', match: (t) => t.y < town.y - 200 },
-    { key: 'south', name: 'somewhere south', match: (t) => t.y > town.y + 200 },
+  // Only offer a goal when at least one reachable town near the origin matches it, so the
+  // rider can actually be delivered.
+  const goals: Array<{ key: string; name: string }> = [
+    { key: 'coastal', name: 'a coastal town' },
+    { key: 'warmer', name: 'somewhere warmer' },
+    { key: 'city', name: 'the next city' },
+    { key: 'east', name: 'somewhere east' },
+    { key: 'west', name: 'somewhere west' },
+    { key: 'north', name: 'somewhere north' },
+    { key: 'south', name: 'somewhere south' },
   ];
-  const goal = goals[Math.floor(Math.random() * goals.length)];
-  g.moveOffer = { def: r.def, fromKey: town.key, fromName: town.name, toKey: goal.key, toName: goal.name, toGoal: goal.key, since: g.time };
+  // Isolated settlements (small islands, empty stretches of ocean) may have no other
+  // town within the normal trade radius; widen once before giving up on the offer.
+  const findGoals = (radius: number) => {
+    const destinations = g.world.townsNear(town.x, town.y, radius);
+    return goals
+      .map((goal) => ({ ...goal, matches: destinations.filter((t) => goalMatches(goal.key, town, t)) }))
+      .filter((goal) => goal.matches.length);
+  };
+  let valid = findGoals(5000);
+  if (!valid.length) valid = findGoals(12000);
+  if (!valid.length) return;
+  const goal = valid[Math.floor(Math.random() * valid.length)];
+  const dest = goal.matches[Math.floor(Math.random() * goal.matches.length)];
+  g.moveOffer = { def: r.def, fromKey: town.key, fromName: town.name, toKey: dest.key, toName: goal.name, toGoal: goal.key, since: g.time };
   const plan = g.settlementPlan(town);
   sendTo(g, r, plan.gate.x + (r.seed % 2 ? 5 : -5), plan.gate.y + 4, 'gate', 'react', 'waiting by the gate with a bundle');
   r.reactKind = 'look';
@@ -741,27 +781,21 @@ export function dismissMove(g: Game) {
   return true;
 }
 
+/** Resolve a mover's origin: 'home' is Homeport, otherwise a known town record or a region town. */
+function originTown(g: Game, fromKey: string): GoalTown | null {
+  if (fromKey === 'home') return g.world.homeTown;
+  const known = g.towns[fromKey];
+  if (known) return { key: fromKey, ...known };
+  return townFor(g, { key: fromKey, x: 0, y: 0 });
+}
+
 /** Drop off anyone whose destination is the town just docked at. */
 function arriveMovers(g: Game, town: Town) {
   const matchesGoal = (m: typeof g.movers[number]) => {
     if (!m.toGoal) return m.toKey === town.key;
-    // Directional goal: match by biome, tier, or direction relative to origin.
-    const parts = m.fromKey.split(':').map(Number);
-    const rx = Number.isFinite(parts[0]) ? parts[0] : 0;
-    const ry = Number.isFinite(parts[1]) ? parts[1] : 0;
-    const from = g.world.townInRegion(rx, ry);
-    const dx = town.x - (from?.x ?? town.x);
-    const dy = town.y - (from?.y ?? town.y);
-    switch (m.toGoal) {
-      case 'coastal': return town.biome === 'beach' || town.biome === 'coast' || Math.hypot(dx, dy) > 300;
-      case 'warmer': return town.biome !== (from?.biome ?? town.biome) && Math.hypot(dx, dy) > 200;
-      case 'city': return town.tier === 'city' && Math.hypot(dx, dy) > 250;
-      case 'east': return dx > 200;
-      case 'west': return dx < -200;
-      case 'north': return dy < -200;
-      case 'south': return dy > 200;
-      default: return m.toKey === town.key;
-    }
+    const from = originTown(g, m.fromKey);
+    if (!from) return false;
+    return goalMatches(m.toGoal, from, town);
   };
   const arriving = g.movers.filter(matchesGoal);
   if (!arriving.length) return;
@@ -801,9 +835,17 @@ export function updateResidents(g: Game, dt: number) {
   g.residentPhase = phase;
   updateSpoils(g);
   if (g.moveOffer && g.docked?.key !== g.moveOffer.fromKey) {
-    releaseWaiter(g, g.moveOffer);
-    g.moveOffer = null;
-  } else if (g.moveOffer && g.time - g.moveOffer.since > 210) {
+    // Keep the offer while the house is still in the offering town's footprint. Docking
+    // state is rebuilt after a load (and lags the update loop by a frame), so checking
+    // only `docked` would drop a freshly loaded offer before the house has a chance to re-dock.
+    const origin = townFor(g, { key: g.moveOffer.fromKey, x: 0, y: 0 });
+    const nearOrigin = !!origin && Math.hypot(g.v.x - origin.x, g.v.y - origin.y) < TOWN_RADIUS[origin.tier] + 40;
+    if (!nearOrigin) {
+      releaseWaiter(g, g.moveOffer);
+      g.moveOffer = null;
+    }
+  }
+  if (g.moveOffer && g.time - g.moveOffer.since > 210) {
     const name = g.moveOffer.def.name;
     releaseWaiter(g, g.moveOffer);
     g.moveOffer = null;
@@ -884,19 +926,19 @@ export function updateResidents(g: Game, dt: number) {
       if (g.time >= r.breakAt) {
         r.breakAt = Infinity;
         sendTo(g, r, r.breakX, r.breakY, r.breakSpot, 'rest', pick(BREAK_LINES, Math.random()));
-      } else if (g.time >= r.wanderAt) {
-        // Cycle to the next errand in the day's loop instead of pacing one spot.
-        if (r.errands?.length && r.errands.length > 1) {
+      } else if (r.errands?.length && r.errands.length > 1) {
+        // Dwell at the current errand until errandUntil; then walk to the next one.
+        if (g.time >= r.errandUntil) {
           r.errandAt = (r.errandAt + 1) % r.errands.length;
           const e = r.errands[r.errandAt];
           r.workX = e.x; r.workY = e.y; r.workSpot = e.spot; r.workActivity = e.activity;
-          r.errandUntil = g.time + 30 + Math.random() * 30;
           sendTo(g, r, e.x, e.y, e.spot, 'work', e.activity);
-        } else {
-          const radius = r.def.role === 'gardener' ? 13 : r.def.role === 'kid' ? 18 : r.def.role === 'watch' ? 5 : r.def.role === 'courier' ? 6 : 8;
-          const a = Math.random() * Math.PI * 2, rad = Math.sqrt(Math.random()) * radius;
-          sendTo(g, r, r.workX + Math.cos(a) * rad, r.workY + Math.sin(a) * rad, r.workSpot, 'work', r.workActivity);
         }
+      } else if (g.time >= r.wanderAt) {
+        // Single-spot roles potter around their anchor on the old cadence.
+        const radius = r.def.role === 'gardener' ? 13 : r.def.role === 'kid' ? 18 : r.def.role === 'watch' ? 5 : r.def.role === 'courier' ? 6 : 8;
+        const a = Math.random() * Math.PI * 2, rad = Math.sqrt(Math.random()) * radius;
+        sendTo(g, r, r.workX + Math.cos(a) * rad, r.workY + Math.sin(a) * rad, r.workSpot, 'work', r.workActivity);
         r.activity = r.workActivity;
         r.wanderAt = g.time + 25 + Math.random() * 35;
       }
