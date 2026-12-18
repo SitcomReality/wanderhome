@@ -22,8 +22,10 @@ export default async function ({ page, assert, screenshot, log }) {
     g.parked = true; g.parkUntil = g.time + 999;
     g.v.x = home.x; g.v.y = home.y; g.lastDockKey = ''; g.townT = 0;
     g.docked = home;
+    g.legacyOn = false; // keep family milestones/visitors from changing coins mid-assertion
     if (!g.towns[home.key]) g.recordKnown(home);
     g.coins = 5000;
+    g.settings.autoSell = false; // keep the work-order assertions deterministic
     for (const r of Object.keys(g.res)) g.res[r] = 0;
     const stock = g.townStock(g.docked);
     for (const id of stock) if (!g.known.includes(id)) g.known.push(id);
@@ -145,9 +147,9 @@ export default async function ({ page, assert, screenshot, log }) {
   assert.ok(goalStill && goalStill.id === otherPart, '(b) unconfirmed fit did not replace the plan');
 
   await page.evaluate("[...document.querySelectorAll('button')].find(b => b.textContent.trim() === 'Yes, replace plan')?.click()");
-  await page.pause(300);
+  await page.waitFor("(() => { const b = [...document.querySelectorAll('button')].find(b => b.textContent.includes('Buy missing & fit')); return !!b && !b.disabled; })()");
   await page.evaluate("[...document.querySelectorAll('button')].find(b => b.textContent.includes('Buy missing & fit'))?.click()");
-  await page.pause(400);
+  await page.waitFor(`window.__wanderhaus.grid[${site}] !== null`);
 
   const resultB = await sim(`(() => {
     const g = window.__wanderhaus;
@@ -186,7 +188,7 @@ export default async function ({ page, assert, screenshot, log }) {
   })()`);
   assert.ok(resultC.goal && resultC.goal.kind === 'module' && typeof resultC.goal.site === 'number', '(c) gather sets a module goal');
   assert.equal(resultC.goal.site, site, '(c) gather reserved the chosen site');
-  assert.equal(resultC.coins, 0, '(c) gather did not spend coins');
+  assert.equal(resultC.coins, 0, `(c) gather did not spend coins (got ${resultC.coins})`);
   log('(c) unaffordable gather creates a site ghost without buying');
 
   // ---- (d) "Buy what's here, gather the rest" sets a site plan and buys only affordable ----

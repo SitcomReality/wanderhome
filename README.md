@@ -24,17 +24,19 @@ npm run build
 - **Do nothing** — the home drives, harvests, fights and trades on its own.
 - **WASD** — walk around inside; walk off the edge or press **E** to step outside.
 - **Right-click** — set a waypoint; the house parks on arrival. **Wheel** zooms; **T** toggles driving; **P** parks/resumes.
-- **G** workshop · **B** town/journal · **I** supplies & plans · **J** memories · **L** family · **H** hide UI.
+- **G** workshop · **B** town/journal · **I** supplies & plans · **J** memories · **L** family · **H** hide UI · **K** command palette.
 
 ## What is in here
 
-- `src/game/` — simulation: driving, navigation, harvest, weapons, critters, towns, exploration, workshop, offline, persistence.
+- `src/game/` — simulation: driving, navigation, harvest, weapons, critters, towns, exploration, work orders, the parts locker, workshop, offline, persistence.
 - `src/game/family/` — the persistent layer: generations, Legacy Sparks, Scrapbook, postcards, milestones, visitors, coffee, family shelf.
-- `src/content/` — all game data (27 biomes, 15 critters, 16 landmarks, 41 nodes, 75 modules, 9 locomotion types, 6 frames, procedural settlement residents). See `src/content/MODDING.md`.
-- `src/components/` — React UI: HUD, workshop, town, family, settings, title/offline screens.
+- `src/content/` — all game data (27 biomes, 15 critters, 22 landmarks, 41 nodes, 77 modules, 9 locomotion types, 6 frames, procedural settlement residents). See `src/content/MODDING.md`.
+- `src/components/` — React UI: HUD, workshop and cutaway workbench, town/journal, family, settings, command palette, title/offline screens.
 - `docs/architecture.md` — code map, runtime lifecycle and invariants.
 
-## Compatibility note
+The house has a counted locker for finished parts and a rear alcove; the workshop catalogue searches and fits by site. Towns start with varied prosperity, celebrate a first visit, and let reputation travel along the roads. The journal filters, sorts and groups a long road, and `K` searches towns, parts, resources and panels from anywhere.
+
+## Save notes
 
 The user-facing name is **Wanderhome**, but the localStorage keys and exported save format still say `wanderhaus`:
 
@@ -42,7 +44,7 @@ The user-facing name is **Wanderhome**, but the localStorage keys and exported s
 - `wanderhaus-meta-v1`
 - export bundle `format: "wanderhaus"`
 
-That is deliberate. Changing them would strand every existing save. The comments in `src/game/core/constants.ts`, `src/game/family/meta.ts` and `src/game/saveTransfer.ts` explain the compatibility boundary. A clean namespace can be introduced later with a one-time migration.
+The run format is at version 9. The keys and export format stay stable so the current save and export files keep working. Old run-save versions are not a compatibility target; see [`docs/saves.md`](docs/saves.md).
 
 ## Tests
 
@@ -66,9 +68,10 @@ Detailed docs live in [`docs/`](docs/):
 - [`docs/architecture.md`](docs/architecture.md) — code map, lifecycle, invariants
 - [`docs/conventions.md`](docs/conventions.md) — style, patterns, adding features
 - [`docs/testing.md`](docs/testing.md) — build, harness, scenario tests
-- [`docs/saves.md`](docs/saves.md) — save keys, migrations, offline time
+- [`docs/saves.md`](docs/saves.md) — save format, version, offline time
 - [`docs/gameplay.md`](docs/gameplay.md) — systems and design rules
-- [`docs/next-update.md`](docs/next-update.md) — consolidated plan for the next update
+
+Historical notes: [`docs/performance-ui-review.md`](docs/performance-ui-review.md) and [`docs/art-biomes-scale.md`](docs/art-biomes-scale.md).
 
 Coding agents should start at [`AGENTS.md`](AGENTS.md).
 

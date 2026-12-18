@@ -202,7 +202,7 @@ export class Game {
     this.homeX = (this.world.spawnTX + 0.5) * TILE; this.homeY = (this.world.spawnTY + 0.5) * TILE;
     this.v.x = this.homeX; this.v.y = this.homeY;
     // A furnished starter home: cockpit and claw at the front, a bunk and door at the rear,
-    // a window on the sill, and one clear strip of floor. See docs/next-update.md Workstream 2.
+    // a window on the sill, and one clear strip of floor.
     this.setCell(2, 0, 'cockpit'); this.setCell(2, 1, 'claw'); this.setCell(0, 0, 'bunk');
     this.setCell(0, 1, 'door'); this.setCell(1, 0, 'window');
     this.gridFrom = {

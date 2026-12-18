@@ -35,16 +35,17 @@ node ../webgame-tools/bin/webgame-harness.mjs run --scenario test/firsts.mjs
 | Codebase map, runtime lifecycle, invariants | [docs/architecture.md](docs/architecture.md) |
 | Code style, patterns, adding features | [docs/conventions.md](docs/conventions.md) |
 | Type-check, build, browser smoke tests | [docs/testing.md](docs/testing.md) |
-| Save keys, versions, migrations, offline time | [docs/saves.md](docs/saves.md) |
+| Save shape, version, offline time | [docs/saves.md](docs/saves.md) |
 | Game systems and design rules | [docs/gameplay.md](docs/gameplay.md) |
 | Adding or editing game content | [src/content/MODDING.md](src/content/MODDING.md) |
-| Planned work / next update | [docs/next-update.md](docs/next-update.md) |
 
 ## Non-negotiables
 
-- **Saves outlive the code.** Keep the `wanderhaus-*` localStorage keys, the
-  `format: "wanderhaus"` export format, and existing content ids working. Add a migration
-  instead of breaking an old save. See [docs/saves.md](docs/saves.md).
+- **Current saves round-trip; old versions do not have to.** Keep the `wanderhaus-*`
+  localStorage keys and the `format: "wanderhaus"` export format so the current save and
+  export files keep working. The run format is version 9. Old save versions are not a
+  compatibility target: do not spend complexity on migrations solely to keep them loading.
+  See [docs/saves.md](docs/saves.md).
 - **The build stays self-contained.** `dist/index.html` must not load anything over the
   network: no CDNs, external fonts, images, or runtime assets. Avoid new dependencies.
 - **Idle-safe by design.** Every system must resolve while the player is away. No hard fail
@@ -63,5 +64,5 @@ node ../webgame-tools/bin/webgame-harness.mjs run --scenario test/firsts.mjs
 
 1. `npx tsc --noEmit` and `npm run build` pass.
 2. For gameplay or UI changes, build and run the harness `smoke` (or `run` with a scenario).
-3. For save or content-id changes, add a migration and verify an old save still loads.
+3. For save changes, verify the current save round-trips. Old versions need not load; content ids are not a cross-version contract.
 4. Update the relevant doc when you change behaviour, commands, or invariants.

@@ -11,7 +11,7 @@ world. All game data lives in typed lists under `src/content/`.
 | **Run** | one `Game` instance | one house, until retirement or abandonment | `wanderhaus-save-v1` |
 | **Family** | the `meta` singleton in `game/family/meta.ts` | forever, across generations | `wanderhaus-meta-v1` |
 
-The run holds the seed, vehicle, grid, cargo, coins, towns, town prosperity/memory, resident bonds, passengers, and run stats. The family holds
+The run holds the seed, vehicle, grid, cargo, coins, locker and part provenance, towns, town prosperity/memory/reputation, the journey log, panel preferences, resident bonds, passengers, and run stats. The family holds
 generation, Legacy Sparks, perks, Scrapbook, postcards, milestones, cosmetics, and lifetime
 totals. Retiring folds the run into the family and creates a new `Game`; the family survives.
 
@@ -105,7 +105,8 @@ src/
         plan.ts                 build goals, collection limits, plan-aware sell floor
         rest.ts                 timed parking, waypoint arrival stops, park countdowns
         input.ts                keys, clicks, waypoints, zoom
-        workshop.ts             place/remove parts, build locomotion/frames, expand
+        workshop.ts             place/move/unfit/salvage parts, the locker, build locomotion/frames, expand
+        workOrder.ts            town work orders: quote missing materials, atomic buy-and-fit
       residents/                settlement life, split by capability
         roster.ts               town rosters, spawning and resident creation
         routines.ts             daily schedules, errands and trait reactions
@@ -117,11 +118,11 @@ src/
         memory.ts               day phase, town memory and bonds
         constants.ts            speeds, ranges, role patterns and activity lines
         index.ts                public resident API
-      avatar.ts                 walking inside/outside the house
+      avatar.ts                 walking inside/outside the house, authored idle vignettes
       harvest.ts                hitting nodes, pickups, processing
       weapons.ts                firing, damage, explosions
       critters.ts               mob spawning and AI
-      towns.ts                  docking, prices, stock, blueprints, rumours
+      towns.ts                  docking, prices, stock, blueprints, rumours, best-known intel, reputation
       exploration.ts            landmark visits and buffs
       effects.ts                particles, popups, camera shake
       persistence.ts            save/applySave
@@ -155,14 +156,14 @@ src/
       util.ts                   family helpers
       index.ts                  barrel
     vehicleStats.ts           grid placement synergies → derived Stats
-    saveTransfer.ts           export/import + run-save version migration
+    saveTransfer.ts           export/import + run-save version bump (optional default steps)
     sfx.ts                    WebAudio blips
   components/               React UI (Tailwind classes, no CSS modules)
     common/                   ui.tsx (kit), PartInfo.tsx (part traits)
     hud/                      HUD.tsx, Minimap.tsx, Toggle.tsx, VehiclePanel.tsx
     workshop/                 Workshop.tsx, Workbench.tsx, ChassisTab.tsx, PartsTab.tsx,
                               LeadsTab.tsx, Inspector.tsx, SpecSheet.tsx, StatRow.tsx,
-                              PinCard.tsx, util.ts
+                              PinCard.tsx, WorkOrder.tsx, util.ts
     town/                     TownPanel.tsx, Stores.tsx (Supplies & Plans)
     family/                   FamilyPanel.tsx, FamilyShelf.tsx, FamilyUpgrades.tsx,
                               HouseStyle.tsx, InheritancePick.tsx, Memories.tsx,
@@ -175,8 +176,16 @@ test/                       browser scenarios; see docs/testing.md
   planner.mjs               plans, HUD goal bar, collection limits
   park.mjs                  manual waypoint and park/resume
   settlements.mjs           residents, moving day, town growth and tiers
-  settlement-save.mjs       save migration and mover/offer round-trip
+  settlement-save.mjs       legacy save migration and mover/offer round-trip
   settlements-visual.mjs    settlement visual captures
+  workorder.mjs             docked work orders, stale fits and plan replacement
+  palette.mjs               command palette
+  locker.mjs                locker, finished parts and save round-trip
+  journal.mjs               journal filters/sort/group/pin-hide, intel and panel prefs
+  home.mjs                  site kinds, furnished starter and rear alcove
+  home-life.mjs             cutaway driver vignettes
+  parts.mjs                 workshop catalogue search, recents and site-aware fitting
+  world-life.mjs            town variety, celebration/reputation and journey strip
   world-health.mjs          terrain/town/road/errand/mover regressions
 ```
 
@@ -204,9 +213,10 @@ shared state or create cycles.
 
 ## Invariants
 
-- **Content ids are save data.** Saved grids, locomotion/frame ids, pins, rumours, and known
-  blueprints reference content ids. Renaming or removing one requires a mapping in
-  `migrateRunSave()`/`applySave()`.
+- **Content ids are save data for the current save.** Saved grids, locker contents,
+  locomotion/frame ids, pins, rumours, journey entries and known blueprints reference content
+  ids. Old save versions are not a compatibility target; if you rename or remove an id and
+  choose to keep a current save, map that save's ids in `applySave()`.
 - **One offline path.** Away time is credited only by `applyOfflineProgress`, which tracks
   `game.offlineClock` so a span cannot be credited twice. See [saves.md](saves.md).
 - **Preview is inert.** Family events (discoveries, postcards, milestones, visitors) only run
@@ -218,7 +228,7 @@ shared state or create cycles.
 - **The build is self-contained.** No network requests, external fonts, or image assets at
   runtime; the static check and smoke test fail if they find one.
 - **Derived stats are recomputed, not trusted.** `applySave()` filters invalid ids and
-  recomputes `Stats`; old or damaged saves must degrade, never crash.
+  recomputes `Stats`; a damaged current save must degrade, never crash.
 
 ## Where to add a feature
 
@@ -229,6 +239,6 @@ shared state or create cycles.
 | New simulation behaviour | New file in the matching capability folder under `game/sim/`, call it from `Game.update()`, add a delegator if UI needs it |
 | New part statistic or placement synergy | `game/vehicleStats.ts` (and the `ModuleDef` field in `content/types.ts`) |
 | New family/persistent system | New module in `game/family/`, hook `legacyTick`, extend `Meta` + `normalizeMeta` |
-| New saved field | `game/sim/persistence.ts`, `saveTransfer.ts` (bump version + migration) |
+| New saved field | `game/sim/persistence.ts`, `saveTransfer.ts` (bump version + safe defaults; old-save migrations optional) |
 | New screen or panel | `components/`, `ModalKind` in `hud/HUD.tsx`, render it in `App.tsx` |
 | New visual effect/art | `game/art/` or `game/render/`; draw it, don't ship an asset |

@@ -1,5 +1,10 @@
 # Wanderhome: Panel FPS drop — diagnosis & UI redesign notes
 
+> **Status note.** This is a historical diagnosis and record of the performance fixes. The
+> overload follow-ups it listed were implemented in the home update (workshop search/views,
+> journal filters/grouping, best-known chips, pin/hide, remembered panels, command palette);
+> it is not a current backlog.
+
 ## Symptom
 
 With a panel open (Workshop / Garage, Town panel / Journal, Memories, etc.) the game's frame rate drops and the UI feels sluggish. It gets worse the longer the save: after exploring a lot, the journal lists ~200 settlements and the workshop lists 75 known blueprints.
@@ -87,7 +92,9 @@ I did **not** add search/filter/virtualization/journal grouping — those are la
 ## Suggested UI overhaul for long/infinite saves
 
 The fixes above address the *speed* problem. The remaining *overload* problem — 200 towns,
-75 blueprints and endless scrolling — is a design issue. Its suggestions, including parts
-that remained incomplete when this note was written, have been moved into the consolidated
-[Next update plan](next-update.md), Workstream 4. Keep this document as the diagnosis and
-record of the performance fixes.
+75 blueprints and endless scrolling — was a design issue. Those follow-ups have since landed:
+the Workshop catalogue has My locker / Buildable / All designs views, search, category chips,
+recently built/used parts and site-aware ordering; the journal has filters, sorting, region
+grouping, pin/hide towns, remembered panel state and best-known sell/buy chips precomputed in
+the simulation; and `K` opens a command palette for towns, parts, resources and panels. This
+document remains the diagnosis and record of the performance fixes, not a backlog.

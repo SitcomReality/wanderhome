@@ -1,5 +1,5 @@
 // Work orders: fit a known part at a chosen site, buying any missing materials
-// from the town in one atomic transaction. See docs/next-update.md Workstream 1.
+// from the town in one atomic transaction (see docs/gameplay.md).
 // A work order is quoted in a town and is not saved on its own; a goal with a
 // `site` (see plan.ts) is the persisted form of "gather the rest at this site".
 import type { Game } from '../../engine';

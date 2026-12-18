@@ -31,6 +31,7 @@ and lifetime totals survive retirement.
 | `P` | park for a while / resume autopilot |
 | `Space` | honk inside / swing at critters and nodes outside |
 | `G` / `B` / `I` / `J` / `L` | Workshop / town journal / Supplies & plans / Memories / Family |
+| `K` | Command palette: search towns, parts, resources and panels |
 | `H` | hide the UI |
 | `Esc` | close the open panel |
 
@@ -49,13 +50,50 @@ skipped, and a town is met at its settlement gate (or a drivable edge if the gat
 unreachable), so the house does not drive through the market to dock. The house may still hug a coastline while looking for a way around, but it no
 longer commits to a spot it can never stand on.
 
+### A home you can picture
+
+The starter house is furnished: a cockpit, a claw, a bunk, a front door, a window and one clear
+floor bay. A part's **site kind** matters. Exterior fittings — tools, weapons and plating — need
+the hull edge, so a claw visibly hangs over a rail. Floor bays hold furniture and machines;
+small domestic spots hold comfort decor such as plants, lamps and trinkets. The Workbench shows
+the same house as a roof-off **cutaway** with low walls and the driver inside, so landmarks such
+as the door, windows, chimney and claw read the same in the workshop and on the road.
+
+Hovering or moving a part previews short labels at each affected neighbour ("Smelter: faster
+cycles", "Bunk: noisier here") and the Inspector keeps the exact notes. The committed layout
+still animates: the smelter glows, the boiler puffs, the chimney smokes. The driver takes
+authored idle spots — coffee by a window, a nap in the bunk, checking a smelter or the step when
+docked — with a small mood bubble, and falls back to ordinary wandering when the furniture is
+absent. No needs, chores or attention meters.
+
+The first expansion is a **rear alcove**. Its plan shows a dashed future column attached to the
+rear of the house; building it moves the rear wall back one bay, lights a second window on the
+road and leaves a clear bay for a sleeping nook or a little metalworking corner. The first one
+is tuned to be affordable around a first ordinary town visit.
+
+### The locker
+
+A **blueprint** is something you know how to make; a **part** is a physical thing you own; a
+**fitting** is where it is installed. Finished parts live in a counted **locker** — never cargo,
+never auto-sold. Unfitting a part to the locker is free and reversible; moving a fitted part is
+free; trying another arrangement never destroys value. **Salvage** is a separate, deliberate
+action that returns half the build cost and is confirmed with its yield shown first.
+
+Towns occasionally sell finished parts in their workshop, and the tinker visitor may leave one
+as a gift. A finished part works without its blueprint, and installing it never teaches that
+blueprint. The Workshop catalogue starts on Buildable with a My locker strip, keeps All designs
+for browsing, and offers search, category chips, recently built/used parts, planned markers and
+site-aware ordering, so the question is “what fits here?” rather than “which row was it?”.
+
 ### Settlements, from hamlet to city
 
 Settlements come in four sizes: **hamlets** of two or three roofs, **villages** with a green
 and a workshop, **towns** with a proper tangle of streets, and rare **cities** with walls,
 taller houses and a market that never quite empties. Most places are small; a city is meant
 to be a landmark you remember finding. The minimap marker, safe ring, watch range, stock and
-footprint all scale with the tier.
+footprint all scale with the tier. Settlements also begin with varied prosperity — a dusty
+hamlet and a busy town can exist before the player trades a coin — so the first arrival already
+says something about the place.
 
 Every settlement is laid out deterministically from its seed, using a template that fits its
 tier: a hamlet is a clearing around a well, a village is a curved High Street, a town is a
@@ -109,6 +147,12 @@ Selling goods, buying wares and learning blueprints fill a town's little budget.
 watch gets a little stronger, and its workshop stocks an extra design. Prosperity never
 decays; a place you have traded with stays a little more comfortable.
 
+A first visit is celebrated with lanterns, bunting and a fiddler while you are parked; the
+celebration is immediate and rolling on at dawn costs nothing. Word of your trading travels
+along the roads as **travelling reputation**: a first trade and each later sale or purchase grow
+a town's standing, and some of it crosses one road-hop to neighbouring settlements. Reputation
+is shown in the town panel and never changes prices or creates pressure.
+
 Sometimes a resident is waiting at the gate with a bundle and a place in mind: a coastal
 town, somewhere warmer, the next city, or simply somewhere east, west, north or south.
 Accept and they ride along, appearing in the HUD; dock at any town that satisfies that goal
@@ -116,14 +160,32 @@ and they step down, give you a small thank-you, and become part of that town. Th
 remembers that they left, and the new one remembers they arrived. The whole moving day,
 goal included, survives a save.
 
-**Supplies & plans (I)** can be opened anywhere, not just in town. Each resource has a
-**Lock** (a floor that is never auto-sold) and a **Collect up to** limit (an upper bound
-where the house stops gathering it). A **plan** is a specific known part, frame,
+**Supplies & plans (I)** can be opened anywhere, not just in town. Ordinary shopping now goes
+through a town **work order**: learn a design in the town's **Blueprints** tab, choose **Fit to
+my caravan**, pick a fitting site and use **Buy missing & fit** as one atomic transaction. If
+another plan is active you are asked before it is replaced. **Buy what's here** buys only what
+coins and cargo allow and leaves an explicit plan and site ghost; **Gather instead** reserves the
+site while you save. Plans and locks are still the long-term path for gathering and offline
+progress.
+
+Each resource has a **Lock** (a floor that is never auto-sold) and a **Collect up to** limit (an
+upper bound where the house stops gathering it). A **plan** is a specific known part, frame,
 locomotion, or chassis expansion. While a plan is active, the house protects its materials
 from auto-sell, prioritises the matching nodes, leaves cargo room for the remaining
 requirements, and stops gathering once it has enough. Setting a plan lifts any collection
 limit that would block it (it never lowers one). Refined materials such as metal or gears
 also pull in the inputs for any installed processor that makes them.
+
+### Journal, navigation and the road behind you
+
+The journal filters towns by name, biome, kind, minimum prosperity, unknown blueprints, pinned and
+recently visited; it sorts by distance, recency, prosperity or name and groups by region.
+Towns can be pinned or hidden, and the panel remembers its last tab, filter, sort and page. The
+best-known buy and sell town for each resource is precomputed in the simulation and shown as a
+chip in Supplies and the market, so a long save does not need a full-list scan. A **Journey
+Strip** — “the road behind you” — remembers the order settlements were first discovered, their
+day and biome, and who is riding along. `K` opens a command palette to search towns, parts,
+resources and panels from anywhere, or set a waypoint.
 
 ## Systems
 
@@ -132,17 +194,19 @@ also pull in the inputs for any installed processor that makes them.
 | Driving and navigation | engine power, throttle, autopilot target choice, stuck recovery, trade runs | `game/sim/vehicle/driving.ts`, `game/sim/vehicle/navigation.ts` |
 | Harvest | edge tools hit nodes; drops, magnets, and processing chains | `game/sim/harvest.ts` |
 | Combat | weapons, projectiles, critters, damage, temporary breakdowns | `game/sim/weapons.ts`, `critters.ts` |
-| Towns and trade | docking, prices, stock, blueprints (town "Blueprints" tab), rumours, auto-sell | `game/sim/towns.ts` |
+| Towns and trade | docking, prices, stock, blueprints (town "Blueprints" tab), finished parts, rumours, auto-sell, best-known intel, reputation | `game/sim/towns.ts` |
 | Work orders | fit a known part at a chosen site in one town visit: quote missing materials, buy here / gather the rest, atomic buy-missing-and-fit | `game/sim/vehicle/workOrder.ts`, `game/sim/vehicle/plan.ts` |
 | Town watch | static town defenses, safe zones, no spawns near settlements | `game/sim/towns.ts` |
 | Settlements & residents | procedural towns, path networks, local architecture, schedules, traits, memories, cats and moving day | `game/world/settlement/`, `game/sim/residents/` |
 | Parking | timed stops, waypoint arrivals, town browsing | `game/sim/vehicle/rest.ts` |
 | Supplies & plans | per-resource collection limits, build goals, plan-aware sell protection and foraging | `game/sim/vehicle/plan.ts` |
-| Workshop | grid placement, synergies, locomotion/frames, expansion | `game/sim/vehicle/workshop.ts`, `vehicleStats.ts` |
+| Workshop and locker | site-aware placement, cutaway, synergies, locker/unfit/salvage, locomotion/frames, rear alcove | `game/sim/vehicle/workshop.ts`, `vehicleStats.ts`, `components/workshop/` |
 | Exploration | landmarks, buffs, rumours, map reveals | `game/sim/exploration.ts` |
 | Offline | away earnings at the sampled rate | `game/sim/offline.ts` |
 | Family | generations, sparks, perks, inheritance, Scrapbook, postcards, milestones, visitors, coffee, cat | `game/family/` |
-| Avatar | walk inside/outside, repair, manual harvest/attack | `game/sim/avatar.ts` |
+| Avatar | walk inside/outside, repair, manual harvest/attack, authored home vignettes | `game/sim/avatar.ts` |
+| World life | varied starting prosperity, first-visit celebration, road reputation, journey log | `game/sim/towns.ts`, `game/art/world/townArt.ts` |
+| Catalogue and navigation | workshop search/views/recents, journal filters/sorts/grouping, pin/hide towns, remembered panels, command palette | `components/workshop/`, `components/town/`, `components/command/`, `game/sim/towns.ts` |
 
 ## Progression
 

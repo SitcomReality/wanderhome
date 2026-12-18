@@ -79,17 +79,40 @@ export default async function ({ page, assert, screenshot, log }) {
 ```
 
 See `test/firsts.mjs`, `test/planner.mjs`, `test/park.mjs`, `test/settlements.mjs`,
-`test/settlement-save.mjs` and `test/world-health.mjs` for working versions:
+`test/settlement-save.mjs`, `test/settlements-visual.mjs`, `test/workorder.mjs`,
+`test/palette.mjs`, `test/locker.mjs`, `test/journal.mjs`, `test/home.mjs`,
+`test/home-life.mjs`, `test/parts.mjs`, `test/world-life.mjs` and `test/world-health.mjs`
+for working versions:
 
 ```bash
-node ../webgame-tools/bin/webgame-harness.mjs run --scenario test/firsts.mjs
-node ../webgame-tools/bin/webgame-harness.mjs run --scenario test/planner.mjs
-node ../webgame-tools/bin/webgame-harness.mjs run --scenario test/park.mjs
-node ../webgame-tools/bin/webgame-harness.mjs run --scenario test/settlements.mjs
-node ../webgame-tools/bin/webgame-harness.mjs run --scenario test/settlement-save.mjs
-node ../webgame-tools/bin/webgame-harness.mjs run --scenario test/settlements-visual.mjs
-node ../webgame-tools/bin/webgame-harness.mjs run --scenario test/world-health.mjs
+V="node ../webgame-tools/bin/webgame-harness.mjs"
+$V run --scenario test/firsts.mjs
+$V run --scenario test/planner.mjs
+$V run --scenario test/park.mjs
+$V run --scenario test/settlements.mjs
+$V run --scenario test/settlement-save.mjs
+$V run --scenario test/settlements-visual.mjs
+$V run --scenario test/workorder.mjs
+$V run --scenario test/palette.mjs
+$V run --scenario test/locker.mjs
+$V run --scenario test/journal.mjs
+$V run --scenario test/home.mjs
+$V run --scenario test/home-life.mjs
+$V run --scenario test/parts.mjs
+$V run --scenario test/world-life.mjs
+$V run --scenario test/world-health.mjs
 ```
+
+`test/workorder.mjs` covers a docked work order: a stale/failed fit changes nothing, plan
+replacement waits for confirmation, "Buy what's here" buys only what coins/cargo allow, and
+"Gather instead" leaves a site ghost. `test/palette.mjs` covers the `K` search palette.
+`test/locker.mjs` covers buying a finished part without its blueprint, install → unfit →
+refit → move → salvage, and a save/reload round-trip. `test/journal.mjs` covers town intel,
+journal filters/sort/grouping/pin/hide, remembered panel state and Supplies chips.
+`test/home.mjs` covers site kinds, the furnished starter and the rear alcove;
+`test/home-life.mjs` covers the cutaway driver vignette; `test/parts.mjs` covers catalogue
+search, recents and site-aware fitting. `test/world-life.mjs` covers varied starting
+prosperity, the first-visit celebration/road reputation and the journey strip.
 
 `test/world-health.mjs` covers the terrain/town/errand/road/mover-goal regression:
 rawTerrain vs fieldSample/biomeFromFields agreement, towns on walkable land with matching
@@ -98,10 +121,11 @@ errand anchors within 25 px of their plan anchors, and mover/moveOffer `toGoal` 
 save/load.
 
 The visual scenario captures a prosperous Homeport, a lift request and a city at 100 prosperity
-under `.artifacts/webgame/`.
+under `.artifacts/webgame/`. `test/world-life.mjs` also captures the first-visit celebration
+and journal journey strip.
 
-The settlement scenarios open the page with `?debug=1`, which exposes a
-`window.__wanderhaus` handle for probing layouts, resident routes and save migration. The
+Several scenarios open the page with `?debug=1`, which exposes a
+`window.__wanderhaus` handle for probing layouts, resident routes and save round-trips. The
 handle is absent in normal play and is only used by tests.
 
 Useful harness commands:
@@ -117,7 +141,7 @@ stop autosave and unload handlers from writing the test run to the browser profi
 
 ## What to check manually
 
-- **Old saves:** load a save from the previous version; no crash, sensible defaults. A v5 save must migrate to v6 with Homeport's old `residentMemory` copied into `townMemory.home`; a v6 save must round-trip town wealth, bonds, moved-in residents and passengers.
+- **Current saves:** save and reload the current run; locker counts/provenance, fitted parts, panel preferences, town reputation and the journey strip should round-trip. Old run-save versions need not load.
 - **Offline:** hide the tab or reload after a wait; the report appears once and time is not
   credited twice.
 - **Retirement:** retire when eligible; family data persists, lifetime totals count once,
@@ -125,7 +149,20 @@ stop autosave and unload handlers from writing the test run to the browser profi
 - **Idle safety:** leave the game alone for a while; the house recovers from breakdowns and
   keeps earning.
 - **UI:** the HUD, workshop, town, Supplies & Plans, memories, and family panels all open and
-  close; the game still works with the UI hidden (`H`) and at a narrow width.
+  close; the game still works with the UI hidden (`H`) and at a narrow width. `K` opens the
+  command palette, which searches towns, parts, resources and panels.
+- **Home:** a new house has the furnished starter (bunk, door, window, claw, cockpit and one
+  clear bay); an exterior fitting cannot be placed indoors; a rear alcove shows its dashed
+  outline before purchase and adds a second window; the workshop cutaway shows low walls and
+  the driver, who takes authored idle spots (window seat, bunk, smelter/door).
+- **Locker:** buy a finished part in a town workshop without knowing its blueprint; place,
+  store, refit and deliberately salvage it. Unfitting never adds cargo/coins and auto-sell
+  never touches the locker.
+- **Journal:** filter by name/biome/kind/prosperity/unknown blueprints/pinned/recent,
+  sort, group by region, pin/hide towns, and reopen the panel to find the same filter and
+  page. Supplies shows best-known sell/buy chips.
+- **World:** varying starting prosperity, a first-visit lantern/fiddle celebration with
+  road-travelling reputation, and the journal's "road behind you" strip.
 - **Plans:** plan a chassis expansion or known part from the Workshop, confirm the HUD goal bar
   appears away from town, set a collection limit, and confirm it survives a close/reopen. Build
   the planned item and confirm the plan clears.

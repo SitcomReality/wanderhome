@@ -3,7 +3,7 @@
 import { Game, SAVE_KEY } from './engine';
 import { meta, normalizeMeta, saveMeta, META_KEY } from './family/meta';
 
-export const SAVE_VERSION = 7;
+export const SAVE_VERSION = 9;
 const BACKUP_KEY = 'wanderhaus-backup-before-import';
 
 /** Bring an old run save up to the current version. Unknown fields are preserved. */

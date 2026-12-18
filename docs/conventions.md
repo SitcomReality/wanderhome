@@ -46,9 +46,11 @@ hard gate, and the codebase is deliberately compact.
 
 - Content is data, not code. Add to the typed list; the engine discovers it through the
   registry. See [src/content/MODDING.md](../src/content/MODDING.md).
-- **Ids are permanent API/save surface.** Saved grids, pins, known parts, locomotion/frame
-  ids, and module ids all reference them. Renaming or removing an id requires a mapping in
-  `migrateRunSave()`/`applySave()`.
+- **Ids are the content API.** Saved grids, pins, known parts, locomotion/frame ids and
+  module ids reference them in the current run save. Old save versions are not a
+  compatibility target, so renaming or removing an id does not by itself require migration
+  code; if you choose to keep a save across such a change, map that save's ids in
+  `applySave()`.
 - Every cross-reference must resolve. `content/registry.ts → validate()` prints console
   warnings for unknown resources, biomes, grounds, parts, and `where` targets. Fix warnings
   instead of ignoring them.
@@ -80,9 +82,10 @@ hard gate, and the codebase is deliberately compact.
 
 - Mutate the `meta` singleton, then call `saveMeta()`. The run is saved by `game.save()`.
 - Every new `Meta` field needs a default in `freshMeta()` and handling in `normalizeMeta()`.
-- Every new saved run field needs a default in `applySave()`, a write in
-  `sim/persistence.ts`, and a migration step if its meaning changes. See
-  [saves.md](saves.md).
+- Every new saved run field needs a safe default in `applySave()`, a write in
+  `sim/persistence.ts`, and a bump of `SAVE_VERSION`. Old run-save versions are not a
+  compatibility target; add a `migrateRunSave()` step only when it is cheap and worthwhile,
+  not solely to keep old saves loading. See [saves.md](saves.md).
 - Never silently discard unreadable data: back it up first, following the existing backup
   keys.
 

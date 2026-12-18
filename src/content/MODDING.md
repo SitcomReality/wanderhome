@@ -51,6 +51,9 @@ it a blueprint sold in matching towns (`where: ['desert', '#cold']`, tier 1–3)
 off to make it a starter part. Set `art: 'steam'` to borrow an existing part's drawing.
 Without that, it gets a generic coloured drawing for its category. Supported behaviours are
 the optional fields on `ModuleDef` (power, burns, cargo, harvest, weapon, process, comfort…).
+Use `site: 'floor' | 'exterior' | 'domestic'` to control where it fits; without one,
+`tags: ['edge']` parts are exterior and everything else is floor. Small comfort decor can be
+domestic.
 
 **A new resident flavour:** add names, surnames, quirks or role lines to `family/residents.ts`.
 Generated residents are deterministic per town and index, so they need no save entries; only
@@ -82,4 +85,4 @@ Then import the pack once at the top of `src/main.tsx` (before the game starts).
 - A new legacy upgrade with an existing bonus kind works with no code changes. New cosmetics need a few lines in `drawHouseExtras` (game/art/vehicle/houseArt.ts).
 - Scrapbook pages are generated from the existing content lists, so new biomes, critters, landmarks and parts appear automatically.
 - New visitor kinds need a `case` in `spawnVisitor`/`resolveVisitor` (game/family/visitors.ts) and buttons in `components/family/VisitorCard.tsx`.
-- Save versions: `game/saveTransfer.ts → migrateRunSave` upgrades older run saves. Add a step there when the save format changes.
+- Save versions: bump `SAVE_VERSION` and rely on safe defaults in `applySave()`; `game/saveTransfer.ts → migrateRunSave` can carry cheap default steps, but old save versions are not a compatibility target. Add a step only when it is worthwhile.

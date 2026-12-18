@@ -1,9 +1,9 @@
 > **Status note.** This is a historical critique and proposal. Much of its terrain,
 > settlement-layout, resident-routine and nomadic-loop work has since been implemented
-> (see [gameplay.md](gameplay.md)). Any ideas that are still to-do, including the
-> blue-sky section and the remaining phased items, now live in the single
-> [Next update plan](next-update.md). Do not treat the suggestions below as a current
-> backlog; use the plan for planned work.
+> (see [gameplay.md](gameplay.md)). The home update also added varied starting prosperity,
+> first-visit celebrations with road-travelling reputation, and the journal's journey strip.
+> The remaining blue-sky candidates were assessed and deliberately not built; they are not
+> planned work. Do not treat the suggestions below as a current backlog.
 
 This is a great moment to do a structural critique—the core art direction (tiny procedural people with tools, cozy vehicle grid, warm lighting, gentle humor) already has real charm, and almost every visual or gameplay friction you noticed traces back to a few specific mathematical and architectural choices in the current prototype.
 
@@ -181,7 +181,9 @@ Right now, several subtle systems in the code actively pull the player *backward
 
 ## 5–6. Blue-sky ideas and phased order
 
-The blue-sky ideas that were sketched here and any remaining phased items have been
-consolidated into the [Next update plan](next-update.md), Workstream 5. The earlier phases
-in this document (terrain, settlement layouts, resident routines and the forward-facing
-nomadic loop) are reflected in the current gameplay documentation and code.
+This section was the original blue-sky sketch. The terrain, settlement-layout, resident-routine
+and forward-facing nomadic work are implemented and reflected in the current gameplay
+documentation. The home update added natural starting prosperity, first-visit celebrations
+with road-travelling reputation, and the journal journey strip. Other candidates — moving
+travellers, wayside micro-stops, spatial weather, rivers and bridges, and a fully nomadic
+identity — were assessed and left unbuilt; they are not a current plan.
