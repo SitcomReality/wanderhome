@@ -66,7 +66,7 @@ export interface PanelPrefs {
 export interface Rumor { id: number; text: string; partId: string; where: string; t: number }
 
 /** What the house is currently gathering for. Costs are derived from content, never saved. */
-export type BuildGoalKind = 'module' | 'frame' | 'loco' | 'expand';
+export type BuildGoalKind = 'module' | 'frame' | 'loco' | 'expand' | 'alcove';
 /**
  * A build goal. `site` is only set for module goals: it reserves a fitting site
  * on the house (a grid index) so a work order can leave a ghost at the place the

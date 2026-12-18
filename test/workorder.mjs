@@ -27,7 +27,13 @@ export default async function ({ page, assert, screenshot, log }) {
     for (const r of Object.keys(g.res)) g.res[r] = 0;
     const stock = g.townStock(g.docked);
     for (const id of stock) if (!g.known.includes(id)) g.known.push(id);
-    const sites = [...Array(g.gridW * g.gridH).keys()].filter(i => g.validSite(i));
+    const all = [...Array(g.grid.length).keys()];
+    let sites = all.filter(i => g.validSite(i));
+    // The furnished starter leaves one clear cell; store a non-cockpit starter part to free a second.
+    if (sites.length < 2) {
+      const victim = all.find(i => g.grid[i] && g.grid[i] !== 'cockpit' && !sites.includes(i));
+      if (victim !== undefined) { g.unfitModule(victim); sites = all.filter(i => g.validSite(i)); }
+    }
     return { stock, sites };
   })()`);
   const docked = await page.evaluate('window.__wanderhaus.docked?.key');
@@ -49,6 +55,9 @@ export default async function ({ page, assert, screenshot, log }) {
   // Open the town panel and enter the work order for `part` at `site`.
   await page.evaluate("[...document.querySelectorAll('button')].find(b => b.textContent.includes('🏘️ Town'))?.click()");
   await page.waitFor("document.body.innerText.toUpperCase().includes('BLUEPRINTS')");
+  // The panel remembers its last tab; make sure this scenario is on Blueprints.
+  await page.evaluate("[...document.querySelectorAll('button')].find(b => b.textContent.trim() === '📐 Blueprints')?.click()");
+  await page.waitFor("document.body.innerText.includes('Fit to my caravan')");
   await page.evaluate(`(() => {
     const btn = [...document.querySelectorAll('button')].find(b => b.textContent.includes('🔧 Fit to my caravan'));
     btn?.click();
@@ -93,7 +102,7 @@ export default async function ({ page, assert, screenshot, log }) {
   assert.ok(otherPart, 'found a second stocked module blueprint');
   await sim(`(() => {
     const g = window.__wanderhaus;
-    const sites = [...Array(g.gridW * g.gridH).keys()].filter(i => g.validSite(i) && i !== ${site});
+    const sites = [...Array(g.grid.length).keys()].filter(i => g.validSite(i) && i !== ${site});
     g.planGoal('module', ${JSON.stringify(otherPart)}, sites[0]);
   })()`);
   let goalB = await sim('window.__wanderhaus.goal');

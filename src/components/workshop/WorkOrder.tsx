@@ -43,10 +43,11 @@ export function WorkOrderPanel({ game, town, part, site, setSite, refresh, onAct
   const sites = useMemo(() => {
     const out: number[] = [];
     for (let i = 0; i < game.grid.length; i++) {
-      if (game.validSite(i)) out.push(i);
+      // Only sites that suit this part's kind of space (exterior fittings need a hull edge).
+      if (game.validSiteFor(i, part)) out.push(i);
     }
     return out;
-  }, [game.grid.join(','), game.gridW, game.gridH]);
+  }, [game.grid.join(','), game.gridW, game.gridH, part]);
 
   const current = sites.includes(site) ? site : sites[0] ?? EMPTY_SITE;
   useEffect(() => { if (current !== site) setSite(current); }, [current, site, setSite]);

@@ -60,16 +60,29 @@ export function Workbench({ game, pick, pickLocker, sel, hover, preview, setPick
       const { pick: pk, sel: sl } = stateRef.current;
       const hv = hoverRef.current;
       const pv = previewRef.current;
-      const pickEdge = pk ? MOD[pk]?.tags?.includes('edge') : false;
       for (let gy = 0; gy < game.gridH; gy++) for (let gx = 0; gx < game.gridW; gx++) {
         const idx = gy * GRID_MAX_W + gx;
         const p = game.cellLocal(idx);
         const x = p.x - CELL / 2, y = p.y - CELL / 2;
         const empty = !game.grid[idx];
-        const edge = gx === 0 || gy === 0 || gx === game.gridW - 1 || gy === game.gridH - 1;
         if (empty) {
-          ctx.setLineDash([1, 1]); ctx.strokeStyle = pk ? (pickEdge && !edge ? 'rgba(255,180,90,0.6)' : 'rgba(110,231,160,0.7)') : 'rgba(255,255,255,0.18)'; ctx.lineWidth = 0.25;
-          ctx.strokeRect(x + 0.6, y + 0.6, CELL - 1.2, CELL - 1.2); ctx.setLineDash([]);
+          ctx.setLineDash([1, 1]); ctx.lineWidth = 0.25;
+          if (pk) {
+            // Pick highlighting uses the site rule: exterior fittings only light up on the
+            // hull edge, and cells that won't take the part say so in words, not just colour.
+            const fits = game.siteFits(idx, pk);
+            ctx.strokeStyle = fits ? 'rgba(110,231,160,0.7)' : 'rgba(255,120,130,0.55)';
+            ctx.strokeRect(x + 0.6, y + 0.6, CELL - 1.2, CELL - 1.2);
+            if (!fits) {
+              ctx.fillStyle = 'rgba(255,190,200,0.95)';
+              ctx.font = '700 2.4px ui-rounded, system-ui'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+              ctx.fillText('✕ edge', x + CELL / 2, y + CELL / 2);
+            }
+          } else {
+            ctx.strokeStyle = 'rgba(255,255,255,0.18)';
+            ctx.strokeRect(x + 0.6, y + 0.6, CELL - 1.2, CELL - 1.2);
+          }
+          ctx.setLineDash([]);
         }
         // synergy deltas
         if (pv) {
@@ -85,9 +98,10 @@ export function Workbench({ game, pick, pickLocker, sel, hover, preview, setPick
         if (idx === sl) { ctx.strokeStyle = '#fcd34d'; ctx.lineWidth = 0.6; ctx.strokeRect(x + 0.3, y + 0.3, CELL - 0.6, CELL - 0.6); }
         else if (idx === hv) { ctx.strokeStyle = 'rgba(255,255,255,0.9)'; ctx.lineWidth = 0.4; ctx.strokeRect(x + 0.3, y + 0.3, CELL - 0.6, CELL - 0.6); }
       }
-      // ghost of pick / moved part
+      // ghost of pick / moved part — only where the site rule would accept it
       if (hv !== null && active(hv)) {
-        const ghost = sl !== null ? game.grid[sl] : pk && !game.grid[hv] ? pk : null;
+        const moving = sl !== null ? game.grid[sl] : null;
+        const ghost = moving ? (game.siteFits(hv, moving) ? moving : null) : pk && !game.grid[hv] && game.siteFits(hv, pk) ? pk : null;
         if (ghost && sl !== hv) {
           const p = game.cellLocal(hv);
           ctx.save(); ctx.globalAlpha = 0.65 + 0.2 * Math.sin(t * 5); ctx.translate(p.x, p.y);
@@ -100,7 +114,7 @@ export function Workbench({ game, pick, pickLocker, sel, hover, preview, setPick
       // drawn distinctly from a picked-part ghost: dashed amber outline, a
       // centre marker and a "planned" label above the cell.
       const goal = game.goal;
-      if (goal && goal.kind === 'module' && typeof goal.site === 'number' && game.validSite(goal.site) && !game.grid[goal.site] && goal.site !== hv) {
+      if (goal && goal.kind === 'module' && typeof goal.site === 'number' && game.validSiteFor(goal.site, goal.id) && goal.site !== hv) {
         const p = game.cellLocal(goal.site);
         ctx.save(); ctx.globalAlpha = 0.5 + 0.2 * Math.sin(t * 4); ctx.translate(p.x, p.y);
         ctx.fillStyle = '#fcd34d'; ctx.font = '700 10px ui-rounded, system-ui'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
@@ -113,6 +127,20 @@ export function Workbench({ game, pick, pickLocker, sel, hover, preview, setPick
         ctx.fillStyle = '#fcd34d'; ctx.beginPath(); ctx.arc(0, 0, 2.5, 0, Math.PI * 2); ctx.fill();
         ctx.restore();
       }
+      // outline of a planned rear alcove: the future rear column attached to the
+      // left of the current house, across all rows, labelled so it reads as a
+      // room-to-be rather than a ghost part.
+      if (goal && goal.kind === 'alcove' && game.gridW < GRID_MAX_W) {
+        const left = (-(game.gridW / 2 + 1)) * CELL + 0.4;
+        ctx.save();
+        ctx.globalAlpha = 0.55 + 0.2 * Math.sin(t * 4);
+        ctx.setLineDash([3, 3]); ctx.strokeStyle = '#fbbf24'; ctx.lineWidth = 0.5;
+        ctx.strokeRect(left, -game.hh + 0.4, CELL - 0.8, game.gridH * CELL - 0.8);
+        ctx.setLineDash([]);
+        ctx.fillStyle = '#fbbf24'; ctx.font = '700 4px ui-rounded, system-ui'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText('rear alcove', left + CELL / 2, -game.hh - 4);
+        ctx.restore();
+      }
       ctx.restore();
       ctx.fillStyle = 'rgba(252,211,77,0.75)'; ctx.font = '700 11px ui-rounded, system-ui'; ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
       ctx.fillText('FRONT ➜', W - 12, H / 2);
@@ -123,6 +151,9 @@ export function Workbench({ game, pick, pickLocker, sel, hover, preview, setPick
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [game]);
 
+  // Site-rule hints for the instruction bar: say in words when the hovered cell won't take the part.
+  const hoverPlaceBad = !!pick && hover !== null && !game.grid[hover] && active(hover) && !game.siteFits(hover, pick);
+  const hoverMoveBad = sel !== null && selDef !== null && hover !== null && sel !== hover && !game.siteFits(hover, selDef.id);
   const cellAt = (e: React.MouseEvent<HTMLCanvasElement>) => {
     const r = e.currentTarget.getBoundingClientRect();
     const W = r.width, H = r.height;
@@ -172,7 +203,7 @@ export function Workbench({ game, pick, pickLocker, sel, hover, preview, setPick
       </div>
       {(pick || sel !== null) && (
         <div className="pointer-events-none absolute bottom-3 left-1/2 -translate-x-1/2 rounded-full bg-black/70 px-3 py-1 text-xs text-amber-100">
-          {pick ? <>Placing <b>{MOD[pick].name}</b>: click an empty cell · right-click to cancel</> : <>Moving <b>{selDef?.name}</b>: click a cell to swap · right-click to cancel</>}
+          {pick ? <>Placing <b>{MOD[pick].name}</b>: click an empty cell{hoverPlaceBad ? ' — not that one, it needs a hull-edge spot' : ''} · right-click to cancel</> : <>Moving <b>{selDef?.name}</b>: click a cell to swap{hoverMoveBad ? ' — that swap doesn’t fit there' : ''} · right-click to cancel</>}
         </div>
       )}
     </div>

@@ -66,7 +66,7 @@ function GoalSection({ game, refresh }: { game: Game; refresh: () => void }) {
             <b className="text-stone-100">{goalLabel(game)}</b>
             <span className={ready ? 'font-bold text-emerald-300' : 'text-stone-400'}>{ready ? 'Ready to build!' : 'Gathering…'}</span>
             <span className="ml-auto flex flex-wrap justify-end gap-1">
-              {canExpand && goal.kind !== 'expand' && <Btn onClick={() => { game.planGoal('expand', 'next'); refresh(); }}>Plan chassis upgrade</Btn>}
+              {canExpand && goal.kind !== 'expand' && goal.kind !== 'alcove' && <Btn onClick={() => { game.planGoal('expand', 'next'); refresh(); }}>Plan chassis upgrade</Btn>}
               <Btn onClick={() => { game.clearGoal(); refresh(); }}>Clear plan</Btn>
             </span>
           </>

@@ -13,6 +13,23 @@ export const COMFORT_ART: Record<string, PartArtFn> = {
     rr(ctx, 1.2, -3, 2.2, 6, 0.8, '#ffffff'); rr(ctx, -3.6, -3.4, 4.2, 6.8, 0.8, '#c39bd3');
     for (let i = 0; i < 3; i++) line(ctx, -3.2 + i * 1.3, -3, -3.2 + i * 1.3, 3, 'rgba(255,255,255,0.3)', 0.3);
   },
+  door: (ctx) => {
+    rr(ctx, -4, -4, 8, 8, 1, '#6b4a2a');
+    rr(ctx, -3.2, -3.2, 6.4, 6.4, 0.8, '#a06a38');
+    rr(ctx, -2.3, -2.3, 1.8, 4.6, 0.4, 'rgba(0,0,0,0.18)');
+    rr(ctx, 0.5, -2.3, 1.8, 4.6, 0.4, 'rgba(0,0,0,0.18)');
+    circ(ctx, 2.1, 0.2, 0.55, '#ffd166');
+    line(ctx, -4, -4, 4, -4, 'rgba(255,255,255,0.15)', 0.5);
+  },
+  window: (ctx, t) => {
+    rr(ctx, -4, -4, 8, 8, 1, '#8a6a4a');
+    rr(ctx, -3.2, -3.2, 6.4, 6.4, 0.8, '#bfe9f0');
+    const g = ((t * 0.35) % 1.6) - 0.8;
+    ctx.fillStyle = 'rgba(255,255,255,0.35)';
+    ctx.beginPath(); ctx.ellipse(g * 4, 0, 1.1, 3.2, 0, 0, TAU); ctx.fill();
+    line(ctx, 0, -3.2, 0, 3.2, '#8a6a4a', 0.6); line(ctx, -3.2, 0, 3.2, 0, '#8a6a4a', 0.6);
+    circ(ctx, 2.5, 2.5, 0.7, '#4a7a3a'); circ(ctx, 2.5, 3, 0.4, '#c0603a');
+  },
   hearth: (ctx, t) => {
     circ(ctx, 0, 0, 4, '#6a6a6a'); for (let i = 0; i < 8; i++) { const a = i / 8 * TAU; circ(ctx, Math.cos(a) * 3.2, Math.sin(a) * 3.2, 1.1, i % 2 ? '#8a8a8a' : '#7a7a7a'); }
     circ(ctx, 0, 0, 2.2, '#2b2320');

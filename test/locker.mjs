@@ -29,6 +29,14 @@ export default async function ({ page, assert, screenshot, log }) {
     if (!g.towns[home.key]) g.recordKnown(home);
     g.coins = 5000;
     g.settings.autoSell = false;
+    // The furnished starter leaves one clear cell; store a non-cockpit starter part to free
+    // a second one for the install → move → salvage flow below.
+    const all = [...Array(g.grid.length).keys()];
+    const sites = all.filter(i => g.validSite(i));
+    if (sites.length < 2) {
+      const victim = all.find(i => g.grid[i] && g.grid[i] !== 'cockpit' && !sites.includes(i));
+      if (victim !== undefined) g.unfitModule(victim);
+    }
   })()`);
   const docked = await sim('window.__wanderhaus.docked?.key');
   assert.equal(docked, 'home', 'house docks at Homeport');

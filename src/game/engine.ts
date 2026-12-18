@@ -25,7 +25,7 @@ import * as Effects from './sim/effects';
 import * as Input from './sim/vehicle/input';
 import * as Workshop from './sim/vehicle/workshop';
 import * as Plan from './sim/vehicle/plan';
-import { fitWorkOrder, workOrderFor, validSite, siteName } from './sim/vehicle/workOrder';
+import { fitWorkOrder, workOrderFor, validSite, siteFits, siteName, validSiteFor } from './sim/vehicle/workOrder';
 import * as Rest from './sim/vehicle/rest';
 import * as Residents from './sim/residents';
 import * as Settlement from './world/settlement';
@@ -195,10 +195,14 @@ export class Game {
     this.world = new World(hashString(seedStr));
     this.homeX = (this.world.spawnTX + 0.5) * TILE; this.homeY = (this.world.spawnTY + 0.5) * TILE;
     this.v.x = this.homeX; this.v.y = this.homeY;
-    this.setCell(2, 0, 'cockpit'); this.setCell(2, 1, 'claw'); this.setCell(0, 0, 'crate'); this.setCell(0, 1, 'catapult');
+    // A furnished starter home: cockpit and claw at the front, a bunk and door at the rear,
+    // a window on the sill, and one clear strip of floor. See docs/next-update.md Workstream 2.
+    this.setCell(2, 0, 'cockpit'); this.setCell(2, 1, 'claw'); this.setCell(0, 0, 'bunk');
+    this.setCell(0, 1, 'door'); this.setCell(1, 0, 'window');
     this.gridFrom = {
       [this.cellIndex(2, 0)]: 'crafted', [this.cellIndex(2, 1)]: 'crafted',
       [this.cellIndex(0, 0)]: 'crafted', [this.cellIndex(0, 1)]: 'crafted',
+      [this.cellIndex(1, 0)]: 'crafted',
     };
     if (save) { Persistence.applySave(this, save); this.played = true; }
     // A retiring family picks perks & inheritance on the inheritance screen instead (see InheritancePick).
@@ -449,9 +453,12 @@ export class Game {
   buildLoco(id: string) { return Workshop.buildLoco(this, id); }
   buildFrame(id: string) { return Workshop.buildFrame(this, id); }
   expand(dir: 'w' | 'h') { return Workshop.expand(this, dir); }
+  expandAlcove() { return Workshop.expandAlcove(this); }
   fitWorkOrder(order: WorkOrder) { const t = this.docked; return t ? fitWorkOrder(this, t, order) : { ok: false, reason: 'You must be docked at a town to buy and fit.' }; }
   quoteWorkOrder(part: string, site: number) { const t = this.docked; return t ? workOrderFor(this, t, part, site) : null; }
   validSite(idx: number) { return validSite(this, idx); }
+  siteFits(idx: number, id: string) { return siteFits(this, idx, id); }
+  validSiteFor(idx: number, id: string) { return validSiteFor(this, idx, id); }
   siteName(idx: number) { return siteName(this, idx); }
 
   // ---- sim/plan ----

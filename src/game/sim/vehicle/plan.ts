@@ -2,7 +2,7 @@
 // sell-floor that keeps plan materials from being auto-sold. Costs are always derived
 // from content so a balance change cannot leave a stale plan behind.
 import type { Game } from '../../engine';
-import { Cost, FRAME, GRID_MAX_H, GRID_MAX_W, LOCO, MOD, RES_INFO, RES_LIST, Res, expandCost } from '../../../content/index';
+import { Cost, FRAME, GRID_MAX_H, GRID_MAX_W, LOCO, MOD, RES_INFO, RES_LIST, Res, alcoveCost, expandCost } from '../../../content/index';
 import type { BuildGoal, BuildGoalKind } from '../../core/types';
 
 export type PlanNeeds = Partial<Record<Res, number>>;
@@ -13,6 +13,7 @@ function costFor(g: Game, goal: BuildGoal): Cost | null {
   if (goal.kind === 'frame') return FRAME[goal.id]?.cost ?? null;
   if (goal.kind === 'loco') return LOCO[goal.id]?.cost ?? null;
   if (goal.kind === 'expand') return g.gridW < GRID_MAX_W || g.gridH < GRID_MAX_H ? expandCost(g.gridW, g.gridH) : null;
+  if (goal.kind === 'alcove') return g.gridW < GRID_MAX_W ? alcoveCost(g.gridW, g.gridH) : null;
   return null;
 }
 
@@ -24,6 +25,7 @@ export function validGoal(g: Game, goal: unknown): goal is BuildGoal {
   if (x.kind === 'frame') return !!FRAME[x.id];
   if (x.kind === 'loco') return !!LOCO[x.id];
   if (x.kind === 'expand') return x.id === 'next' && (g.gridW < GRID_MAX_W || g.gridH < GRID_MAX_H);
+  if (x.kind === 'alcove') return x.id === 'alcove' && g.gridW < GRID_MAX_W;
   return false;
 }
 
@@ -38,6 +40,7 @@ export function goalLabel(g: Game): string {
   if (goal.kind === 'module') return `Build ${MOD[goal.id]?.name ?? 'part'}`;
   if (goal.kind === 'frame') return `Rebuild as ${FRAME[goal.id]?.name ?? 'a new frame'}`;
   if (goal.kind === 'loco') return `Fit ${LOCO[goal.id]?.name ?? 'new locomotion'}`;
+  if (goal.kind === 'alcove') return 'Build a rear alcove';
   return `Chassis expansion (${g.gridW}×${g.gridH})`;
 }
 

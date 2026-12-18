@@ -3,7 +3,7 @@ import { hash2 } from '../game/world/noise';
 import { BIOME_TAGS } from './world/biomes';
 import { CAT_INFO } from './vehicle/parts';
 import { BIOME, GROUND, LOCO, MOD, PartRef, RES_INFO, RES_LIST, rebuild } from './registry';
-import { BiomeDef, BuffDef, Cost, Where } from './types';
+import { BiomeDef, BuffDef, Cost, ModuleDef, SiteKind, Where } from './types';
 
 // ------------------------------------------------------------ helpers
 /** Does a biome match a `where` list? 'any' matches everything. */
@@ -42,6 +42,30 @@ export function expandCost(w: number, h: number): Cost {
   const c: Cost = { coins: Math.round(40 * Math.pow(1.35, n - 6)), wood: 10 + n * 3, stone: 10 + n * 4 };
   if (n >= 10) c.iron = (n - 8) * 3;
   if (n >= 18) c.metal = (n - 16) * 2;
+  return c;
+}
+
+/** The kind of spot a part fits: an explicit `site` wins; edge-tagged tools are exterior; everything else is floor. */
+export function partSite(def: ModuleDef): SiteKind {
+  if (def.site) return def.site;
+  if (def.tags?.includes('edge')) return 'exterior';
+  return 'floor';
+}
+
+/**
+ * Building a rear alcove is a lighter job than a full expansion: the same growth curve as
+ * expandCost scaled down, tuned so the first one (3×2 → 4×2, n = 6) costs {coins 30, wood 20,
+ * stone 20} — reachable around a first ordinary town visit.
+ */
+export function alcoveCost(w: number, h: number): Cost {
+  const e = expandCost(w, h);
+  const c: Cost = {
+    coins: Math.round((e.coins ?? 0) * 0.75),
+    wood: Math.round((e.wood ?? 0) * 0.7),
+    stone: Math.round((e.stone ?? 0) * 0.6),
+  };
+  if (e.iron) c.iron = Math.max(1, Math.round(e.iron * 0.6));
+  if (e.metal) c.metal = Math.max(1, Math.round(e.metal * 0.6));
   return c;
 }
 

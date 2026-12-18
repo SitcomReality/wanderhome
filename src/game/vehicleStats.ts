@@ -21,7 +21,10 @@ export function computeStats(grid: (string | null)[], gw: number, gh: number, lo
   };
   const cells = new Map<number, CellEff>();
   const s: Stats = {
-    powerMax: 0, weight: frame.wpc * gw * gh + loco.weight, cargoCap: 20, maxHp: 60 + frame.hpc * gw * gh + loco.hp, regen: 0.3 + (frame.rpc ?? 0) * gw * gh,
+    // Base hold, not counting crates. The furnished starter has no cargo crate, and the
+    // 60 resources a new game starts with must fit with room to spare — cargoFree 0 would
+    // stop the autopilot from gathering anything at all.
+    powerMax: 0, weight: frame.wpc * gw * gh + loco.weight, cargoCap: 80, maxHp: 60 + frame.hpc * gw * gh + loco.hp, regen: 0.3 + (frame.rpc ?? 0) * gw * gh,
     comfort: frame.comfort ?? 0, spikes: 0, magnet: 40, shield: 0, scare: 0, solarMul: frame.solarMul ?? 1, dps: 0, light: 0, preserve: false,
     cells, upkeep: {}, cellCount: gw * gh,
   };

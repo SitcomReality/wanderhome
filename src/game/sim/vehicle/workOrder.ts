@@ -4,17 +4,40 @@
 // `site` (see plan.ts) is the persisted form of "gather the rest at this site".
 import type { Game } from '../../engine';
 import type { WorkOrder } from '../../core/types';
-import { GRID_MAX_H, GRID_MAX_W, MOD, RES_LIST, Res } from '../../../content/index';
+import { GRID_MAX_H, GRID_MAX_W, MOD, RES_LIST, Res, partSite } from '../../../content/index';
 import type { Town } from '../../world/world';
 import { buyPrice, purchaseTownMaterials } from '../towns';
 import { sfx } from '../../sfx';
 import { completeGoal } from './plan';
 
-/** Is this grid index an active, empty fitting site? */
+/** Is this grid index an active, empty fitting site? (Generic: no part-specific rules.) */
 export function validSite(g: Game, idx: number): boolean {
   if (idx < 0 || idx >= GRID_MAX_W * GRID_MAX_H) return false;
   const gx = idx % GRID_MAX_W, gy = Math.floor(idx / GRID_MAX_W);
   return gx < g.gridW && gy < g.gridH && !g.grid[idx];
+}
+
+/**
+ * Does `part`'s kind of space fit this (active) cell? Exterior fittings — claws, weapons,
+ * plating — must hang on the hull edge (gx 0, gy 0, gx gridW−1 or gy gridH−1); floor bays
+ * and small domestic spots fit any active cell. A site, not a stat card: the grid itself
+ * says where the world can be reached.
+ */
+export function siteFits(g: Game, idx: number, id: string): boolean {
+  const d = MOD[id];
+  if (!d) return false;
+  if (idx < 0 || idx >= GRID_MAX_W * GRID_MAX_H) return false;
+  const gx = idx % GRID_MAX_W, gy = Math.floor(idx / GRID_MAX_W);
+  if (gx >= g.gridW || gy >= g.gridH) return false;
+  if (partSite(d) === 'exterior') {
+    return gx === 0 || gy === 0 || gx === g.gridW - 1 || gy === g.gridH - 1;
+  }
+  return true;
+}
+
+/** An active, empty cell that also suits this part's kind of space. */
+export function validSiteFor(g: Game, idx: number, id: string): boolean {
+  return validSite(g, idx) && siteFits(g, idx, id);
 }
 
 /** A human name for a fitting site, e.g. "front-left rail" or "rear bay". */
@@ -34,7 +57,7 @@ export function siteName(g: Game, idx: number): string {
 /** Quote fitting `part` at `site` in `town`: what's missing, what to buy here, total price. */
 export function workOrderFor(g: Game, town: Town, part: string, site: number): WorkOrder | null {
   const d = MOD[part];
-  if (!d || !g.known.includes(part) || !validSite(g, site)) return null;
+  if (!d || !g.known.includes(part) || !validSiteFor(g, site, part)) return null;
   const missing: Partial<Record<string, number>> = {};
   const buyHere: Partial<Record<string, number>> = {};
   let price = d.cost.coins ?? 0;
@@ -60,7 +83,7 @@ export function fitWorkOrder(g: Game, town: Town, order: WorkOrder): { ok: true;
   const d = MOD[order.part];
   if (!d) return { ok: false, reason: 'Unknown part.' };
   if (!g.known.includes(order.part)) return { ok: false, reason: 'Blueprint not known.' };
-  if (!validSite(g, order.site)) return { ok: false, reason: 'That fitting site is no longer free.' };
+  if (!validSiteFor(g, order.site, order.part)) return { ok: false, reason: 'That fitting site is no longer free.' };
   const fresh = workOrderFor(g, town, order.part, order.site);
   if (!fresh) return { ok: false, reason: 'That fitting site is no longer free.' };
 

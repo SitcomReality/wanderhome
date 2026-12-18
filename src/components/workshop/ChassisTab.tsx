@@ -1,13 +1,16 @@
 // Workshop side panel: chassis size, frames and locomotion.
-import { FRAMES, GRID_MAX_H, GRID_MAX_W, LOCOS, expandCost } from '../../content/index';
+import { FRAMES, GRID_MAX_H, GRID_MAX_W, LOCOS, alcoveCost, expandCost } from '../../content/index';
 import type { Game } from '../../game/engine';
 import { LocoTerrain, PartTraits } from '../common/PartInfo';
 import { Btn, CostView, PartIcon } from '../common/ui';
 
 export function ChassisTab({ game, refresh }: { game: Game; refresh: () => void }) {
   const ec = expandCost(game.gridW, game.gridH);
+  const ac = alcoveCost(game.gridW, game.gridH);
   const maxed = game.gridW >= GRID_MAX_W && game.gridH >= GRID_MAX_H;
+  const alcoveMaxed = game.gridW >= GRID_MAX_W;
   const expansionPlanned = game.goal?.kind === 'expand';
+  const alcovePlanned = game.goal?.kind === 'alcove';
   return (
       <>
         <h3 className="mb-1 text-xs font-black uppercase tracking-widest text-amber-300">Size</h3>
@@ -19,6 +22,16 @@ export function ChassisTab({ game, refresh }: { game: Game; refresh: () => void 
           </div>
           <CostView cost={ec} game={game} />
           <p className="mt-1 text-[10px] text-stone-500">Bigger homes hold more, but every cell of frame adds weight. Max {GRID_MAX_W}×{GRID_MAX_H}.</p>
+          <div className="mt-2 rounded-lg border border-white/8 bg-black/20 p-2">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <Btn disabled={alcoveMaxed || !game.canAfford(ac)} onClick={() => { game.expandAlcove(); refresh(); }}>Build rear alcove</Btn>
+              <Btn disabled={alcoveMaxed} active={alcovePlanned} onClick={() => { game.planGoal('alcove', 'alcove'); refresh(); }} title="Gather the missing resources for a cozy rear alcove">🎯 {alcovePlanned ? 'Alcove planned' : 'Plan alcove'}</Btn>
+              <CostView cost={ac} game={game} />
+            </div>
+            <p className="mt-1 text-[10px] text-stone-500">{alcoveMaxed
+              ? 'The house is as long as it gets — no room for an alcove behind.'
+              : `Moves the rear wall back one bay (to ${game.gridW + 1}×${game.gridH}) and adds a second window on the road.`}</p>
+          </div>
         </div>
         <h3 className="mb-1 text-xs font-black uppercase tracking-widest text-amber-300">Frame</h3>
         <div className="mb-3 space-y-1.5">

@@ -121,9 +121,14 @@ export type Cost = Partial<Record<ResId | 'coins', number>>;
 export interface Shop { where: Where; /** 1: anywhere, 2: 60+ tiles out, 3: 200+ */ tier: 1 | 2 | 3; price: number }
 export const shop = (where: Where, tier: 1 | 2 | 3, price: number): Shop => ({ where, tier, price });
 
+/** Where a part is meant to live on the house: open floor, the hull edge, or a small domestic spot. */
+export type SiteKind = 'floor' | 'exterior' | 'domestic';
+
 export interface ModuleDef {
   id: string; name: string; cat: ModCat; desc: string; cost: Cost; weight: number; color: string;
   /** reuse another part's artwork (id), handy for mods */ art?: string;
+  /** the kind of spot this part fits; defaults to 'exterior' for edge-tagged tools, else 'floor' */
+  site?: SiteKind;
   tags?: Tag[]; shop?: Shop;
   power?: number; burns?: { res: ResId; rate: number }; solar?: boolean; sail?: boolean;
   cargo?: number; hp?: number; regen?: number; comfort?: number; spikes?: number; shield?: number; scare?: number; preserve?: boolean; light?: number;
