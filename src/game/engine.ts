@@ -5,7 +5,7 @@
  */
 import type { OfflineReport } from './sim/offline';
 import { CELL, DAY, SAVE_KEY, TAU, nominalSpeed, noCaps, zeroRes } from './core/constants';
-import { ActiveBuff, Beam, Bolt, BuildGoal, Cloud, DayPhase, DriveMode, HarvState, KnownTown, LogMsg, Mob, MoveOffer, Mover, Particle, Pickup, Popup, ProcState, Projectile, Resident, ResidentBond, ResidentMemory, Rumor, Settings, Spoils, TownCat, TownMemory, VisitedMark, WeaponState, WorkOrder, PartSource } from './core/types';
+import type { ActiveBuff, Beam, Bolt, BuildGoal, Cloud, DayPhase, DriveMode, HarvState, KnownTown, LogMsg, Mob, MoveOffer, Mover, Particle, Pickup, Popup, ProcState, Projectile, Resident, ResidentBond, ResidentMemory, Rumor, Settings, Spoils, TownCat, TownIntel, TownMemory, VisitedMark, WeaponState, WorkOrder, PartSource, PanelPrefs } from './core/types';
 import { BIOME, BuffDef, BuffStat, Cost, GRID_MAX_H, GRID_MAX_W, MobDef, RES_INFO, RES_LIST, Res, ResidentDef, STARTER_PARTS, Terrain, locoSpeed } from '../content/index';
 import { ActiveVisitor, Crew, Toast, applyNewRunPerks, extraCargo, extraComfort, legacyTick, meta, onDiscover, permMul, syncBook } from './family/index';
 import { hashString } from './world/noise';
@@ -130,6 +130,17 @@ export class Game {
   townMemory: Record<string, TownMemory> = {};
   residentBonds: Record<string, ResidentBond> = {};
   townWealth: Record<string, number> = {};
+  /** Bumped whenever town price data changes (recordKnown), so cached intel rebuilds. */
+  townsRev = 0;
+  /** Cached best-known buy/sell intel per resource (not saved). */
+  townIntel: TownIntel | null = null;
+  townIntelRev = 0;
+  /** Pinned towns (journal/filtering only; never affects trading or docking). */
+  townPins: string[] = [];
+  /** Hidden towns (excluded from normal journal; skippable in palette). */
+  townHidden: string[] = [];
+  /** Remembered per-panel state: tab, sort, query, page, etc. */
+  uiPrefs: Record<string, PanelPrefs> = {};
   /** Active settlement context for residents, keyed by town. */
   residentTowns: Record<string, Town> = {};
   townCats: Record<string, TownCat> = {};
@@ -389,6 +400,10 @@ export class Game {
   buy(t: Town, r: Res, n: number) { return Towns.buy(this, t, r, n); }
   recordKnown(t: Town) { return Towns.recordKnown(this, t); }
   bestKnown(r: Res, excludeKey?: string) { return Towns.bestKnown(this, r, excludeKey); }
+  bestSell(r: Res, excludeKey?: string) { return Towns.bestSellTown(this, r, excludeKey); }
+  bestBuy(r: Res, excludeKey?: string) { return Towns.bestBuyTown(this, r, excludeKey); }
+  toggleTownPin(key: string) { return Towns.toggleTownPin(this, key); }
+  toggleTownHide(key: string) { return Towns.toggleTownHide(this, key); }
   sellable(r: Res) { return Towns.sellable(this, r); }
   autoSellNow(t: Town) { return Towns.autoSellNow(this, t); }
   makeRumor(t: { x: number; y: number }) { return Towns.makeRumor(this, t); }

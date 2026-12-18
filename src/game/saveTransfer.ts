@@ -6,7 +6,7 @@ import { meta, normalizeMeta, saveMeta, META_KEY } from './family/meta';
 export const SAVE_VERSION = 7;
 const BACKUP_KEY = 'wanderhaus-backup-before-import';
 
-/** Bring an old run save up to the current version (v1–v5 → v6). Unknown fields are preserved. */
+/** Bring an old run save up to the current version. Unknown fields are preserved. */
 export function migrateRunSave(s: any): any {
   if (!s || typeof s !== 'object') return null;
   const out = { ...s };
@@ -28,6 +28,11 @@ export function migrateRunSave(s: any): any {
     out.locker = out.locker ?? {};
     out.lockerFrom = out.lockerFrom ?? {};
     out.gridFrom = out.gridFrom ?? {};
+  }
+  if (v < 8) {
+    out.townPins = out.townPins ?? [];
+    out.townHidden = out.townHidden ?? [];
+    out.uiPrefs = out.uiPrefs ?? {};
   }
   out.v = SAVE_VERSION;
   return out;

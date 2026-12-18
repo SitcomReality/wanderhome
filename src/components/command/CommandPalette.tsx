@@ -57,6 +57,7 @@ function townHit(key: string, kt: { name: string; biome: string; x: number; y: n
 
 function buildSections(game: Game, q: string): { title: string; items: Hit[] }[] {
   const known = new Set(game.known);
+  const hiddenTowns = new Set(game.townHidden);
   const counts: Record<string, number> = {};
   for (const cell of game.grid) if (cell) counts[cell] = (counts[cell] ?? 0) + 1;
 
@@ -95,14 +96,18 @@ function buildSections(game: Game, q: string): { title: string; items: Hit[] }[]
     s: bestRank([RES_INFO[r].name, r], q),
   }));
 
-  const towns = Object.entries(game.towns).map(([key, kt]) => ({ ...townHit(key, kt, game), s: bestRank([kt.name, TERRAIN_INFO[kt.biome]?.name ?? ''], q) }));
+  const towns = Object.entries(game.towns)
+    .filter(([key]) => !hiddenTowns.has(key))
+    .map(([key, kt]) => ({ ...townHit(key, kt, game), s: bestRank([kt.name, TERRAIN_INFO[kt.biome]?.name ?? ''], q) }));
 
   const filter = (hits: Hit[]) => hits
     .filter((h) => (h.s ?? -1) > 0)
     .sort((a, b) => (b.s ?? 0) - (a.s ?? 0) || a.label.localeCompare(b.label));
 
   if (!q) {
-    const recent = Object.entries(game.towns).sort((a, b) => b[1].t - a[1].t).slice(0, 6).map(([key, kt]) => townHit(key, kt, game));
+    const recent = Object.entries(game.towns)
+      .filter(([key]) => !hiddenTowns.has(key))
+      .sort((a, b) => b[1].t - a[1].t).slice(0, 6).map(([key, kt]) => townHit(key, kt, game));
     return [
       { title: 'Panels', items: panels },
       { title: 'Recent towns', items: recent },

@@ -1,7 +1,7 @@
 // Towns: prices, markets, blueprint workshops, the price journal, rumours, docking & auto-sell.
 import type { Game } from '../engine';
 import { zeroRes } from '../core/constants';
-import type { KnownTown, Mob } from '../core/types';
+import type { KnownTown, Mob, TownIntel, TownPriceRef } from '../core/types';
 import { BIOME, MOD, PART, PARTS, RES_INFO, RES_LIST, Res, TERRAIN_INFO, TIER_DIST, Terrain, biomePriceMul, describeWhere, matchesWhere, partHint } from '../../content/index';
 import { onDiscover } from '../family/index';
 import { meta } from '../family/meta';
@@ -326,12 +326,72 @@ export function recordKnown(g: Game, t: Town) {
   for (const r of RES_LIST) sell[r] = g.townPrice(t, r);
   if (!g.towns[t.key]) { g.stats.townsVisited++; onDiscover(g, 'towns', `${g.seedStr}:${t.key}`, { name: t.name, biome: t.biome }); }
   g.towns[t.key] = { name: t.name, x: t.x, y: t.y, biome: t.biome, sell, t: g.time, stock: g.townStock(t), tier: t.tier, pop: t.pop };
+  // Price data changed: invalidate the cached best-known intel on the next read.
+  g.townsRev++;
+}
+
+/** Best-known buy/sell intel. One pass over `g.towns` keeps the best and second-best
+ * town per resource for sell (highest stored sell price) and buy (lowest buy price,
+ * `Math.ceil(sell * 1.3)`), so "best excluding town X" is O(1). Not saved. */
+export function computeTownIntel(g: Game): TownIntel {
+  const intel: TownIntel = { sell: {} as Record<Res, { best: TownPriceRef | null; second: TownPriceRef | null }>, buy: {} as Record<Res, { best: TownPriceRef | null; second: TownPriceRef | null }> };
+  for (const r of RES_LIST) {
+    intel.sell[r] = { best: null, second: null };
+    intel.buy[r] = { best: null, second: null };
+  }
+  for (const [key, kt] of Object.entries(g.towns)) {
+    for (const r of RES_LIST) {
+      const sellRef: TownPriceRef = { key, name: kt.name, x: kt.x, y: kt.y, price: kt.sell[r] };
+      insertTop2(intel.sell[r], sellRef, (a, b) => b.price - a.price); // highest sell price first
+      const buyRef: TownPriceRef = { key, name: kt.name, x: kt.x, y: kt.y, price: Math.ceil(kt.sell[r] * 1.3) };
+      insertTop2(intel.buy[r], buyRef, (a, b) => a.price - b.price);  // lowest buy price first
+    }
+  }
+  return intel;
+}
+
+function insertTop2(slot: { best: TownPriceRef | null; second: TownPriceRef | null }, ref: TownPriceRef, cmp: (a: TownPriceRef, b: TownPriceRef) => number) {
+  const cur = [slot.best, slot.second].filter((x): x is TownPriceRef => x != null);
+  cur.push(ref);
+  cur.sort(cmp);
+  slot.best = cur[0] ?? null;
+  slot.second = cur[1] ?? null;
+}
+
+export function ensureTownIntel(g: Game): TownIntel {
+  if (g.townIntel == null || g.townIntelRev !== g.townsRev) {
+    g.townIntel = computeTownIntel(g);
+    g.townIntelRev = g.townsRev;
+  }
+  return g.townIntel;
+}
+
+export function bestSellTown(g: Game, r: Res, excludeKey?: string): TownPriceRef | null {
+  const slot = ensureTownIntel(g).sell[r];
+  const best = slot.best;
+  if (!best) return null;
+  return best.key === excludeKey ? slot.second ?? null : best;
+}
+
+export function bestBuyTown(g: Game, r: Res, excludeKey?: string): TownPriceRef | null {
+  const slot = ensureTownIntel(g).buy[r];
+  const best = slot.best;
+  if (!best) return null;
+  return best.key === excludeKey ? slot.second ?? null : best;
 }
 
 export function bestKnown(g: Game, r: Res, excludeKey?: string) {
   let best: (KnownTown & { key: string }) | null = null;
   for (const k in g.towns) { if (k === excludeKey) continue; const kt = g.towns[k]; if (!best || kt.sell[r] > best.sell[r]) best = { ...kt, key: k }; }
   return best;
+}
+
+export function toggleTownPin(g: Game, key: string) {
+  g.townPins = g.townPins.includes(key) ? g.townPins.filter((k) => k !== key) : [...g.townPins, key];
+}
+
+export function toggleTownHide(g: Game, key: string) {
+  g.townHidden = g.townHidden.includes(key) ? g.townHidden.filter((k) => k !== key) : [...g.townHidden, key];
 }
 
 export function sellable(g: Game, r: Res) { return Math.max(0, Math.floor(g.res[r] - Math.max(g.keep[r], goalProtect(g, r)))); }

@@ -5,15 +5,17 @@ import { BIOME, FRAME, GRID_MAX_H, GRID_MAX_W, LOCO, MOD, PART, RESIDENT_ROLES, 
 import { meta, saveMeta } from '../family/meta';
 import { applyOfflineProgress } from './offline';
 import { validGoal } from './vehicle/plan';
+import type { PanelPrefs } from '../core/types';
 
 export function save(g: Game) {
   if ((globalThis as any).__wanderhausNoSave) return;
   const data = {
-    v: 7, gen: meta.generation, seedStr: g.seedStr, coins: g.coins, res: g.res, keep: g.keep, collectCap: g.collectCap, goal: g.goal, seenRes: g.seenRes, gridW: g.gridW, gridH: g.gridH, grid: g.grid,
+    v: 8, gen: meta.generation, seedStr: g.seedStr, coins: g.coins, res: g.res, keep: g.keep, collectCap: g.collectCap, goal: g.goal, seenRes: g.seenRes, gridW: g.gridW, gridH: g.gridH, grid: g.grid,
     loco: g.loco, ownedLocos: g.ownedLocos, frame: g.frame, ownedFrames: g.ownedFrames, known: g.known, locker: g.locker, lockerFrom: g.lockerFrom, gridFrom: g.gridFrom, pins: g.pins, rumors: g.rumors,
     vx: g.v.x, vy: g.v.y, angle: g.v.angle, hp: g.v.hp,
     settings: g.settings, stats: g.stats, towns: g.towns, townSat: g.townSat, autoSellRes: g.autoSellRes, residentMemory: g.residentMemory,
     townWealth: g.townWealth, townMemory: g.townMemory, residentBonds: g.residentBonds,
+    townPins: g.townPins, townHidden: g.townHidden, uiPrefs: g.uiPrefs,
     movers: g.movers, moveOffer: g.moveOffer, departedByTown: g.departedByTown, movedIn: g.movedIn,
     rates: g.rates, mode: g.mode, headingAngle: g.headingAngle, time: g.time, lastSave: Date.now(),
     visited: g.visited, buffs: g.buffs.map((b) => ({ ...b, left: b.until - g.time })),
@@ -81,6 +83,11 @@ export function applySave(g: Game, s: any) {
   g.towns = {};
   if (towns && !Array.isArray(towns)) for (const k in towns) { const kt = towns[k]; g.towns[k] = { ...kt, sell: { ...zeroRes(), ...kt.sell }, stock: kt.stock ?? [] }; }
   g.townSat = s.townSat ?? {};
+  // Best-known town intel is derived; force a rebuild after loading towns.
+  g.townIntel = null; g.townIntelRev = -1;
+  g.townPins = Array.isArray(s.townPins) ? s.townPins.filter((k: unknown) => typeof k === 'string').slice(0, 400) as string[] : [];
+  g.townHidden = Array.isArray(s.townHidden) ? s.townHidden.filter((k: unknown) => typeof k === 'string').slice(0, 400) as string[] : [];
+  g.uiPrefs = cleanPrefs(s.uiPrefs);
   if (s.autoSellRes) for (const r of RES_LIST) if (typeof s.autoSellRes[r] === 'boolean') g.autoSellRes[r] = s.autoSellRes[r];
   g.rates = s.rates ?? {};
   g.mode = s.mode ?? 'forage'; g.headingAngle = s.headingAngle ?? 0;
@@ -210,4 +217,24 @@ export function applySave(g: Game, s: any) {
   }
   if (g.visitor) delete (g.visitor as any).left;
   applyOfflineProgress(g, typeof s.lastSave === 'number' ? s.lastSave : Date.now(), { advanceWorld: true, minSeconds: 60 });
+}
+
+const PREF_STR = ['tab', 'sort', 'query', 'biome', 'tier', 'view', 'cat'] as const;
+const PREF_BOOL = ['unknown', 'pinned', 'recent', 'showHidden'] as const;
+const PREF_NUM = ['minProsperity', 'page'] as const;
+
+/** Copy only known, safe panel-pref fields from an untrusted save blob. */
+function cleanPrefs(raw: any): Record<string, PanelPrefs> {
+  const out: Record<string, PanelPrefs> = {};
+  if (!raw || typeof raw !== 'object') return out;
+  for (const panel of Object.keys(raw).slice(0, 20)) {
+    const p = raw[panel];
+    if (!p || typeof p !== 'object') continue;
+    const clean: PanelPrefs = {};
+    for (const k of PREF_STR) if (typeof p[k] === 'string') clean[k] = String(p[k]).slice(0, 80);
+    for (const k of PREF_BOOL) if (typeof p[k] === 'boolean') clean[k] = p[k];
+    for (const k of PREF_NUM) if (typeof p[k] === 'number' && Number.isFinite(p[k])) clean[k] = Math.max(0, Math.floor(p[k]));
+    out[panel.slice(0, 30)] = clean;
+  }
+  return out;
 }

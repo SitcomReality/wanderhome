@@ -32,6 +32,37 @@ export interface WeaponState { idx: number; def: ModuleDef; cd: number; angle: n
 export interface HarvState { idx: number; def: ModuleDef; cd: number; range: number }
 export interface ProcState { idx: number; def: ModuleDef; t: number; rate: number }
 export interface KnownTown { name: string; x: number; y: number; biome: Terrain; sell: Record<Res, number>; t: number; stock: string[]; tier?: 'hamlet' | 'village' | 'town' | 'city'; pop?: number }
+
+/** Cached best-known price reference for one resource at one town. `price` is the
+ * stored sell price for "best sell", or `Math.ceil(sell * 1.3)` for "best buy". */
+export interface TownPriceRef { key: string; name: string; x: number; y: number; price: number }
+
+/** One pass over `g.towns` computes the best and second-best town per resource for
+ * both sell (highest stored sell price) and buy (lowest buy price), good enough to
+ * answer "best excluding town X" in O(1). Not saved; rebuilt when townsRev bumps. */
+export interface TownIntel {
+  sell: Record<Res, { best: TownPriceRef | null; second: TownPriceRef | null }>;
+  buy: Record<Res, { best: TownPriceRef | null; second: TownPriceRef | null }>;
+}
+
+/** Remembered panel state, persisted with the run save. All fields optional; absent
+ * means "use the default". */
+export interface PanelPrefs {
+  tab?: string;
+  sort?: string;
+  query?: string;
+  biome?: string;
+  tier?: string;
+  minProsperity?: number;
+  unknown?: boolean;
+  pinned?: boolean;
+  recent?: boolean;
+  showHidden?: boolean;
+  page?: number;
+  view?: string;
+  cat?: string;
+}
+
 export interface Rumor { id: number; text: string; partId: string; where: string; t: number }
 
 /** What the house is currently gathering for. Costs are derived from content, never saved. */

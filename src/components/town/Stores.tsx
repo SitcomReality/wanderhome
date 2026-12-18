@@ -136,13 +136,14 @@ export function Stores({ game, onClose }: { game: Game; onClose: () => void }) {
           <thead className="text-left text-[10px] uppercase tracking-wider text-stone-500">
             <tr>
               <th className="py-1">Resource</th><th>Have</th><th>Lock</th><th>Collect up to</th><th>Plan</th><th className="text-center">Auto-sell</th><th>Sellable</th>
-              {game.docked && <th>Here</th>}<th>Best known</th><th>Where to find</th>
+              {game.docked && <th>Here</th>}<th>Best known · sell / buy</th><th>Where to find</th>
             </tr>
           </thead>
           <tbody>
             {seen.map((r) => {
               const info = RES_INFO[r];
-              const best = game.bestKnown(r);
+              const bestSell = game.bestSell(r);
+              const bestBuy = game.bestBuy(r);
               const rate = (game.rates[r] ?? 0) * 60;
               const have = Math.floor(game.res[r]);
               const target = needs[r] ?? 0;
@@ -171,12 +172,25 @@ export function Stores({ game, onClose }: { game: Game; onClose: () => void }) {
                   <td className="tabular-nums text-stone-400">{game.autoSellRes[r] ? game.sellable(r) : '—'}</td>
                   {game.docked && <td className="tabular-nums text-stone-200">{game.townPrice(game.docked, r).toFixed(1)}</td>}
                   <td className="text-[11px] text-stone-400">
-                    {best ? (
-                      <span>
-                        {best.sell[r].toFixed(1)} @ {best.name}
-                        <button className="ml-1 rounded bg-sky-400/20 px-1 text-sky-200 hover:bg-sky-400/40" onClick={() => { game.setWaypoint(best.x, best.y); onClose(); }}>go</button>
-                      </span>
-                    ) : '—'}
+                    <div className="flex flex-col items-start gap-1">
+                      {bestSell ? (
+                        <button type="button"
+                          title={`Best known place to sell ${info.name}: ${bestSell.price.toFixed(1)} at ${bestSell.name}`}
+                          onClick={() => { game.setWaypoint(bestSell.x, bestSell.y); onClose(); }}
+                          className="inline-flex items-center gap-1 whitespace-nowrap rounded-md border border-emerald-300/20 bg-emerald-400/10 px-1.5 py-[1px] text-[10px] font-semibold text-emerald-200 transition hover:bg-emerald-400/20">
+                          Sell {bestSell.price.toFixed(1)} @ {bestSell.name}
+                        </button>
+                      ) : null}
+                      {bestBuy ? (
+                        <button type="button"
+                          title={`Best known place to buy ${info.name}: ${bestBuy.price} at ${bestBuy.name}`}
+                          onClick={() => { game.setWaypoint(bestBuy.x, bestBuy.y); onClose(); }}
+                          className="inline-flex items-center gap-1 whitespace-nowrap rounded-md border border-sky-300/20 bg-sky-400/10 px-1.5 py-[1px] text-[10px] font-semibold text-sky-200 transition hover:bg-sky-400/20">
+                          Buy {bestBuy.price} @ {bestBuy.name}
+                        </button>
+                      ) : null}
+                      {!bestSell && !bestBuy && '—'}
+                    </div>
                   </td>
                   <td className="max-w-[220px] text-[11px] text-stone-500">{info.found}</td>
                 </tr>
