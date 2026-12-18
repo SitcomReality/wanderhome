@@ -86,30 +86,8 @@ I did **not** add search/filter/virtualization/journal grouping — those are la
 
 ## Suggested UI overhaul for long/infinite saves
 
-The user also asked for direction if the problem is "the UI becoming filled and overloaded." The fixes above address the *speed* problem; the *overload* problem (200 towns, 75 blueprints, endless scrolling) is a design issue worth a separate pass. Suggested directions, smallest to largest:
-
-### A. Journal (travel journal / town panel)
-
-1. **Search + filter.** A filter bar on the journal: by name, biome, tier, wealth, "has blueprints I don't know", "pinned", "visited recently". Cut 200 rows down to the relevant dozen.
-2. **Sort by more than distance.** Currently sorted by distance only. Add recency (last visit), wealth/prosperity, and alphabetical.
-3. **Group by region.** Instead of one flat table, group towns under their region/band so the list is scannable.
-4. **Persistent "best buy/sell" per resource.** Precompute (in the sim, not the UI) the best known buy/sell town for each resource and show it as a chip on the resource row — removes the per-cell scan entirely and gives the player actionable info at a glance.
-5. **Pin-to-journal / hide towns.** Let the player hide towns they're done with, and pin the ones they trade with regularly.
-
-### B. Workshop / parts (building the vehicle)
-
-1. **Pin a part to the workbench.** Instead of picking from the side panel then clicking a cell, let the player "pin" a part so it stays selected across cells (place multiple copies without re-picking).
-2. **Quick-build / ghost placement.** Show a ghost of the picked part under the cursor and highlight valid cells; clicking commits. Reduces the pick→click→pick→click loop.
-3. **Categorized, searchable parts.** 75 parts is a lot to scroll. Keep the category tabs but add a search/filter and a "recently built" row.
-4. **Build plan integration.** The "Plan" feature (gather missing resources) should be discoverable from the part card itself (already there via 🎯) — make planned parts visually distinct in the grid.
-5. **Install-count badges.** Show how many of each part are installed directly on the part card (already added via `counts`).
-
-### C. Global / cross-panel
-
-1. **Command palette (K / Ctrl+K).** Search towns, parts, resources, and blueprints from anywhere; pressing Enter sets a waypoint or opens the relevant panel.
-2. **Remembered filters per panel.** The journal and workshop should remember the last filter/tab so returning players don't re-filter every time.
-3. **Lazy / virtualized long lists.** If the journal or blueprint list grows beyond a few hundred entries, virtual-scroll so only visible rows render.
-
-### Priority recommendation
-
-Fix the *speed* first (done above). Then tackle the journal with **search + region grouping** (the biggest pain point at ~200 towns) and the workshop with **search + pin-to-place** (the biggest pain point at ~75 blueprints). Those two give the most "satisfying and intuitive" return for the build/expand loop.
+The fixes above address the *speed* problem. The remaining *overload* problem — 200 towns,
+75 blueprints and endless scrolling — is a design issue. Its suggestions, including parts
+that remained incomplete when this note was written, have been moved into the consolidated
+[Next update plan](next-update.md), Workstream 4. Keep this document as the diagnosis and
+record of the performance fixes.

@@ -1,3 +1,10 @@
+> **Status note.** This is a historical critique and proposal. Much of its terrain,
+> settlement-layout, resident-routine and nomadic-loop work has since been implemented
+> (see [gameplay.md](gameplay.md)). Any ideas that are still to-do, including the
+> blue-sky section and the remaining phased items, now live in the single
+> [Next update plan](next-update.md). Do not treat the suggestions below as a current
+> backlog; use the plan for planned work.
+
 This is a great moment to do a structural critique—the core art direction (tiny procedural people with tools, cozy vehicle grid, warm lighting, gentle humor) already has real charm, and almost every visual or gameplay friction you noticed traces back to a few specific mathematical and architectural choices in the current prototype.
 
 Below is a code-grounded breakdown of **why** each issue is happening, followed by concrete fixes ranging from clean technical upgrades to full-scale design overhauls and more esoteric ideas.
@@ -172,54 +179,9 @@ Right now, several subtle systems in the code actively pull the player *backward
 
 ---
 
-## 5. Esoteric, Novel & Bold Ideas (Blue-Sky Brainstorm)
+## 5–6. Blue-sky ideas and phased order
 
-Since everything is still open to radical redesign, here are some less conventional directions that could make Wanderhome feel genuinely singular:
-
-### A. "The Vehicle as a Tiny Living Diorama" (Interior vs. Exterior Scale Trick)
-- Right now the vehicle is a flat top-down grid of icons, while buildings and trees are drawn in 3/4 oblique front-view. That perspective clash is part of why the vehicle looks huge and pasted-on next to houses.
-- **Idea:** Give the vehicle a subtle **cozy cutaway / shadow-box depth** (wooden side-walls, a tiny chimney puffing from the furnace cell, a warm window glow, a cat curling up on whichever comfort module is warmest, passengers sitting on benches, tiny conveyor sparks moving between processor cells!). When parked at night, a warm awning could even unfurl on the side facing a town gate. Making the vehicle visually *even richer* as a miniature self-contained ecosystem reinforces "this tank IS my home."
-
-### B. "Caravan Waystations" Instead of Full Cities (or Layered Settlement Types)
-- What if not every human place is a miniature town? Diversify human presence across the wilderness into **4 completely different archetypes** instead of 4 sizes of the same radial template:
-  1. **Roadside Shrines / Tea Carts / Toll Bridges** (1–2 people, a lantern, a kettle, a bench—tiny cozy micro-stops that take almost no map space).
-  2. **Linear Ribbon Villages** (a curving lane of 5–7 varied cottages, a garden, a bridge/well, people walking up and down the lane).
-  3. **Industrial/Biome Outposts** (a Timber Mill in the forest with a log flume, a Salt-Harvesting Camp on the flats, a Crystal Observatory in the Prism Fields, a Lighthouse Dock on the coast—each visually unique to its biome!).
-  4. **Grand Waystation Cities** (rare, sprawling walled marketplaces with a dedicated **Rolling-Home Caravan Pad** right outside the gate, bustling with *other* parked NPC carts and travelers!).
-
-### C. "Other Wanderers on the Road" (Ambient Nomadic Life)
-- If the player lives in a cozy mobile factory-home, what if there are **rare NPC wanderers** out in the world too?
-  - A tiny donkey-pulled spice cart plodding along a country road; a retired rival rolling-house parked by a scenic overlook (you can honk to trade rumors or postcards!); a mail-runner jogging between two villages.
-  - Because the world is huge and biomes are wide, occasionally crossing paths with another traveler makes the endless wilderness feel magically inhabited *without* cluttering it with settlements.
-
-### D. "Seasons & Weather Fronts Across Space" (Spatial Weather)
-- Instead of only a global day/night clock, let slow-moving **weather bands** (passing rain showers, fog banks, sunbreaks, snow squalls) drift across the map. Seeing rain patter on your vehicle's roof while passing a village whose residents duck under awnings or open tiny umbrellas makes *the act of traveling* feel deeply cozy and atmospheric.
-
-### E. "Postcard Horizon / Journey Ribbon" Instead of a Static Town Spreadsheet
-- Right now, `TownPanel`'s **Journal** tab is a big sortable spreadsheet of up to hundreds of visited towns—which implicitly encourages optimizing return trips.
-- Imagine replacing or augmenting it with a **Journey Strip / Scrapbook Timeline**: a horizontal illustrated ribbon of your continuous voyage (`Meadows → Vespermoor → Pine Taiga → Rustfell → Prism Fields → Cindermoor → …`) showing where you've been, which companions rode with you on each leg, and what biomes lie ahead. It subtly reframes the whole game from "managing a local trade map" to "writing the story of an endless road trip."
-
-### F. "Biome-Driven Terrain Geometry" (Non-Uniform World Topology)
-- Right now every biome is a flat isotropic blob from the same `fbm` recipe.
-- What if elevation/climate also created **rivers** (thin winding shallow-water ribbons flowing toward deep sea, crossed by little wooden bridges where roads meet them!) and **mountain passes**? Bridges and river crossings become natural places where hamlets and mills cluster—instantly giving settlements a *geographic reason to exist* instead of sitting randomly on flat noise!
-
----
-
-## 6. Suggested Phased Order (If You Decide to Tackle These)
-
-If you want maximum visual and feel payoff without getting bogged down in a monolithic rewrite all at once, these changes stack cleanly in order:
-
-1. **Phase 1 — Terrain & Biome Beauty ([world.ts](<src/game/world/world.ts>), [textures.ts](<src/game/world/textures.ts>)):**
-   - Corner-interpolated continuous climate/elevation + domain-warped dithering at biome seams.
-   - Replace 1px TV-static specks with organic tiny tufts/clusters + ecotone node jitter.
-   - Stretch biome noise wavelengths (`~2.5×`) so biomes feel like real regions, not cramped tiles.
-2. **Phase 2 — Settlement Layout & Scale Overhaul ([settlement/](<src/game/world/settlement/>), [townArt.ts](<src/game/art/world/townArt.ts>), [worldRender.ts](<src/game/render/worldRender.ts>)):**
-   - Kill the radial spoke-and-ring spiderweb; replace with tiered organic templates (clearing → curved High Street → market square + clustered blocks → walled district + caravan pad).
-   - Opaque two-pass curved roads, varied building footprints (bakery, workshop, inn, cottages with yards/trees inside town), Y-sorted residents/buildings, and fix the overlapping double-watchtower bug.
-   - Increase `REGION` spacing (`40 → 90–120+`) so larger, richer towns feel like memorable discoveries rather than clutter.
-3. **Phase 3 — Living Streets ([residents/](<src/game/sim/residents/>)):**
-   - Convert static work spots into visible street errands & patrol loops (couriers going door-to-door, watch patrolling, bakers/gardeners hauling between shop/well/market).
-4. **Phase 4 — Nomadic Loop Rebalance ([driving.ts](<src/game/sim/vehicle/driving.ts>), [navigation.ts](<src/game/sim/vehicle/navigation.ts>), [towns.ts](<src/game/sim/towns.ts>), [residents/](<src/game/sim/residents/>)):**
-   - Forward-biased autopilot & trade-town selection, forward-pointing Moving Day / hitchhiker quests ("take me to a coastal town / anywhere warmer"), recurring traveling NPCs, and single-visit town celebrations + traveling reputation so you never feel pressured to turn back.
-
-If any particular pillar—like prototyping the dithered biome shader, designing the new organic settlement generator, or sketching out the nomadic autopilot/hitchhiker loop—jumps out as what you want to explore deeper next, we can drill right into the details and algorithms for it.
+The blue-sky ideas that were sketched here and any remaining phased items have been
+consolidated into the [Next update plan](next-update.md), Workstream 5. The earlier phases
+in this document (terrain, settlement layouts, resident routines and the forward-facing
+nomadic loop) are reflected in the current gameplay documentation and code.

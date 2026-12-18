@@ -68,6 +68,7 @@ Detailed docs live in [`docs/`](docs/):
 - [`docs/testing.md`](docs/testing.md) — build, harness, scenario tests
 - [`docs/saves.md`](docs/saves.md) — save keys, migrations, offline time
 - [`docs/gameplay.md`](docs/gameplay.md) — systems and design rules
+- [`docs/next-update.md`](docs/next-update.md) — consolidated plan for the next update
 
 Coding agents should start at [`AGENTS.md`](AGENTS.md).
 

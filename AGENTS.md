@@ -38,6 +38,7 @@ node ../webgame-tools/bin/webgame-harness.mjs run --scenario test/firsts.mjs
 | Save keys, versions, migrations, offline time | [docs/saves.md](docs/saves.md) |
 | Game systems and design rules | [docs/gameplay.md](docs/gameplay.md) |
 | Adding or editing game content | [src/content/MODDING.md](src/content/MODDING.md) |
+| Planned work / next update | [docs/next-update.md](docs/next-update.md) |
 
 ## Non-negotiables
 
