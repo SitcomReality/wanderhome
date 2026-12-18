@@ -43,7 +43,13 @@ export interface BiomeDef {
   ground: GroundId;
   /** free-form tags. Shops and landmarks can target '#tag' instead of listing biome ids. */
   tags?: string[];
-  texture: { style: TextureStyle; /** [hex color, chance per pixel] */ specks?: [string, number][] };
+  texture: {
+    style: TextureStyle;
+    /** [hex color, chance per pixel] — legacy 1px noise specks, superseded by motifs. */
+    specks?: [string, number][];
+    /** Clustered organic motifs (grass blades, snow drifts, pebble flecks...) drawn instead of 1px noise. */
+    motifs?: { color: string; chance: number; shape: 'dot' | 'blade' | 'fleck' | 'drift'; size: number; salt: number }[];
+  };
   nodes: NodeSpawn[];
   /** resources this biome's towns buy cheaply / pay a premium for */
   goods?: { cheap: ResId[]; dear: ResId[] };
