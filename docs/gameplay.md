@@ -132,7 +132,8 @@ also pull in the inputs for any installed processor that makes them.
 | Driving and navigation | engine power, throttle, autopilot target choice, stuck recovery, trade runs | `game/sim/vehicle/driving.ts`, `game/sim/vehicle/navigation.ts` |
 | Harvest | edge tools hit nodes; drops, magnets, and processing chains | `game/sim/harvest.ts` |
 | Combat | weapons, projectiles, critters, damage, temporary breakdowns | `game/sim/weapons.ts`, `critters.ts` |
-| Towns and trade | docking, prices, stock, blueprints, rumours, auto-sell | `game/sim/towns.ts` |
+| Towns and trade | docking, prices, stock, blueprints (town "Blueprints" tab), rumours, auto-sell | `game/sim/towns.ts` |
+| Work orders | fit a known part at a chosen site in one town visit: quote missing materials, buy here / gather the rest, atomic buy-missing-and-fit | `game/sim/vehicle/workOrder.ts`, `game/sim/vehicle/plan.ts` |
 | Town watch | static town defenses, safe zones, no spawns near settlements | `game/sim/towns.ts` |
 | Settlements & residents | procedural towns, path networks, local architecture, schedules, traits, memories, cats and moving day | `game/world/settlement/`, `game/sim/residents/` |
 | Parking | timed stops, waypoint arrivals, town browsing | `game/sim/vehicle/rest.ts` |
