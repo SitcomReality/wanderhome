@@ -63,10 +63,11 @@ src/
   App.tsx                   owns the live Game, title state, open modal; composes screens
   index.css                 Tailwind import + global keyframes
   app/                      session plumbing
-    bootGame.ts               load/migrate save or create a preview world
+    bootGame.ts               load/migrate save or create a preview world; debug seed pin
     useGameLoop.ts            rAF loop, canvas resize, __APP_READY__ hook
     useSessionKeeper.ts       200 ms UI tick, autosave, visibility/offline handling
     useHotkeys.ts             menu keys + movement/action forwarding
+    debugHooks.ts             ?debug=1 probes: frame pacing, sprite cache, lighting layers, chunk bakes, sky state
   content/                  ALL game data; plain typed lists (see content/MODDING.md)
     types.ts                  content interfaces
     registry.ts               lookup tables, validation, registerContent()
@@ -130,9 +131,12 @@ src/
     render/                   per-frame drawing
       worldRender.ts            world, nodes, towns, residents, effects
       vehicleRender.ts          the house and parts
+      lighting.ts               reusable lightmap/beam canvases and budget rules
       minimap.ts                minimap canvas
     art/                      procedural drawings, no assets
       primitives.ts             low-level shapes
+      palette.ts                scale calibration, material tokens, visual sky model
+      spriteCache.ts            bounded LRU code-drawn sprites and silhouette masks
       world/                    nodeArt.ts, landmarkArt.ts, mobArt.ts, townArt.ts, residentArt.ts, catArt.ts
       vehicle/                  houseArt.ts, locoArt.ts, frameArt.ts, turretArt.ts, avatarArt.ts, moduleArt.ts
       ui/                       partIcon.ts, postcardArt.ts

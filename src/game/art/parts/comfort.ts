@@ -1,6 +1,17 @@
 // Artwork for comfort parts, keyed by part id (or ModuleDef.art). Drawn in a 9×9 cell centred on (0,0).
-import { TAU, circ, line, ring, rr } from '../primitives';
+import { C, TAU, circ, line, ring, rr } from '../primitives';
 import type { PartArtFn } from './types';
+
+/** Static stone hearth body: cached by the vehicle renderer. */
+const hearthBody = (ctx: C) => {
+  circ(ctx, 0, 0, 4, '#6a6a6a'); for (let i = 0; i < 8; i++) { const a = i / 8 * TAU; circ(ctx, Math.cos(a) * 3.2, Math.sin(a) * 3.2, 1.1, i % 2 ? '#8a8a8a' : '#7a7a7a'); }
+  circ(ctx, 0, 0, 2.2, '#2b2320');
+};
+
+/** Animated hearth fire: always procedural, drawn over the cached body. */
+const hearthFire = (ctx: C, t: number) => {
+  for (let i = 0; i < 4; i++) { const f = Math.sin(t * 10 + i * 2) * 0.4; circ(ctx, Math.cos(i * 1.7) * 0.8, Math.sin(i * 1.7) * 0.8, 1 + f, i % 2 ? '#ff9f43' : '#ffd166'); }
+};
 
 export const COMFORT_ART: Record<string, PartArtFn> = {
   plant: (ctx, t) => {
@@ -30,11 +41,7 @@ export const COMFORT_ART: Record<string, PartArtFn> = {
     line(ctx, 0, -3.2, 0, 3.2, '#8a6a4a', 0.6); line(ctx, -3.2, 0, 3.2, 0, '#8a6a4a', 0.6);
     circ(ctx, 2.5, 2.5, 0.7, '#4a7a3a'); circ(ctx, 2.5, 3, 0.4, '#c0603a');
   },
-  hearth: (ctx, t) => {
-    circ(ctx, 0, 0, 4, '#6a6a6a'); for (let i = 0; i < 8; i++) { const a = i / 8 * TAU; circ(ctx, Math.cos(a) * 3.2, Math.sin(a) * 3.2, 1.1, i % 2 ? '#8a8a8a' : '#7a7a7a'); }
-    circ(ctx, 0, 0, 2.2, '#2b2320');
-    for (let i = 0; i < 4; i++) { const f = Math.sin(t * 10 + i * 2) * 0.4; circ(ctx, Math.cos(i * 1.7) * 0.8, Math.sin(i * 1.7) * 0.8, 1 + f, i % 2 ? '#ff9f43' : '#ffd166'); }
-  },
+  hearth: (ctx, t) => { hearthBody(ctx); hearthFire(ctx, t); },
   library: (ctx) => {
     rr(ctx, -4, -4, 8, 8, 0.6, '#5a3a20');
     const cols = ['#c0392b', '#2980b9', '#27ae60', '#f39c12', '#8e44ad', '#16a085', '#d35400'];
@@ -80,3 +87,5 @@ export const COMFORT_ART: Record<string, PartArtFn> = {
     ring(ctx, 0, 0, 2, 'rgba(255,255,255,0.25)', 0.3);
   },
 };
+
+export { hearthBody, hearthFire };

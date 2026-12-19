@@ -2,10 +2,104 @@
 import type { ResNode } from '../../world/world';
 import { NODE } from '../../../content/index';
 import { drawShadow } from '../primitives';
+import { getSprite, drawSprite } from '../spriteCache';
 
 type C = CanvasRenderingContext2D;
 const TAU = Math.PI * 2;
 const circle = (ctx: C, x: number, y: number, r: number, color: string) => { ctx.fillStyle = color; ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.fill(); };
+
+/** Stamp a static node body from the bounded sprite cache; false means fall back to live drawing. */
+function stampNode(
+  ctx: C, key: string, s: number, variant: string,
+  w: number, h: number, ax: number, ay: number,
+  draw: (c: C) => void, x: number, y: number, mask: boolean,
+): boolean {
+  const entry = getSprite(`node:${key}:${Math.round(s * 20)}:${variant}`, w, h, ax, ay, draw, mask);
+  if (!entry) return false;
+  drawSprite(ctx, entry, x, y);
+  return true;
+}
+
+// Static bodies are shared by the cached path and the fallback, so a cache miss is visually identical.
+function drawTreeNode(ctx: C, x: number, y: number, s: number, c: string[], seedv: number) {
+  ctx.fillStyle = c[0]; ctx.fillRect(x - 1, y - 5 * s, 2, 5 * s + 1);
+  circle(ctx, x - 3 * s, y - 7 * s, 4 * s, c[1]); circle(ctx, x + 3 * s, y - 7 * s, 4 * s, c[1]);
+  circle(ctx, x, y - 10 * s, 5 * s, c[2]); circle(ctx, x - 1.5 * s, y - 11.5 * s, 2.2 * s, c[3]);
+  if (c[4] && seedv > 0.75) { circle(ctx, x + 2 * s, y - 8 * s, 0.9, c[4]); circle(ctx, x - 2 * s, y - 9 * s, 0.9, c[4]); }
+}
+
+function drawBigtreeBody(ctx: C, x: number, y: number, s: number, c: string[]) {
+  ctx.fillStyle = c[0]; ctx.fillRect(x - 2, y - 8 * s, 4, 8 * s + 1);
+  circle(ctx, x - 5 * s, y - 11 * s, 6 * s, c[1]); circle(ctx, x + 5 * s, y - 11 * s, 6 * s, c[1]);
+  circle(ctx, x, y - 15 * s, 7 * s, c[2]); circle(ctx, x - 2 * s, y - 17 * s, 3 * s, c[3]);
+}
+
+function drawBigtreeGlow(ctx: C, x: number, y: number, s: number, c: string[], seedv: number, t: number) {
+  if (!c[4]) return;
+  const gl = 0.5 + 0.5 * Math.sin(t * 2 + seedv * 5);
+  ctx.globalAlpha = 0.6 + gl * 0.4; ctx.fillStyle = c[4]; ctx.fillRect(x - 1, y - 5 * s, 2, 2); ctx.globalAlpha = 1;
+}
+
+function drawPineBody(ctx: C, x: number, y: number, s: number, c: string[]) {
+  ctx.fillStyle = c[0]; ctx.fillRect(x - 1, y - 3 * s, 2, 3 * s + 1);
+  for (let i = 0; i < 3; i++) {
+    const w = (6 - i * 1.6) * s, yy = y - 3 * s - i * 4 * s;
+    ctx.fillStyle = i % 2 ? c[2] : c[1];
+    ctx.beginPath(); ctx.moveTo(x - w, yy); ctx.lineTo(x + w, yy); ctx.lineTo(x, yy - 6 * s); ctx.fill();
+    if (c[3]) { ctx.fillStyle = c[3]; ctx.fillRect(x - w * 0.5, yy - 1.2, w, 1); }
+  }
+}
+
+function drawDeadBody(ctx: C, x: number, y: number, s: number, c: string[], seedv: number) {
+  ctx.strokeStyle = c[0]; ctx.lineWidth = 1.6; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x, y - 10 * s);
+  ctx.moveTo(x, y - 6 * s); ctx.lineTo(x - 4 * s, y - 9 * s);
+  ctx.moveTo(x, y - 8 * s); ctx.lineTo(x + 3.5 * s, y - 11 * s); ctx.stroke();
+  if (c[1] && seedv > 0.6) circle(ctx, x - 4 * s, y - 9.5 * s, 1.2, c[1]);
+}
+
+function drawBushBody(ctx: C, x: number, y: number, s: number, c: string[]) {
+  circle(ctx, x - 2 * s, y - 2 * s, 2.6 * s, c[0]); circle(ctx, x + 2 * s, y - 2 * s, 2.6 * s, c[0]);
+  circle(ctx, x, y - 3.5 * s, 3 * s, c[1]);
+  ctx.fillStyle = c[2]; ctx.fillRect(x - 2, y - 4, 1, 1); ctx.fillRect(x + 1, y - 3, 1, 1); ctx.fillRect(x, y - 6, 1, 1);
+}
+
+function drawCactusBody(ctx: C, x: number, y: number, s: number, c: string[], seedv: number) {
+  ctx.fillStyle = c[0];
+  ctx.fillRect(x - 1.5 * s, y - 10 * s, 3 * s, 10 * s);
+  ctx.fillRect(x - 4.5 * s, y - 7 * s, 2 * s, 4 * s); ctx.fillRect(x - 4.5 * s, y - 4 * s, 3.5 * s, 1.5 * s);
+  ctx.fillRect(x + 2.5 * s, y - 8.5 * s, 2 * s, 4 * s); ctx.fillRect(x + 1 * s, y - 5.5 * s, 3.5 * s, 1.5 * s);
+  ctx.fillStyle = c[1]; ctx.fillRect(x - 0.6 * s, y - 9.5 * s, 0.8, 8 * s);
+  if (seedv > 0.7) circle(ctx, x, y - 10.5 * s, 1.3, c[2]);
+}
+
+function drawRockBody(ctx: C, x: number, y: number, s: number, c: string[]) {
+  ctx.fillStyle = c[0];
+  ctx.beginPath(); ctx.moveTo(x - 5 * s, y); ctx.lineTo(x - 4 * s, y - 4 * s); ctx.lineTo(x - 1 * s, y - 6 * s);
+  ctx.lineTo(x + 3 * s, y - 5 * s); ctx.lineTo(x + 5 * s, y - 1 * s); ctx.lineTo(x + 4 * s, y); ctx.fill();
+  ctx.fillStyle = c[1];
+  ctx.beginPath(); ctx.moveTo(x - 4 * s, y - 4 * s); ctx.lineTo(x - 1 * s, y - 6 * s); ctx.lineTo(x + 1 * s, y - 3 * s); ctx.lineTo(x - 2 * s, y - 2 * s); ctx.fill();
+  if (c[2]) {
+    ctx.fillStyle = c[2];
+    ctx.fillRect(x - 2 * s, y - 3 * s, 1.5, 1.5); ctx.fillRect(x + 2 * s, y - 2 * s, 1.5, 1.5); ctx.fillRect(x + 0.5 * s, y - 4.5 * s, 1.2, 1.2);
+    if (c[3]) { ctx.fillStyle = c[3]; ctx.fillRect(x - 2 * s, y - 3 * s, 0.6, 0.6); ctx.fillRect(x + 2.4 * s, y - 1.6 * s, 0.7, 0.7); }
+  }
+}
+
+function drawRuinBody(ctx: C, x: number, y: number, s: number) {
+  ctx.fillStyle = '#7a5c48'; ctx.fillRect(x - 5 * s, y - 4 * s, 4 * s, 4 * s);
+  ctx.fillStyle = '#8f9aa1'; ctx.fillRect(x - 1 * s, y - 6 * s, 2.5 * s, 6 * s);
+  ctx.fillStyle = '#b5651d'; ctx.fillRect(x + 2 * s, y - 2.5 * s, 4 * s, 2.5 * s);
+  ctx.fillStyle = '#cfd8dc'; ctx.fillRect(x - 0.5 * s, y - 6 * s, 1, 1); ctx.fillRect(x + 3 * s, y - 2.5 * s, 1.5, 0.8);
+}
+
+function drawSkullBody(ctx: C, x: number, y: number, s: number, c: string[]) {
+  ctx.strokeStyle = c[0]; ctx.lineWidth = 1.2;
+  for (let i = 0; i < 4; i++) { ctx.beginPath(); ctx.arc(x + 2 * s + i * 1.6 * s, y - 1, 3 * s, Math.PI * 1.05, Math.PI * 1.95); ctx.stroke(); }
+  ctx.fillStyle = c[0]; ctx.beginPath(); ctx.ellipse(x - 3 * s, y - 3 * s, 3.4 * s, 2.8 * s, 0, 0, TAU); ctx.fill();
+  ctx.fillRect(x - 5 * s, y - 2 * s, 4 * s, 2 * s);
+  circle(ctx, x - 4.2 * s, y - 3.4 * s, 0.9 * s, c[1]); circle(ctx, x - 2 * s, y - 3.4 * s, 0.9 * s, c[1]);
+}
 
 export function drawNode(ctx: C, n: ResNode, t: number) {
   const d = NODE[n.kind];
@@ -16,31 +110,24 @@ export function drawNode(ctx: C, n: ResNode, t: number) {
   switch (d.shape) {
     case 'tree': {
       drawShadow(ctx, x, y + 1, 6 * s, 2.5 * s);
-      ctx.fillStyle = c[0]; ctx.fillRect(x - 1, y - 5 * s, 2, 5 * s + 1);
-      circle(ctx, x - 3 * s, y - 7 * s, 4 * s, c[1]); circle(ctx, x + 3 * s, y - 7 * s, 4 * s, c[1]);
-      circle(ctx, x, y - 10 * s, 5 * s, c[2]); circle(ctx, x - 1.5 * s, y - 11.5 * s, 2.2 * s, c[3]);
-      if (c[4] && n.seedv > 0.75) { circle(ctx, x + 2 * s, y - 8 * s, 0.9, c[4]); circle(ctx, x - 2 * s, y - 9 * s, 0.9, c[4]); }
+      const fruit = c[4] && n.seedv > 0.75 ? 'fruit' : 'plain';
+      if (!stampNode(ctx, n.kind, s, fruit, 15 * s, 17 * s, 7.5 * s, 15.5 * s, (cc) => drawTreeNode(cc, 0, 0, s, c, n.seedv), x, y, true)) {
+        drawTreeNode(ctx, x, y, s, c, n.seedv);
+      }
       break;
     }
     case 'bigtree': {
       drawShadow(ctx, x, y + 1, 10 * s, 4 * s);
-      ctx.fillStyle = c[0]; ctx.fillRect(x - 2, y - 8 * s, 4, 8 * s + 1);
-      circle(ctx, x - 5 * s, y - 11 * s, 6 * s, c[1]); circle(ctx, x + 5 * s, y - 11 * s, 6 * s, c[1]);
-      circle(ctx, x, y - 15 * s, 7 * s, c[2]); circle(ctx, x - 2 * s, y - 17 * s, 3 * s, c[3]);
-      if (c[4]) {
-        const gl = 0.5 + 0.5 * Math.sin(t * 2 + n.seedv * 5);
-        ctx.globalAlpha = 0.6 + gl * 0.4; ctx.fillStyle = c[4]; ctx.fillRect(x - 1, y - 5 * s, 2, 2); ctx.globalAlpha = 1;
+      if (!stampNode(ctx, n.kind, s, '', 23 * s, 24 * s, 11.5 * s, 22.5 * s, (cc) => drawBigtreeBody(cc, 0, 0, s, c), x, y, true)) {
+        drawBigtreeBody(ctx, x, y, s, c);
       }
+      drawBigtreeGlow(ctx, x, y, s, c, n.seedv, t);
       break;
     }
     case 'pine': {
       drawShadow(ctx, x, y + 1, 5 * s, 2 * s);
-      ctx.fillStyle = c[0]; ctx.fillRect(x - 1, y - 3 * s, 2, 3 * s + 1);
-      for (let i = 0; i < 3; i++) {
-        const w = (6 - i * 1.6) * s, yy = y - 3 * s - i * 4 * s;
-        ctx.fillStyle = i % 2 ? c[2] : c[1];
-        ctx.beginPath(); ctx.moveTo(x - w, yy); ctx.lineTo(x + w, yy); ctx.lineTo(x, yy - 6 * s); ctx.fill();
-        if (c[3]) { ctx.fillStyle = c[3]; ctx.fillRect(x - w * 0.5, yy - 1.2, w, 1); }
+      if (!stampNode(ctx, n.kind, s, '', 13 * s, 19 * s, 6.5 * s, 17.5 * s, (cc) => drawPineBody(cc, 0, 0, s, c), x, y, true)) {
+        drawPineBody(ctx, x, y, s, c);
       }
       break;
     }
@@ -60,18 +147,17 @@ export function drawNode(ctx: C, n: ResNode, t: number) {
     }
     case 'dead': {
       drawShadow(ctx, x, y + 1, 4 * s, 1.5 * s);
-      ctx.strokeStyle = c[0]; ctx.lineWidth = 1.6; ctx.lineCap = 'round';
-      ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x, y - 10 * s);
-      ctx.moveTo(x, y - 6 * s); ctx.lineTo(x - 4 * s, y - 9 * s);
-      ctx.moveTo(x, y - 8 * s); ctx.lineTo(x + 3.5 * s, y - 11 * s); ctx.stroke();
-      if (c[1] && n.seedv > 0.6) circle(ctx, x - 4 * s, y - 9.5 * s, 1.2, c[1]);
+      const berry = c[1] && n.seedv > 0.6 ? 'berry' : 'plain';
+      if (!stampNode(ctx, n.kind, s, berry, 13 * s, 15 * s, 6.5 * s, 13.5 * s, (cc) => drawDeadBody(cc, 0, 0, s, c, n.seedv), x, y, true)) {
+        drawDeadBody(ctx, x, y, s, c, n.seedv);
+      }
       break;
     }
     case 'bush': {
       drawShadow(ctx, x, y + 1, 4 * s, 1.5 * s);
-      circle(ctx, x - 2 * s, y - 2 * s, 2.6 * s, c[0]); circle(ctx, x + 2 * s, y - 2 * s, 2.6 * s, c[0]);
-      circle(ctx, x, y - 3.5 * s, 3 * s, c[1]);
-      ctx.fillStyle = c[2]; ctx.fillRect(x - 2, y - 4, 1, 1); ctx.fillRect(x + 1, y - 3, 1, 1); ctx.fillRect(x, y - 6, 1, 1);
+      if (!stampNode(ctx, n.kind, s, '', 10 * s, 8.5 * s, 5 * s, 7.25 * s, (cc) => drawBushBody(cc, 0, 0, s, c), x, y, false)) {
+        drawBushBody(ctx, x, y, s, c);
+      }
       break;
     }
     case 'flower': {
@@ -95,12 +181,10 @@ export function drawNode(ctx: C, n: ResNode, t: number) {
     }
     case 'cactus': {
       drawShadow(ctx, x, y + 1, 3.5 * s, 1.5 * s);
-      ctx.fillStyle = c[0];
-      ctx.fillRect(x - 1.5 * s, y - 10 * s, 3 * s, 10 * s);
-      ctx.fillRect(x - 4.5 * s, y - 7 * s, 2 * s, 4 * s); ctx.fillRect(x - 4.5 * s, y - 4 * s, 3.5 * s, 1.5 * s);
-      ctx.fillRect(x + 2.5 * s, y - 8.5 * s, 2 * s, 4 * s); ctx.fillRect(x + 1 * s, y - 5.5 * s, 3.5 * s, 1.5 * s);
-      ctx.fillStyle = c[1]; ctx.fillRect(x - 0.6 * s, y - 9.5 * s, 0.8, 8 * s);
-      if (n.seedv > 0.7) circle(ctx, x, y - 10.5 * s, 1.3, c[2]);
+      const flower = c[2] && n.seedv > 0.7 ? 'flower' : 'plain';
+      if (!stampNode(ctx, n.kind, s, flower, 11 * s, 13 * s, 5.5 * s, 12 * s, (cc) => drawCactusBody(cc, 0, 0, s, c, n.seedv), x, y, true)) {
+        drawCactusBody(ctx, x, y, s, c, n.seedv);
+      }
       break;
     }
     case 'drift': {
@@ -109,7 +193,13 @@ export function drawNode(ctx: C, n: ResNode, t: number) {
       ctx.fillStyle = c[1]; ctx.fillRect(x - 6 * s, y - 2.5, 12 * s, 1);
       break;
     }
-    case 'rock':
+    case 'rock': {
+      drawShadow(ctx, x, y + 1, 5 * s, 2 * s);
+      if (!stampNode(ctx, n.kind, s, '', 11 * s, 8 * s, 5.5 * s, 6.5 * s, (cc) => drawRockBody(cc, 0, 0, s, c), x, y, false)) {
+        drawRockBody(ctx, x, y, s, c);
+      }
+      break;
+    }
     case 'vent':
     case 'meteor': {
       drawShadow(ctx, x, y + 1, 5 * s, 2 * s);
@@ -118,11 +208,7 @@ export function drawNode(ctx: C, n: ResNode, t: number) {
       ctx.lineTo(x + 3 * s, y - 5 * s); ctx.lineTo(x + 5 * s, y - 1 * s); ctx.lineTo(x + 4 * s, y); ctx.fill();
       ctx.fillStyle = c[1];
       ctx.beginPath(); ctx.moveTo(x - 4 * s, y - 4 * s); ctx.lineTo(x - 1 * s, y - 6 * s); ctx.lineTo(x + 1 * s, y - 3 * s); ctx.lineTo(x - 2 * s, y - 2 * s); ctx.fill();
-      if (d.shape === 'rock' && c[2]) {
-        ctx.fillStyle = c[2];
-        ctx.fillRect(x - 2 * s, y - 3 * s, 1.5, 1.5); ctx.fillRect(x + 2 * s, y - 2 * s, 1.5, 1.5); ctx.fillRect(x + 0.5 * s, y - 4.5 * s, 1.2, 1.2);
-        if (c[3]) { ctx.fillStyle = c[3]; ctx.fillRect(x - 2 * s, y - 3 * s, 0.6, 0.6); ctx.fillRect(x + 2.4 * s, y - 1.6 * s, 0.7, 0.7); }
-      } else if (d.shape === 'vent') {
+      if (d.shape === 'vent') {
         ctx.fillStyle = c[2]; ctx.fillRect(x - 1.5 * s, y - 2.5 * s, 1.4, 1.4); ctx.fillRect(x + 1.8 * s, y - 1.6 * s, 1.2, 1.2);
         for (let i = 0; i < 3; i++) {
           const p = (t * 0.5 + i / 3 + n.seedv) % 1;
@@ -162,10 +248,9 @@ export function drawNode(ctx: C, n: ResNode, t: number) {
     }
     case 'ruin': {
       drawShadow(ctx, x, y + 1, 6 * s, 2 * s);
-      ctx.fillStyle = '#7a5c48'; ctx.fillRect(x - 5 * s, y - 4 * s, 4 * s, 4 * s);
-      ctx.fillStyle = '#8f9aa1'; ctx.fillRect(x - 1 * s, y - 6 * s, 2.5 * s, 6 * s);
-      ctx.fillStyle = '#b5651d'; ctx.fillRect(x + 2 * s, y - 2.5 * s, 4 * s, 2.5 * s);
-      ctx.fillStyle = '#cfd8dc'; ctx.fillRect(x - 0.5 * s, y - 6 * s, 1, 1); ctx.fillRect(x + 3 * s, y - 2.5 * s, 1.5, 0.8);
+      if (!stampNode(ctx, n.kind, s, '', 13 * s, 8 * s, 6.5 * s, 6.5 * s, (cc) => drawRuinBody(cc, 0, 0, s), x, y, true)) {
+        drawRuinBody(ctx, x, y, s);
+      }
       break;
     }
     case 'dune': {
@@ -217,11 +302,9 @@ export function drawNode(ctx: C, n: ResNode, t: number) {
     }
     case 'skull': {
       drawShadow(ctx, x, y + 1, 7 * s, 2.5 * s);
-      ctx.strokeStyle = c[0]; ctx.lineWidth = 1.2;
-      for (let i = 0; i < 4; i++) { ctx.beginPath(); ctx.arc(x + 2 * s + i * 1.6 * s, y - 1, 3 * s, Math.PI * 1.05, Math.PI * 1.95); ctx.stroke(); }
-      ctx.fillStyle = c[0]; ctx.beginPath(); ctx.ellipse(x - 3 * s, y - 3 * s, 3.4 * s, 2.8 * s, 0, 0, TAU); ctx.fill();
-      ctx.fillRect(x - 5 * s, y - 2 * s, 4 * s, 2 * s);
-      circle(ctx, x - 4.2 * s, y - 3.4 * s, 0.9 * s, c[1]); circle(ctx, x - 2 * s, y - 3.4 * s, 0.9 * s, c[1]);
+      if (!stampNode(ctx, n.kind, s, '', 18 * s, 9 * s, 7 * s, 7 * s, (cc) => drawSkullBody(cc, 0, 0, s, c), x, y, true)) {
+        drawSkullBody(ctx, x, y, s, c);
+      }
       break;
     }
     case 'coral': {

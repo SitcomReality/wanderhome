@@ -15,6 +15,11 @@ let cached: Boot | null = null;
 /** Memoised so React StrictMode's double-invoked initialisers can't build (and credit offline time to) two games. */
 export function bootGame(): Boot {
   if (cached) return cached;
+  // Debug-only fixed seed: `?debug=1&seed=NAME` pins the fresh-world seed for captures.
+  // Production never reads the parameter (it requires the debug flag).
+  const params = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null;
+  const debugSeed = params && params.has('debug') ? params.get('seed') : null;
+  const freshSeed = () => debugSeed ?? randomSeed();
   const raw = (() => { try { return localStorage.getItem(SAVE_KEY); } catch { return null; } })();
   if (raw) {
     try {
@@ -22,7 +27,7 @@ export function bootGame(): Boot {
       if (s && typeof s.seedStr === 'string') return (cached = { game: new Game(s.seedStr, s), hadSave: true, recovered: false });
     } catch { /* fall through */ }
     try { localStorage.setItem(UNREADABLE_BACKUP_KEY, raw); } catch { /* ignore */ }
-    return (cached = { game: new Game(randomSeed()), hadSave: false, recovered: true });
+    return (cached = { game: new Game(freshSeed()), hadSave: false, recovered: true });
   }
-  return (cached = { game: new Game(randomSeed()), hadSave: false, recovered: false });
+  return (cached = { game: new Game(freshSeed()), hadSave: false, recovered: false });
 }

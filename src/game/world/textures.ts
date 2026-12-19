@@ -1,24 +1,22 @@
-// Per-pixel ground shading for each biome texture style. Biomes pick a style plus optional specks.
+// Per-pixel ground shading for each biome texture style. Biomes pick a style; motifs are handled
+// in the chunk bake pass (world.ts). Legacy 1px specks removed; water gets coherent shimmer bands.
 import { fbm, hash2 } from './noise';
 import type { BiomeDef } from '../../content/index';
 
-const hexCache = new Map<string, [number, number, number]>();
-function hex(c: string): [number, number, number] {
-  let v = hexCache.get(c);
-  if (!v) { const n = parseInt(c.slice(1), 16); v = [(n >> 16) & 255, (n >> 8) & 255, n & 255]; hexCache.set(c, v); }
-  return v;
-}
-
 /** Returns an RGB colour for one ground pixel. `edge` = shallow water touching land (foam). */
-export function shade(b: BiomeDef, wx: number, wy: number, s: number, tileJitter: number, edge: boolean): [number, number, number] {
+export function shade(b: BiomeDef, wx: number, wy: number, s: number, edge: boolean): [number, number, number] {
   const h = hash2(wx, wy, s + 11);
   let r = b.color[0], g = b.color[1], bl = b.color[2];
-  let j = tileJitter + (h - 0.5) * b.jitter + fbm(wx * 0.02, wy * 0.02, s + 55, 2) * b.jitter * 0.9;
+  // Continuous low-frequency variation scaled by biome jitter (replaces per-tile checkerboard).
+  let j = (h - 0.5) * b.jitter + fbm(wx * 0.02, wy * 0.02, s + 55, 2) * b.jitter * 0.9;
   switch (b.texture.style) {
-    case 'water':
+    case 'water': {
+      // Keep the original cheap wave bands; richer shore/water polish is deferred to the
+      // lighting/world-finish passes so the chunk bake stays as cheap as its baseline.
       if (Math.sin(wx * 0.35 + Math.sin(wy * 0.12) * 3) > 0.93) j += 22;
       if (edge) { r = 200; g = 230; bl = 240; j = (h - 0.5) * 20; }
       break;
+    }
     case 'grass': if (h < 0.06) j -= 26; break;
     case 'rock':
     case 'peak': {
@@ -36,11 +34,6 @@ export function shade(b: BiomeDef, wx: number, wy: number, s: number, tileJitter
     case 'stripes': j += Math.sin(wy * 0.22 + fbm(wx * 0.02, wy * 0.02, s + 19, 2) * 5) * 16; break;
     default: break;
   }
-  const sp = b.texture.specks;
-  if (sp) {
-    const h2 = hash2(wx, wy, s + 23);
-    let acc = 0;
-    for (const [col, ch] of sp) { acc += ch; if (h2 < acc) { [r, g, bl] = hex(col); j = (h - 0.5) * 10; break; } }
-  }
+  // Legacy 1px specks removed — motifs in world.ts provide coherent clustered detail.
   return [r + j, g + j, bl + j];
 }

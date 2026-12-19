@@ -2,6 +2,7 @@
 import { useEffect, useRef } from 'react';
 import { FRAMES, GRID_MAX_W, LOCOS, MOD } from '../../content/index';
 import { drawPart } from '../../game/art/vehicle/moduleArt';
+import { setSpriteDeviceScale } from '../../game/art/spriteCache';
 import { drawTurret } from '../../game/art/vehicle/turretArt';
 import type { Game } from '../../game/engine';
 import { CELL } from '../../game/engine';
@@ -56,6 +57,7 @@ export function Workbench({ game, pick, pickLocker, sel, hover, preview, siteFoc
       for (let x = (W / 2) % 20; x < W; x += 20) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke(); }
       for (let y = (H / 2) % 20; y < H; y += 20) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke(); }
       const S = benchScale(game, W, H);
+      setSpriteDeviceScale(S * dpr);
       ctx.save();
       ctx.translate(W / 2, H / 2); ctx.scale(S, S);
       ctx.fillStyle = 'rgba(0,0,0,0.3)'; ctx.beginPath(); ctx.ellipse(2, 3, game.hw + 8, game.hh + 7, 0, 0, Math.PI * 2); ctx.fill();

@@ -101,7 +101,17 @@ $V run --scenario test/home-life.mjs
 $V run --scenario test/parts.mjs
 $V run --scenario test/world-life.mjs
 $V run --scenario test/world-health.mjs
+$V run --scenario test/visual-baselines.mjs
 ```
+
+`test/visual-baselines.mjs` pins a debug seed, parks the house, hides the UI and captures fixed
+day/town/close-vehicle/chunk-corner/sunset/night views under `.artifacts/`. It also reports
+non-visual frame pacing, chunk-bake cost, sprite-cache usage and light-layer dimensions,
+and asserts no chunk-seam step, a painted canvas, and bounded cache/lighting budgets. It also
+simulates a 2x device pixel ratio (the Firefox harness stays at 1), captures that view, and
+re-checks seams, cache scale and light budgets. Run it after visual changes to compare the
+timing baseline. Pre-change captures from the M0 baseline pass live in
+`.artifacts/m0-baseline-before/`.
 
 `test/workorder.mjs` covers a docked work order: a stale/failed fit changes nothing, plan
 replacement waits for confirmation, "Buy what's here" buys only what coins/cargo allow, and
@@ -126,7 +136,10 @@ and journal journey strip.
 
 Several scenarios open the page with `?debug=1`, which exposes a
 `window.__wanderhaus` handle for probing layouts, resident routes and save round-trips. The
-handle is absent in normal play and is only used by tests.
+debug launch also adds `window.__wanderhausDebug` (frame pacing, sprite-cache stats,
+light-layer sizes, chunk-bake timings, `skyAt(t)`) and accepts `&seed=NAME` to pin a fresh
+world's seed. These handles are absent in normal play and are only used by tests; no debug
+UI is drawn. `test/visual-baselines.mjs` is the reference for a clean, fixed-seed capture.
 
 Useful harness commands:
 

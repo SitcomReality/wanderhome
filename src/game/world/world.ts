@@ -8,6 +8,12 @@ export const CHUNK_PX = TILE * CHUNK;
 export const REGION = 110; // tiles per town region (settlements ~3x further apart so each reads as a journey)
 export const LM_CELL = 34; // tiles per landmark cell
 
+/** Biome ID to compact index for per-pixel biome storage in chunk baking. */
+const biomeIndexMap: Record<string, number> = {};
+BIOMES.forEach((b, i) => { biomeIndexMap[b.id] = i; });
+/** Per-biome motif lookup, null for biomes with no clustered motifs (skips the hot check). */
+const motifBiomes = BIOMES.map((b) => (b.texture.motifs?.length ? b : null));
+
 function hexRgb(c: string): [number, number, number] {
   const n = parseInt(c.slice(1), 16);
   return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
@@ -34,6 +40,12 @@ const ROAD_NEAR_PX = 4.5;
 export interface Landmark { key: string; def: LandmarkDef; x: number; y: number; tx: number; ty: number; seedv: number; biome: string }
 
 interface Chunk { cx: number; cy: number; canvas: HTMLCanvasElement; terrain: string[]; nodes: ResNode[] }
+
+/** Non-visual chunk-bake cost probes (debug handle only; negligible overhead). */
+let bakeCount = 0, bakeTotalMs = 0, bakeMaxMs = 0;
+export function chunkBakeStats(): { count: number; avgMs: number; maxMs: number } {
+  return { count: bakeCount, avgMs: bakeCount ? bakeTotalMs / bakeCount : 0, maxMs: bakeMaxMs };
+}
 
 /** A tile a settler can stand on: land band and not flagged no-walk (never deep/shallow water). */
 const isHabitable = (t: string): boolean => { const b = BIOME[t]; return !!b && b.band === 'land' && !b.noWalk; };
@@ -233,6 +245,16 @@ export class World {
   }
 
   private buildChunk(cx: number, cy: number): Chunk {
+    const t0 = performance.now();
+    try {
+      return this.buildChunkInner(cx, cy);
+    } finally {
+      const ms = performance.now() - t0;
+      bakeCount++; bakeTotalMs += ms; if (ms > bakeMaxMs) bakeMaxMs = ms;
+    }
+  }
+
+  private buildChunkInner(cx: number, cy: number): Chunk {
     const B = CHUNK + 2;
     const ter: string[] = new Array(B * B);
     for (let y = 0; y < B; y++) for (let x = 0; x < B; x++) ter[y * B + x] = this.rawTerrain(cx * CHUNK + x - 1, cy * CHUNK + y - 1);
@@ -247,6 +269,9 @@ export class World {
     const s = this.seed;
     const isWater = (t: string) => { const b = BIOME[t]?.band; return b === 'deep' || b === 'shallow'; };
     const ox = cx * CHUNK_PX, oy = cy * CHUNK_PX;
+
+    // Per-pixel biome index buffer for the motif pass (avoids rectangular borders from tile lookups).
+    const biomeIdx = new Uint8Array(CHUNK_PX * CHUNK_PX);
 
     // Continuous fields at the (CHUNK+1)^2 tile corners, domain-warped by a few world px so the
     // bilinearly-interpolated edges read as organic curves instead of 16px stairs.
@@ -270,7 +295,6 @@ export class World {
         const t = ter[(ty + 1) * B + tx + 1];
         const bd0 = BIOME[t];
         const gtx = cx * CHUNK + tx, gty = cy * CHUNK + ty;
-        const tj = (hash2(gtx, gty, s + 3) - 0.5) * (bd0?.jitter ?? 10) * 0.6;
         const foamy = bd0?.band === 'shallow';
         const wL = isWater(ter[(ty + 1) * B + tx]), wR = isWater(ter[(ty + 1) * B + tx + 2]);
         const wU = isWater(ter[ty * B + tx + 1]), wD = isWater(ter[(ty + 2) * B + tx + 1]);
@@ -295,8 +319,10 @@ export class World {
               if (n > 0.3 + res.margin * 0.8) bid = res.second;
             }
             const bd = BIOME[bid];
+            const biomeIndex = biomeIndexMap[bid] ?? 0;
+            biomeIdx[(ty * TILE + py) * CHUNK_PX + tx * TILE + px] = biomeIndex;
             const edge = foamy && ((px < 2 && !wL) || (px > 13 && !wR) || (py < 2 && !wU) || (py > 13 && !wD));
-            const [r, g, bl] = shade(bd, wx, wy, s, tj, edge);
+            const [r, g, bl] = shade(bd, wx, wy, s, edge);
             const i = (baseRow + tx * TILE + px) * 4;
             d[i] = r < 0 ? 0 : r > 255 ? 255 : r;
             d[i + 1] = g < 0 ? 0 : g > 255 ? 255 : g;
@@ -310,25 +336,23 @@ export class World {
 
     // Motif pass: replace 1px TV-static specks with small clustered organic motifs
     // (grass blades, snow drifts, pebble flecks) that bleed slightly across seams.
-    for (let ty = 0; ty < CHUNK; ty++) {
-      for (let tx = 0; tx < CHUNK; tx++) {
-        const t = ter[(ty + 1) * B + tx + 1];
-        const bd = BIOME[t];
-        if (!bd?.texture?.motifs?.length) continue;
-        for (let py = 0; py < TILE; py++) {
-          for (let px = 0; px < TILE; px++) {
-            const wx = ox + tx * TILE + px, wy = oy + ty * TILE + py;
-            const m = this.motifFor(bd, wx, wy, s);
-            if (!m) continue;
-            const base = ((ty * TILE + py) * CHUNK_PX + tx * TILE + px) * 4;
-            const [mr, mg, mb] = hexRgb(m.color);
-            const write = (di: number) => { if (di >= 0 && di + 2 < d.length) { d[di] = mr; d[di + 1] = mg; d[di + 2] = mb; } };
-            write(base);
-            if (m.shape === 'blade' && py + 1 < TILE) write(base + CHUNK_PX * 4);
-            else if (m.shape === 'fleck' && px + 1 < TILE) write(base + 4);
-            else if (m.shape === 'drift') { if (px + 1 < TILE) write(base + 4); if (px + 2 < TILE) write(base + 8); }
-          }
-        }
+    // Uses the per-pixel biomeIdx buffer so motifs follow the true biome boundaries.
+    for (let py = 0; py < CHUNK_PX; py++) {
+      const baseRow = py * CHUNK_PX;
+      for (let px = 0; px < CHUNK_PX; px++) {
+        const biomeIndex = biomeIdx[baseRow + px];
+        const bd = motifBiomes[biomeIndex];
+        if (!bd) continue;
+        const wx = ox + px, wy = oy + py;
+        const m = this.motifFor(bd, wx, wy, s);
+        if (!m) continue;
+        const base = (baseRow + px) * 4;
+        const [mr, mg, mb] = hexRgb(m.color);
+        const write = (di: number) => { if (di >= 0 && di + 2 < d.length) { d[di] = mr; d[di + 1] = mg; d[di + 2] = mb; } };
+        write(base);
+        if (m.shape === 'blade' && py + 1 < CHUNK_PX) write(base + CHUNK_PX * 4);
+        else if (m.shape === 'fleck' && px + 1 < CHUNK_PX) write(base + 4);
+        else if (m.shape === 'drift') { if (px + 1 < CHUNK_PX) write(base + 4); if (px + 2 < CHUNK_PX) write(base + 8); }
       }
     }
 

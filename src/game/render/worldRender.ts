@@ -10,6 +10,8 @@ import { drawResident } from '../art/world/residentArt';
 import { drawCat } from '../art/world/catArt';
 import { drawLandmark } from '../art/world/landmarkArt';
 import { drawSkyFx } from '../art/vehicle/houseArt';
+import { setSpriteDeviceScale } from '../art/spriteCache';
+import { syncLightingLayers } from './lighting';
 import { drawNode } from '../art/world/nodeArt';
 import { townSafeRadius } from '../sim/towns';
 import { settlementRadius } from '../world/settlement';
@@ -17,6 +19,9 @@ import { CHUNK_PX } from '../world/world';
 
 export function render(g: Game, ctx: CanvasRenderingContext2D, W: number, H: number) {
   const z = g.cam.zoom * g.dpr;
+  // Cached art and offscreen lighting layers are sized to the current backing store/zoom.
+  setSpriteDeviceScale(z);
+  syncLightingLayers(W, H);
   const sh = g.shakeAmt * g.settings.shake;
   const ox = (Math.random() - 0.5) * sh * 2, oy = (Math.random() - 0.5) * sh * 2;
   ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -30,9 +35,12 @@ export function render(g: Game, ctx: CanvasRenderingContext2D, W: number, H: num
   const x0 = camX - vw / 2 - 20, y0 = camY - vh / 2 - 20, x1 = camX + vw / 2 + 20, y1 = camY + vh / 2 + 20;
 
   const cx0 = Math.floor(x0 / CHUNK_PX), cy0 = Math.floor(y0 / CHUNK_PX), cx1 = Math.floor(x1 / CHUNK_PX), cy1 = Math.floor(y1 / CHUNK_PX);
+  // Edge-to-edge, exactly CHUNK_PX: the old +0.5 overlap smeared content across chunk borders.
+  // Supported zoom steps (1.5–5) plus device-pixel-rounded camera translation keep chunk
+  // edges aligned; test/visual-baselines.mjs probes the seams at DPR 1 and 2.
   for (let cy = cy0; cy <= cy1; cy++) for (let cx = cx0; cx <= cx1; cx++) {
     const ch = g.world.getChunk(cx, cy);
-    ctx.drawImage(ch.canvas, cx * CHUNK_PX, cy * CHUNK_PX, CHUNK_PX + 0.5, CHUNK_PX + 0.5);
+    ctx.drawImage(ch.canvas, cx * CHUNK_PX, cy * CHUNK_PX);
   }
   const t = g.time;
 

@@ -7,6 +7,7 @@ import { meta, doRetire, applyInheritance, applyNewRunPerks, foldRunIntoLifetime
 import type { OfflineReport as Report } from './game/sim/offline';
 import { bootGame, randomSeed } from './app/bootGame';
 import { useGameLoop } from './app/useGameLoop';
+import { installDebugHooks } from './app/debugHooks';
 import { useSessionKeeper } from './app/useSessionKeeper';
 import { useHotkeys } from './app/useHotkeys';
 import { HUD, ModalKind } from './components/hud/HUD';
@@ -37,9 +38,9 @@ export default function App() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const gameRef = useRef(game);
   gameRef.current = game;
-  // A debug handle for browser probes, only when explicitly requested with ?debug=1.
+  // Debug handles for browser probes, only when explicitly requested with ?debug=1.
   if (typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('debug')) {
-    Object.defineProperty(globalThis, '__wanderhaus', { configurable: true, get: () => gameRef.current });
+    installDebugHooks(gameRef);
   }
   const modalRef = useRef<ModalKind | null>(null);
   modalRef.current = modal;

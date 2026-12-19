@@ -12,6 +12,7 @@ import { hashString } from './world/noise';
 import { sfxState } from './sfx';
 import { Stats, computeStats } from './vehicleStats';
 import { Landmark, ResNode, TILE, Town, World } from './world/world';
+import { clearSpriteCache } from './art/spriteCache';
 import type { SettlementPlan } from './world/settlement';
 import * as Driving from './sim/vehicle/driving';
 import * as Navigation from './sim/vehicle/navigation';
@@ -197,6 +198,8 @@ export class Game {
   homeX = 0; homeY = 0;
 
   constructor(seedStr: string, save?: any) {
+    // Cached art depends on palette/seed variations; a new run must never inherit stale sprites.
+    clearSpriteCache();
     this.seedStr = seedStr;
     this.world = new World(hashString(seedStr));
     this.homeX = (this.world.spawnTX + 0.5) * TILE; this.homeY = (this.world.spawnTY + 0.5) * TILE;
