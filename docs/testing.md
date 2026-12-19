@@ -81,8 +81,9 @@ export default async function ({ page, assert, screenshot, log }) {
 See `test/firsts.mjs`, `test/planner.mjs`, `test/park.mjs`, `test/settlements.mjs`,
 `test/settlement-save.mjs`, `test/settlements-visual.mjs`, `test/workorder.mjs`,
 `test/palette.mjs`, `test/locker.mjs`, `test/journal.mjs`, `test/home.mjs`,
-`test/home-life.mjs`, `test/parts.mjs`, `test/world-life.mjs`, `test/world-health.mjs`
-and `test/visual-lighting.mjs` (M1 windows, clouds and lighting mood captures) for
+`test/home-life.mjs`, `test/parts.mjs`, `test/world-life.mjs`, `test/world-health.mjs`,
+`test/visual-lighting.mjs` (M1 windows, clouds and lighting mood captures) and
+`test/visual-shadows.mjs` (M2 shadows, Y-sort and headlight captures) for
 working versions:
 
 ```bash
@@ -104,6 +105,7 @@ $V run --scenario test/world-life.mjs
 $V run --scenario test/world-health.mjs
 $V run --scenario test/visual-baselines.mjs
 $V run --scenario test/visual-lighting.mjs
+$V run --scenario test/visual-shadows.mjs
 ```
 
 `test/visual-baselines.mjs` pins a debug seed, parks the house, hides the UI and captures fixed
@@ -119,6 +121,14 @@ timing baseline. Pre-change captures from the M0 baseline pass live in
 hour, night, a lit night town, the workshop cutaway and a clouds-on view; checks the mood
 luminance ordering and light/emissive counters; and samples night frame pacing at the
 simulated 2x DPR. It also logs per-phase lighting timings for the debug handle.
+
+`test/visual-shadows.mjs` is the M2 acceptance scenario. It captures a sunset
+sequence (16:00, 17:00, 17:45, 18:15) and asserts via `skyAt(t)` that `shadowLenFactor`
+grows across it; captures the vehicle just behind and just in front of a Homeport
+house (Y-sort/occluder fade); captures a night headlight view through a deterministic
+tree strip plus a swept second frame; and, after simulating a 2x DPR in the page,
+samples frame pacing with beams forced and logs lighting/shadow timing. It reuses the
+`window.__wanderhausDebug` hooks only.
 
 `test/workorder.mjs` covers a docked work order: a stale/failed fit changes nothing, plan
 replacement waits for confirmation, "Buy what's here" buys only what coins/cargo allow, and
