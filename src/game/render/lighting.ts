@@ -16,6 +16,7 @@ import { type SkyState } from '../art/palette';
 import { houseLitParts } from '../art/world/townArt';
 import { NODE } from '../../content/index';
 import { settlementRadius } from '../world/settlement';
+import { headlightEmitters } from './headlights';
 
 export const LIGHT_BUDGET = {
   /** Lightmap scale range relative to the backing store (§8.1). */
@@ -41,10 +42,10 @@ export interface Light {
   r: number;              // pool radius in world px
   color: string;          // pool colour
   intensity: number;      // 0..1, already scaled by the sky model
-  kind: string;           // 'headlight' | 'cabin' | 'town' | 'window' | 'lamp' | 'lantern' | 'node' | 'landmark' | 'avatar' | 'emitter'
-  /** True when the source is a physical emitter (lamp/lantern/node/landmark/emitter) so it
-   *  gets a bright emissive core after the multiply. Spill pools (headlight/cabin/town) do
-   *  not — they are just ground/wall pools. */
+  kind: string;           // 'headlight' | 'lens' | 'cabin' | 'town' | 'window' | 'lamp' | 'lantern' | 'node' | 'landmark' | 'avatar' | 'emitter'
+  /** True when the source is a physical emitter (lamp/lantern/node/landmark/emitter/lens) so
+   *  it gets a bright emissive core after the multiply. Spill pools (headlight/cabin/town)
+   *  do not — they are just ground/wall pools. */
   emissive: boolean;
 }
 
@@ -103,6 +104,13 @@ export function lightingLayerInfo(): { lightmap: LayerInfo | null; beam: LayerIn
   return { lightmap: snap(lightLayer), beam: snap(beamLayer) };
 }
 
+/** The reusable low-res beam mask canvas for the headlight pass. */
+export interface BeamSurface { canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D; w: number; h: number }
+export function beamSurface(): BeamSurface | null {
+  if (!beamLayer.canvas || !beamLayer.ctx) return null;
+  return { canvas: beamLayer.canvas, ctx: beamLayer.ctx, w: beamLayer.w, h: beamLayer.h };
+}
+
 // ---------------------------------------------------------------- light list
 
 /** Reused across frames so a frame's lighting pass allocates no light records. */
@@ -129,7 +137,7 @@ export function collectLights(g: Game, sky: SkyState, x0: number, y0: number, x1
     if (list.length >= LIGHT_BUDGET.maxLights || intensity <= 0) return;
     if (x < x0 - r - margin || x > x1 + r + margin || y < y0 - r - margin || y > y1 + r + margin) return;
     list.push({ x, y, r, color, intensity: Math.min(1, intensity), kind,
-      emissive: kind === 'lamp' || kind === 'lantern' || kind === 'node' || kind === 'landmark' || kind === 'emitter' });
+      emissive: kind === 'lamp' || kind === 'lantern' || kind === 'node' || kind === 'landmark' || kind === 'emitter' || kind === 'lens' });
   };
 
   // Daytime: lamps are off; only nothing else emits pools. Headlights need low light too.
@@ -137,11 +145,15 @@ export function collectLights(g: Game, sky: SkyState, x0: number, y0: number, x1
 
   const cabin = g.st.light > 0 ? '#ffd166' : '#fff0df';
 
-  // 1. Soft headlight spill ahead of the front bumper while driving in low light
-  //    (cone beams and occlusion are M2). Brighter when moving.
-  if (g.speedNow > 1 && lamp > 0.05) {
+  // 1. Soft headlight spill ahead of the front bumper, plus the two lens markers.
+  //    Full cone beams/occlusion are a separate beam pass; parked gets only a dim spill.
+  if (lamp > 0.05) {
+    const moving = g.speedNow > 1;
     const front = g.toWorld(g.hw + 26, 0);
-    add(front.x, front.y, 30, cabin, lamp * 0.55 * Math.min(1, g.speedNow / 4), 'headlight');
+    add(front.x, front.y, moving ? 30 : 16, cabin, lamp * (moving ? 0.55 * Math.min(1, g.speedNow / 4) : 0.16), 'headlight');
+    for (const e of headlightEmitters(g)) {
+      add(e.x, e.y, 2.5, '#fff3c4', lamp * (moving ? 0.9 : 0.5), 'lens');
+    }
   }
 
   // 2. Cabin / warm window and door spill at the vehicle. Hidden interior lamps in the
@@ -352,25 +364,26 @@ export function lightingLightList(): { kind: string; r: number; intensity: numbe
 }
 
 /** Rough per-phase averages (ms/frame) to attribute the lighting cost. */
-export interface LightingTiming { frames: number; clouds: number; collect: number; ambient: number; pools: number; emissive: number; windows: number }
-const _timing: LightingTiming = { frames: 0, clouds: 0, collect: 0, ambient: 0, pools: 0, emissive: 0, windows: 0 };
+export interface LightingTiming { frames: number; clouds: number; collect: number; ambient: number; pools: number; beams: number; emissive: number; windows: number }
+const _timing: LightingTiming = { frames: 0, clouds: 0, collect: 0, ambient: 0, pools: 0, beams: 0, emissive: 0, windows: 0 };
 
 /** Record one rendered frame's phase timings (cheap; exposed only for debug probes).
  *  Numbers instead of a record so the hot path allocates nothing. */
 export function recordLightingTiming(
-  clouds: number, collect: number, ambient: number, pools: number, emissive: number, windows: number,
+  clouds: number, collect: number, ambient: number, pools: number, beams: number, emissive: number, windows: number,
 ): void {
   _timing.frames++;
   _timing.clouds += clouds;
   _timing.collect += collect;
   _timing.ambient += ambient;
   _timing.pools += pools;
+  _timing.beams += beams;
   _timing.emissive += emissive;
   _timing.windows += windows;
 }
 
 export function resetLightingTiming(): void {
-  _timing.frames = 0; _timing.clouds = 0; _timing.collect = 0; _timing.ambient = 0; _timing.pools = 0; _timing.emissive = 0; _timing.windows = 0;
+  _timing.frames = 0; _timing.clouds = 0; _timing.collect = 0; _timing.ambient = 0; _timing.pools = 0; _timing.beams = 0; _timing.emissive = 0; _timing.windows = 0;
 }
 
 export function lightingTiming(): LightingTiming {
@@ -381,6 +394,7 @@ export function lightingTiming(): LightingTiming {
     collect: +(_timing.collect / n).toFixed(3),
     ambient: +(_timing.ambient / n).toFixed(3),
     pools: +(_timing.pools / n).toFixed(3),
+    beams: +(_timing.beams / n).toFixed(3),
     emissive: +(_timing.emissive / n).toFixed(3),
     windows: +(_timing.windows / n).toFixed(3),
   };

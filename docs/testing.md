@@ -144,10 +144,10 @@ and journal journey strip.
 Several scenarios open the page with `?debug=1`, which exposes a
 `window.__wanderhaus` handle for probing layouts, resident routes and save round-trips. The
 debug launch also adds `window.__wanderhausDebug` (frame pacing, sprite-cache stats,
-light-layer sizes, chunk-bake timings, shadow timing/counters, `skyAt(t)`) and accepts
-`&seed=NAME` to pin a fresh world's seed. These handles are absent in normal play and are
-only used by tests; no debug UI is drawn. `test/visual-baselines.mjs` is the reference for
-a clean, fixed-seed capture.
+light-layer sizes, chunk-bake timings, shadow timing/counters, forced-headlight helpers,
+`skyAt(t)`) and accepts `&seed=NAME` to pin a fresh world's seed. These handles are absent
+in normal play and are only used by tests; no debug UI is drawn.
+`test/visual-baselines.mjs` is the reference for a clean, fixed-seed capture.
 
 Useful harness commands:
 

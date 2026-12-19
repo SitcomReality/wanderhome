@@ -59,9 +59,12 @@ and the outside player → pickups and effects. Tall trees/houses covering the f
 vehicle or player fade for that frame, and the vehicle is no longer forced above the
 world. Lighting is driven by the visual `skyState`: a flat ambient `multiply` fill
 (skipped near noon when there are no lights), additive cached glow pools from a bounded
-light list, and an emissive pass for lamp/lantern/node cores, town window panes and
-vehicle windows; cutaway views get their own warm interior pools. Gameplay
-`daylight()`/`dayPhase()` are intentionally untouched.
+light list, additive dual headlight cones built on the reusable beam mask and cut by
+solid occluders while driving in low light, and an emissive pass for lamp/lantern/node
+cores, headlight lenses, town window panes and vehicle windows; cutaway views get their
+own warm interior pools. DPR 2 falls back to shorter beams and fewer shadow casters, and
+drops the ground cloud stamps. Gameplay `daylight()`/`dayPhase()` are intentionally
+untouched.
 
 ## File map
 
@@ -144,6 +147,7 @@ src/
       vehicleRender.ts          the house and parts
       lighting.ts               reusable lightmap/beam canvases and budget rules
       shadows.ts                sun/moon ground shadow pass (masks + simple footprints)
+      headlights.ts             corner emitters, cone masks, occluder wedges, beam composite
       minimap.ts                minimap canvas
     art/                      procedural drawings, no assets
       primitives.ts             low-level shapes

@@ -13,8 +13,9 @@ import { drawLandmark } from '../art/world/landmarkArt';
 import { drawSkyFx } from '../art/vehicle/houseArt';
 import { setSpriteDeviceScale } from '../art/spriteCache';
 import { skyState, type SkyState } from '../art/palette';
-import { syncLightingLayers, collectLights, applyAmbientMultiply, drawLightPools, drawEmissiveCores, recordLightingTiming } from './lighting';
+import { syncLightingLayers, collectLights, applyAmbientMultiply, drawLightPools, beamSurface, drawEmissiveCores, recordLightingTiming } from './lighting';
 import { drawShadowPass } from './shadows';
+import { drawHeadlightBeams } from './headlights';
 import { drawNode } from '../art/world/nodeArt';
 import { townSafeRadius } from '../sim/towns';
 import { CHUNK_PX, type ResNode } from '../world/world';
@@ -248,6 +249,15 @@ export function render(g: Game, ctx: CanvasRenderingContext2D, W: number, H: num
     drawLightPools(ctx, lights, z, W, H, camX, camY, ox, oy);
     poolsMs = performance.now() - poolsStart;
   }
+  // Headlights: additive cones on the reusable low-res beam mask, composited only
+  // over their screen-space bounding box. Parked/noon states skip the pass.
+  let beamsMs = 0;
+  if (sky.emissionStrength > 0.05) {
+    const beamStart = performance.now();
+    const beam = beamSurface();
+    if (beam) drawHeadlightBeams(g, ctx, sky, beam, z, W, H, camX, camY, ox, oy);
+    beamsMs = performance.now() - beamStart;
+  }
   const emissiveStart = performance.now();
   drawEmissiveCores(ctx, lights, z, W, H, camX, camY, ox, oy);
   const emissiveMs = performance.now() - emissiveStart;
@@ -262,7 +272,7 @@ export function render(g: Game, ctx: CanvasRenderingContext2D, W: number, H: num
     drawVehicleWindowCores(ctx, g, sky, z, W, H, camX, camY, ox, oy);
     windowsMs = performance.now() - winStart;
   }
-  recordLightingTiming(cloudsMs, collectMs, ambientMs, poolsMs, emissiveMs, windowsMs);
+  recordLightingTiming(cloudsMs, collectMs, ambientMs, poolsMs, beamsMs, emissiveMs, windowsMs);
 
   for (const b of g.beams) {
     ctx.strokeStyle = b.color; ctx.globalAlpha = Math.min(1, b.life * 10); ctx.lineWidth = 1.2;
