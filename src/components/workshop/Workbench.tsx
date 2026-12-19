@@ -1,20 +1,33 @@
 // The animated workbench canvas: draws the house, ghosts, synergy highlights and handles cell clicks.
-import { useEffect, useRef } from 'react';
-import { FRAMES, GRID_MAX_W, LOCOS, MOD } from '../../content/index';
+// Now also shows multi-cell footprint previews, rotation state, edge-mode wall/partition placement,
+// and refusal reasons from `game.lastPlaceError`.
+import { useCallback, useEffect, useRef } from 'react';
+import { EDGE, EDGE_ITEMS, FRAMES, GRID_MAX_W, LOCOS, MOD } from '../../content/index';
 import { drawPart } from '../../game/art/vehicle/moduleArt';
 import { setSpriteDeviceScale } from '../../game/art/spriteCache';
 import { drawTurret } from '../../game/art/vehicle/turretArt';
 import type { Game } from '../../game/engine';
 import { CELL } from '../../game/engine';
+import { cellX, cellY, coveredCells, fpOf } from '../../game/sim/vehicle/layout';
 import { Stats, cellChangeLabel } from '../../game/vehicleStats';
 import { activeCell, benchScale } from './util';
 
 export interface WorkbenchProps {
   game: Game; pick: string | null; pickLocker: boolean; sel: number | null; hover: number | null; preview: { st: Stats } | null;
+  rot: number; setRot: (n: number) => void;
+  edgeMode: boolean; setEdgeMode: (v: boolean) => void;
+  edgePick: string | null; setEdgePick: (id: string | null) => void;
+  placeError: string | null; setPlaceError: (msg: string | null) => void;
   siteFocus: number | null; setSiteFocus: (n: number | null) => void;
   setPick: (id: string | null) => void; setPickLocker: (v: boolean) => void; setSel: (n: number | null) => void; setHover: (n: number | null) => void; refresh: () => void;
 }
-export function Workbench({ game, pick, pickLocker, sel, hover, preview, siteFocus, setSiteFocus, setPick, setPickLocker, setSel, setHover, refresh }: WorkbenchProps) {
+
+const ROT_LABEL: Record<number, string> = { 0: '0°', 1: '90°', 2: '180°', 3: '270°' };
+
+export function Workbench({
+  game, pick, pickLocker, sel, hover, preview, rot, setRot, edgeMode, setEdgeMode, edgePick, setEdgePick, placeError, setPlaceError,
+  siteFocus, setSiteFocus, setPick, setPickLocker, setSel, setHover, refresh,
+}: WorkbenchProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
   const stateRef = useRef({ pick, sel });
@@ -23,6 +36,8 @@ export function Workbench({ game, pick, pickLocker, sel, hover, preview, siteFoc
   previewRef.current = preview;
   const siteFocusRef = useRef<number | null>(siteFocus);
   siteFocusRef.current = siteFocus;
+  const edgeModeRef = useRef(edgeMode);
+  edgeModeRef.current = edgeMode;
   const active = (idx: number) => activeCell(game, idx);
   const selDef = sel !== null && game.grid[sel] ? MOD[game.grid[sel]!] : null;
 
@@ -31,9 +46,30 @@ export function Workbench({ game, pick, pickLocker, sel, hover, preview, siteFoc
   // mouse frequency. setHover is flushed at most once per animation frame for the preview.
   const hoverRef = useRef<number | null>(hover);
   hoverRef.current = hover;
+  // Mouse position within the house (local units), used for edge-mode boundary targeting.
+  const hoverPtRef = useRef({ x: 0, y: 0 });
   const flushRef = useRef(0);
   const flushHover = () => { flushRef.current = 0; setHover(hoverRef.current); };
   useEffect(() => () => { cancelAnimationFrame(flushRef.current); }, []);
+
+  /** Canonical edge boundary (`cell`, side 'e'|'s') nearest the point inside cell `idx`. */
+  const boundaryFromPoint = useCallback((idx: number | null, lx: number, ly: number): { cell: number; side: 'e' | 's' } | null => {
+    if (idx === null) return null;
+    const gx = cellX(idx), gy = cellY(idx);
+    const p = game.cellLocal(idx);
+    const fx = (lx - p.x + CELL / 2) / CELL; // 0..1 across the cell
+    const fy = (ly - p.y + CELL / 2) / CELL;
+    const dWest = fx, dEast = 1 - fx, dNorth = fy, dSouth = 1 - fy;
+    if (dWest <= dEast && dWest <= dNorth && dWest <= dSouth && gx > 0)
+      return { cell: cellY(idx) * GRID_MAX_W + (gx - 1), side: 'e' };
+    if (dEast <= dWest && dEast <= dNorth && dEast <= dSouth && gx < game.gridW - 1)
+      return { cell: idx, side: 'e' };
+    if (dNorth <= dWest && dNorth <= dEast && dNorth <= dSouth && gy > 0)
+      return { cell: (gy - 1) * GRID_MAX_W + gx, side: 's' };
+    if (dSouth <= dWest && dSouth <= dEast && dSouth <= dNorth && gy < game.gridH - 1)
+      return { cell: idx, side: 's' };
+    return null;
+  }, [game]);
 
   // canvas workbench
   useEffect(() => {
@@ -43,8 +79,6 @@ export function Workbench({ game, pick, pickLocker, sel, hover, preview, siteFoc
     const dpr = Math.min(2, window.devicePixelRatio || 1);
     const loop = (now: number) => {
       const W = wrap.clientWidth, H = wrap.clientHeight;
-      // Round before comparing/assigning: fractional DPR targets (e.g. 1.25×) can make
-      // W*dpr never equal the integer backing size, resetting the context every frame.
       const targetW = Math.floor(W * dpr), targetH = Math.floor(H * dpr);
       if (cv.width !== targetW || cv.height !== targetH) { cv.width = targetW; cv.height = targetH; }
       const t = now / 1000;
@@ -61,12 +95,43 @@ export function Workbench({ game, pick, pickLocker, sel, hover, preview, siteFoc
       ctx.save();
       ctx.translate(W / 2, H / 2); ctx.scale(S, S);
       ctx.fillStyle = 'rgba(0,0,0,0.3)'; ctx.beginPath(); ctx.ellipse(2, 3, game.hw + 8, game.hh + 7, 0, 0, Math.PI * 2); ctx.fill();
-      game.drawVehicleLocal(ctx, t, { garage: true, speed: 4, cutaway: true });
+      game.drawVehicleLocal(ctx, t, { garage: true, speed: 4, cutaway: game.roofMode !== 'closed' });
       const { pick: pk, sel: sl } = stateRef.current;
       const hv = hoverRef.current;
       const pv = previewRef.current;
       const sf = siteFocusRef.current;
+      const em = edgeModeRef.current;
       const changes: { idx: number; label: string }[] = [];
+
+      // ---- edge layer: draw existing edges + hover boundary target ----
+      if (em) {
+        for (const e of game.edgeLayer) {
+          const def = EDGE[e.id];
+          if (!def) continue;
+          const cp = game.cellLocal(e.cell);
+          if (e.side === 'e') {
+            ctx.beginPath(); ctx.moveTo(cp.x + CELL / 2, cp.y - CELL / 2); ctx.lineTo(cp.x + CELL / 2, cp.y + CELL / 2);
+          } else {
+            ctx.beginPath(); ctx.moveTo(cp.x - CELL / 2, cp.y + CELL / 2); ctx.lineTo(cp.x + CELL / 2, cp.y + CELL / 2);
+          }
+          ctx.strokeStyle = def.color; ctx.lineWidth = 0.55; ctx.globalAlpha = 0.9; ctx.stroke();
+          ctx.fillStyle = def.color;
+          ctx.fillRect(e.side === 'e' ? cp.x + CELL / 2 - 0.6 : cp.x - 0.6, e.side === 's' ? cp.y + CELL / 2 - 0.6 : cp.y - 0.6, 1.2, 1.2);
+        }
+        ctx.globalAlpha = 1;
+        const hb = boundaryFromPoint(hv, hoverPtRef.current.x, hoverPtRef.current.y);
+        if (hb) {
+          const cp = game.cellLocal(hb.cell);
+          const taken = game.edgeLayer.some((e) => e.cell === hb.cell && e.side === hb.side);
+          if (hb.side === 'e') {
+            ctx.beginPath(); ctx.moveTo(cp.x + CELL / 2, cp.y - CELL / 2); ctx.lineTo(cp.x + CELL / 2, cp.y + CELL / 2);
+          } else {
+            ctx.beginPath(); ctx.moveTo(cp.x - CELL / 2, cp.y + CELL / 2); ctx.lineTo(cp.x + CELL / 2, cp.y + CELL / 2);
+          }
+          ctx.strokeStyle = taken ? '#f87171' : '#7fd1e8'; ctx.lineWidth = 1; ctx.setLineDash([5, 5]); ctx.stroke(); ctx.setLineDash([]);
+        }
+      }
+
       for (let gy = 0; gy < game.gridH; gy++) for (let gx = 0; gx < game.gridW; gx++) {
         const idx = gy * GRID_MAX_W + gx;
         const p = game.cellLocal(idx);
@@ -111,21 +176,42 @@ export function Workbench({ game, pick, pickLocker, sel, hover, preview, siteFoc
           ctx.strokeRect(x + 0.3, y + 0.3, CELL - 0.6, CELL - 0.6); ctx.setLineDash([]);
         }
       }
-      // ghost of pick / moved part — only where the site rule would accept it
-      if (hv !== null && active(hv)) {
-        const moving = sl !== null ? game.grid[sl] : null;
-        const ghost = moving ? (game.siteFits(hv, moving) ? moving : null) : pk && !game.grid[hv] && game.siteFits(hv, pk) ? pk : null;
-        if (ghost && sl !== hv) {
-          const p = game.cellLocal(hv);
-          ctx.save(); ctx.globalAlpha = 0.65 + 0.2 * Math.sin(t * 5); ctx.translate(p.x, p.y);
-          drawPart(ctx, ghost, CELL - 0.6, t);
-          const w = MOD[ghost]?.weapon; if (w) drawTurret(ctx, w.kind, 0, 0, CELL - 0.6, t);
-          ctx.restore();
+      // ghost / footprint preview of the picked or moved part at the hover anchor,
+      // coloured green when the whole footprint fits, red when blocked.
+      if (!em && hv !== null && active(hv) && (pk || sl !== null)) {
+        const moving = sl !== null;
+        const id = moving ? game.grid[sl] : pk;
+        if (typeof id !== 'string') return;
+        const def = MOD[id];
+        if (def && hv !== sl) {
+          const fp = fpOf(def, rot);
+          const cells = coveredCells(cellX(hv), cellY(hv), fp);
+          let fits = true;
+          const own = moving ? new Set(coveredCells(cellX(sl), cellY(sl), fpOf(def, game.gridRot[sl] ?? 0))) : null;
+          for (const c of cells) {
+            const cx = cellX(c), cy = cellY(c);
+            if (cx < 0 || cy < 0 || cx >= game.gridW || cy >= game.gridH) { fits = false; break; }
+            if (game.grid[c] && !own?.has(c)) { fits = false; }
+          }
+          const siteOk = fits && game.siteFits(hv, id, rot);
+          fits = fits && siteOk;
+          // covered-cell highlight
+          for (const c of cells) {
+            const cp = game.cellLocal(c);
+            ctx.fillStyle = fits ? 'rgba(110,231,160,0.30)' : 'rgba(255,90,100,0.42)';
+            ctx.fillRect(cp.x - CELL / 2 + 0.35, cp.y - CELL / 2 + 0.35, CELL - 0.7, CELL - 0.7);
+          }
+          // ghost only when the engine would accept the placement (never on an occupied cell)
+          if (fits) {
+            const cp = game.cellLocal(hv);
+            ctx.save(); ctx.globalAlpha = 0.65 + 0.2 * Math.sin(t * 5); ctx.translate(cp.x, cp.y);
+            drawPart(ctx, id, CELL - 0.6, t);
+            const w = def.weapon; if (w) drawTurret(ctx, w.kind, 0, 0, CELL - 0.6, t);
+            ctx.restore();
+          }
         }
       }
       // ghost of the planned part at its reserved fitting site (a work order)
-      // drawn distinctly from a picked-part ghost: dashed amber outline, a
-      // centre marker and a "planned" label above the cell.
       const goal = game.goal;
       if (goal && goal.kind === 'module' && typeof goal.site === 'number' && game.validSiteFor(goal.site, goal.id) && goal.site !== hv) {
         const p = game.cellLocal(goal.site);
@@ -180,6 +266,7 @@ export function Workbench({ game, pick, pickLocker, sel, hover, preview, siteFoc
   // Site-rule hints for the instruction bar: say in words when the hovered cell won't take the part.
   const hoverPlaceBad = !!pick && hover !== null && !game.grid[hover] && active(hover) && !game.siteFits(hover, pick);
   const hoverMoveBad = sel !== null && selDef !== null && hover !== null && sel !== hover && !game.siteFits(hover, selDef.id);
+
   const cellAt = (e: React.MouseEvent<HTMLCanvasElement>) => {
     const r = e.currentTarget.getBoundingClientRect();
     const W = r.width, H = r.height;
@@ -189,27 +276,72 @@ export function Workbench({ game, pick, pickLocker, sel, hover, preview, siteFoc
     if (gx < 0 || gy < 0 || gx >= game.gridW || gy >= game.gridH) return null;
     return gy * GRID_MAX_W + gx;
   };
+
+  // Track the raw mouse position for edge-mode boundary targeting.
+  const onMouseMove = (e: React.MouseEvent<HTMLCanvasElement>) => {
+    const r = e.currentTarget.getBoundingClientRect();
+    const W = r.width, H = r.height;
+    const S = benchScale(game, W, H);
+    const lx = (e.clientX - r.left - W / 2) / S, ly = (e.clientY - r.top - H / 2) / S;
+    hoverPtRef.current = { x: lx, y: ly };
+    const gx = Math.floor(lx / CELL + game.gridW / 2), gy = Math.floor(ly / CELL + game.gridH / 2);
+    let idx: number | null = null;
+    if (gx >= 0 && gy >= 0 && gx < game.gridW && gy < game.gridH) idx = gy * GRID_MAX_W + gx;
+    if (hoverRef.current !== idx) {
+      hoverRef.current = idx;
+      if (!flushRef.current) flushRef.current = requestAnimationFrame(flushHover);
+    }
+  };
+
   const onClick = (e: React.MouseEvent<HTMLCanvasElement>) => {
+    // ---- edge mode: place on / remove from a cell boundary ----
+    if (edgeMode) {
+      const r = e.currentTarget.getBoundingClientRect();
+      const W = r.width, H = r.height;
+      const S = benchScale(game, W, H);
+      const lx = (e.clientX - r.left - W / 2) / S, ly = (e.clientY - r.top - H / 2) / S;
+      const gx = Math.floor(lx / CELL + game.gridW / 2), gy = Math.floor(ly / CELL + game.gridH / 2);
+      let idx: number | null = null;
+      if (gx >= 0 && gy >= 0 && gx < game.gridW && gy < game.gridH) idx = gy * GRID_MAX_W + gx;
+      const b = boundaryFromPoint(idx, lx, ly);
+      if (!b) { setSel(null); setSiteFocus(null); setPlaceError(null); refresh(); return; }
+      const taken = game.edgeLayer.some((e2) => e2.cell === b.cell && e2.side === b.side);
+      if (taken) {
+        const ok = game.removeEdge(b.cell, b.side);
+        setPlaceError(ok ? null : game.lastPlaceError ?? 'Could not remove that edge.');
+      } else if (edgePick) {
+        const ok = game.placeEdge(edgePick, b.cell, b.side);
+        setPlaceError(ok ? null : game.lastPlaceError ?? 'That edge cannot be placed there.');
+      } else {
+        setPlaceError('Pick a wall, partition, doorway or railing from the edge list first.');
+      }
+      setSel(null); setSiteFocus(null); refresh(); return;
+    }
+
     const idx = cellAt(e);
-    if (idx === null) { setSel(null); setSiteFocus(null); return; }
+    if (idx === null) { setSel(null); setSiteFocus(null); setPlaceError(null); return; }
     const id = game.grid[idx];
     if (sel !== null) {
-      if (sel !== idx) game.moveModule(sel, idx);
+      if (sel !== idx) {
+        const ok = game.moveModule(sel, idx, rot);
+        setPlaceError(ok ? null : game.lastPlaceError ?? 'Move refused.');
+      }
       setSel(null); setSiteFocus(null); refresh(); return;
     }
     if (pick && !id) {
-      const placed = pickLocker ? game.installPart(idx, pick) : game.placeModule(idx, pick);
+      const placed = pickLocker ? game.installPart(idx, pick, rot) : game.placeModule(idx, pick, rot);
       if (placed) {
-        setSiteFocus(null);
+        setSiteFocus(null); setPlaceError(null);
         refresh();
         if (pickLocker && !(game.locker[pick] ?? 0)) { setPick(null); setPickLocker(false); }
         else if (!pickLocker && !game.canAfford(MOD[pick].cost)) setPick(null);
       } else {
+        setPlaceError(game.lastPlaceError ?? 'Placement refused.');
         setSiteFocus(idx);
       }
       return;
     }
-    if (id) { setSel(idx); setPick(null); setPickLocker(false); setSiteFocus(null); return; }
+    if (id) { setSel(idx); setPick(null); setPickLocker(false); setSiteFocus(null); setPlaceError(null); return; }
     // An empty cell click with nothing held selects that fitting so the catalogue can lead
     // with parts that fit its kind of space.
     setSel(null); setSiteFocus(idx); refresh();
@@ -219,26 +351,40 @@ export function Workbench({ game, pick, pickLocker, sel, hover, preview, siteFoc
   return (
     <div ref={wrapRef} className="relative min-h-[220px] flex-1">
       <canvas ref={canvasRef} className="absolute inset-0 h-full w-full cursor-pointer" onClick={onClick}
-        onMouseMove={(e) => {
-          const idx = cellAt(e);
-          if (hoverRef.current !== idx) {
-            hoverRef.current = idx;
-            if (!flushRef.current) flushRef.current = requestAnimationFrame(flushHover);
-          }
-        }}
+        onMouseMove={onMouseMove}
         onMouseLeave={() => {
           hoverRef.current = null;
           if (!flushRef.current) flushRef.current = requestAnimationFrame(flushHover);
         }}
-        onContextMenu={(e) => { e.preventDefault(); setPick(null); setPickLocker(false); setSel(null); setSiteFocus(null); }} />
+        onContextMenu={(e) => { e.preventDefault(); if (edgeMode) { setEdgeMode(false); setEdgePick(null); } setPick(null); setPickLocker(false); setSel(null); setSiteFocus(null); setPlaceError(null); }} />
       <div className="pointer-events-none absolute left-3 top-3 rounded-lg bg-black/50 px-2 py-1 text-[11px] text-stone-300">
         {FRAMES.find((f) => f.id === game.frame)?.name} · {LOCOS.find((l) => l.id === game.loco)?.name} · {game.gridW}×{game.gridH}
       </div>
-      {(pick || sel !== null || focusSite !== null) && (
+      {(pick || sel !== null || focusSite !== null || edgeMode || placeError) && (
         <div className="pointer-events-none absolute bottom-3 left-1/2 -translate-x-1/2 rounded-full bg-black/70 px-3 py-1 text-xs text-amber-100">
-          {pick ? <>Placing <b>{MOD[pick].name}</b>: click an empty cell{hoverPlaceBad ? ' — not that one, it needs a hull-edge spot' : ''} · right-click to cancel</>
-            : sel !== null ? <>Moving <b>{selDef?.name}</b>: click a cell to swap{hoverMoveBad ? ' — that swap doesn’t fit there' : ''} · right-click to cancel</>
-              : <>Fitting <b>{game.siteName(focusSite!)}</b>: the catalogue leads with parts that fit here · right-click to clear</>}
+          {placeError ? (
+            <span className="text-rose-300">✕ {placeError}</span>
+          ) : edgeMode ? (
+            <>
+              <span className="font-semibold">Edge mode:</span>{' '}
+              {edgePick ? <span className="text-stone-200">{EDGE_ITEMS.find((e) => e.id === edgePick)?.name ?? edgePick}</span> : <span className="text-stone-400">pick an edge item</span>}
+              : click a boundary to place · click an existing edge to remove · right-click to exit
+            </>
+          ) : pick ? (
+            <>
+              Placing <b>{MOD[pick].name}</b> ({ROT_LABEL[rot]}): click an empty cell ·{' '}
+              <span className="underline underline-offset-2 hover:text-amber-300 cursor-pointer" onClick={(ev) => { ev.stopPropagation(); setRot((rot + 1) & 3); }}>R to rotate</span>
+              · right-click to cancel{hoverPlaceBad ? ' — not that one, it needs a hull-edge spot' : ''}
+            </>
+          ) : sel !== null ? (
+            <>
+              Moving <b>{selDef?.name}</b> ({ROT_LABEL[rot]}): click a cell to swap ·{' '}
+              <span className="underline underline-offset-2 hover:text-amber-300 cursor-pointer" onClick={(ev) => { ev.stopPropagation(); setRot((rot + 1) & 3); }}>R to rotate</span>
+              · right-click to cancel{hoverMoveBad ? ' — that swap doesn’t fit there' : ''}
+            </>
+          ) : (
+            <>Fitting <b>{game.siteName(focusSite!)}</b>: the catalogue leads with parts that fit here · right-click to clear</>
+          )}
         </div>
       )}
     </div>

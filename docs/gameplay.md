@@ -53,11 +53,17 @@ longer commits to a spot it can never stand on.
 ### A home you can picture
 
 The starter house is furnished: a cockpit, a claw, a bunk, a front door, a window and one clear
-floor bay. A part's **site kind** matters. Exterior fittings — tools, weapons and plating — need
-the hull edge, so a claw visibly hangs over a rail. Floor bays hold furniture and machines;
-small domestic spots hold comfort decor such as plants, lamps and trinkets. The Workbench shows
-the same house as a roof-off **cutaway** with low walls and the driver inside, so landmarks such
-as the door, windows, chimney and claw read the same in the workshop and on the road.
+floor bay. Parts are physical now: each has a footprint and rotation (some machines and storage
+take 2×1 or 2×2 cells), plus walkability, workmanship and visual hints. A part's **site kind**
+still matters. Exterior fittings — tools, weapons and plating — need the hull edge, so a claw
+visibly hangs over a rail. Floor bays hold furniture and machines; small domestic spots hold
+comfort decor such as plants, lamps and trinkets. Interior walls, partitions, railings and
+doorways are separate boundary items placed in the Workbench's Edge mode; they block or open
+crossings without consuming the cell. The Workshop's Roof toggle (Auto / Closed / Cutaway) and
+the world's closed-roof caravan view show the same house as a roof-off cutaway with low walls,
+sorted interior, driver and cat. Placement previews the whole footprint and refuses layouts that
+would cut the driver off from the helm or door; a driver on a cell that becomes solid steps
+aside.
 
 Hovering or moving a part previews short labels at each affected neighbour ("Smelter: faster
 cycles", "Bunk: noisier here") and the Inspector keeps the exact notes. The committed layout

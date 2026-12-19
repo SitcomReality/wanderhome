@@ -1,4 +1,6 @@
-// Chassis floor patterns and the glass-dome overlay.
+// Chassis floor: a single continuous material across the whole deck with subtle
+// cell-boundary seams, plus the glass-dome overlay. Drawn once per frame — no
+// per-cell canvases or gradients.
 import { FRAME } from '../../../content/index';
 import { C, TAU } from '../primitives';
 
@@ -7,17 +9,74 @@ export function drawFrame(ctx: C, frameId: string, gw: number, gh: number, cs: n
   const f = FRAME[frameId] ?? FRAME.f_timber;
   const hw = (gw * cs) / 2, hh = (gh * cs) / 2;
   const pad = cs * 0.17;
-  ctx.fillStyle = f.rim; ctx.fillRect(-hw - pad, -hh - pad, hw * 2 + pad * 2, hh * 2 + pad * 2);
-  for (let y = 0; y < gh; y++) for (let x = 0; x < gw; x++) {
-    ctx.fillStyle = (x + y) % 2 ? f.floor : f.floor2;
-    ctx.fillRect(-hw + x * cs, -hh + y * cs, cs, cs);
-    if (f.pattern === 'bone') { ctx.fillStyle = 'rgba(120,100,70,0.3)'; ctx.fillRect(-hw + x * cs + cs * 0.1, -hh + y * cs + cs * 0.45, cs * 0.8, cs * 0.1); ctx.beginPath(); ctx.arc(-hw + (x + 0.12) * cs, -hh + (y + 0.5) * cs, cs * 0.08, 0, TAU); ctx.arc(-hw + (x + 0.88) * cs, -hh + (y + 0.5) * cs, cs * 0.08, 0, TAU); ctx.fill(); }
-    if (f.pattern === 'leaf') { ctx.fillStyle = 'rgba(150,200,90,0.35)'; ctx.beginPath(); ctx.ellipse(-hw + (x + 0.5) * cs, -hh + (y + 0.5) * cs, cs * 0.3, cs * 0.14, ((x + y) % 2) * 1.2 + 0.4, 0, TAU); ctx.fill(); }
-    if (f.pattern === 'planks') { ctx.fillStyle = 'rgba(0,0,0,0.12)'; ctx.fillRect(-hw + x * cs, -hh + y * cs + cs / 3, cs, cs * 0.04); ctx.fillRect(-hw + x * cs, -hh + y * cs + (2 * cs) / 3, cs, cs * 0.04); }
-    if (f.pattern === 'weave') { ctx.fillStyle = 'rgba(80,50,20,0.25)'; for (let k = 0; k < 4; k++) ctx.fillRect(-hw + x * cs + (k * cs) / 4, -hh + y * cs + ((k % 2) * cs) / 2, cs / 8, cs / 2); }
-    if (f.pattern === 'rivets') { ctx.fillStyle = 'rgba(255,255,255,0.25)'; const r = cs * 0.05; for (const [a, b] of [[0.12, 0.12], [0.88, 0.12], [0.12, 0.88], [0.88, 0.88]]) { ctx.beginPath(); ctx.arc(-hw + (x + a) * cs, -hh + (y + b) * cs, r, 0, TAU); ctx.fill(); } }
+
+  // Exterior rim band (the floor extends slightly past the hull line).
+  ctx.fillStyle = f.rim;
+  ctx.fillRect(-hw - pad, -hh - pad, hw * 2 + pad * 2, hh * 2 + pad * 2);
+
+  // Continuous base material across the entire deck (replaces the checkerboard).
+  ctx.fillStyle = f.floor;
+  ctx.fillRect(-hw, -hh, gw * cs, gh * cs);
+
+  // Subtle cell-boundary seams: hairline darker lines on the grid.
+  ctx.strokeStyle = shade(f.floor, -0.25);
+  ctx.lineWidth = cs * 0.04;
+  ctx.beginPath();
+  for (let x = 1; x < gw; x++) { const nx = -hw + x * cs; ctx.moveTo(nx, -hh); ctx.lineTo(nx, hh); }
+  for (let y = 1; y < gh; y++) { const ny = -hh + y * cs; ctx.moveTo(-hw, ny); ctx.lineTo(hw + cs, ny); }
+  ctx.stroke();
+
+  // Material detail (subtle, low-frequency).
+  const detail = shade(f.floor, -0.15);
+  if (f.pattern === 'planks') {
+    // Long planks running front-to-back, with a darker seam between boards.
+    ctx.fillStyle = detail;
+    for (let k = 1; k < gh; k++) { const ny = -hh + k * cs; ctx.fillRect(-hw, ny - cs * 0.02, gw * cs, cs * 0.05); }
+  } else if (f.pattern === 'weave') {
+    ctx.fillStyle = shade(f.floor, -0.3);
+    for (let k = 0; k < gw * gh; k++) {
+      const x = k % gw, y = Math.floor(k / gw);
+      const nx = -hw + x * cs, ny = -hh + y * cs;
+      ctx.fillRect(nx + (k % 2) * cs * 0.5, ny, cs * 0.07, cs * 0.5);
+      ctx.fillRect(nx, ny + (k % 2) * cs * 0.5, cs * 0.5, cs * 0.07);
+    }
+  } else if (f.pattern === 'rivets') {
+    ctx.fillStyle = 'rgba(255,255,255,0.22)';
+    const r = cs * 0.05;
+    const step = cs * 0.5;
+    for (let y = -hh + cs * 0.28; y < hh; y += step) for (let x = -hw + cs * 0.28; x < hw; x += step) {
+      ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.fill();
+    }
+  } else if (f.pattern === 'bone') {
+    ctx.fillStyle = 'rgba(120,100,70,0.25)';
+    for (let y = 0; y < gh; y++) for (let x = 0; x < gw; x++) {
+      if ((x + y) % 3 !== 0) continue;
+      const nx = -hw + x * cs + cs * 0.15, ny = -hh + y * cs + cs * 0.5;
+      ctx.beginPath(); ctx.arc(nx, ny, cs * 0.07, 0, TAU); ctx.arc(nx + cs * 0.6, ny, cs * 0.07, 0, TAU); ctx.fill();
+    }
+  } else if (f.pattern === 'leaf') {
+    ctx.fillStyle = 'rgba(150,200,90,0.28)';
+    for (let k = 0; k < gw * gh; k++) {
+      const x = -hw + (k % gw) * cs + cs * 0.5, y = -hh + (Math.floor(k / gw) * cs + cs * 0.5);
+      ctx.beginPath(); ctx.ellipse(x, y, cs * 0.28, cs * 0.13, ((k % gw) + Math.floor(k / gw)) * 1.2 + 0.4, 0, TAU); ctx.fill();
+    }
+  } else if (f.pattern === 'glass') {
+    ctx.fillStyle = 'rgba(220,245,255,0.10)';
+    ctx.beginPath(); ctx.roundRect(-hw, -hh, gw * cs, hh * 2, cs * 0.5); ctx.fill();
+    ctx.strokeStyle = 'rgba(255,255,255,0.25)'; ctx.lineWidth = cs * 0.05; ctx.stroke();
   }
-  ctx.fillStyle = 'rgba(255,255,255,0.2)'; ctx.fillRect(-hw - pad, -hh - pad, hw * 2 + pad * 2, pad * 0.5);
+
+  // Top highlight rim.
+  ctx.fillStyle = 'rgba(255,255,255,0.16)';
+  ctx.fillRect(-hw - pad, -hh - pad, hw * 2 + pad * 2, pad * 0.5);
+}
+
+/** Darken a hex colour by a fraction (-1..1). */
+function shade(hex: string, frac: number): string {
+  const m = hex.match(/^#([\da-f]{2})([\da-f]{2})([\da-f]{2})$/i);
+  if (!m) return hex;
+  const t = (v: string) => Math.round(Math.min(255, Math.max(0, parseInt(v, 16) * (1 + frac))));
+  return `#${t(m[1]).toString(16).padStart(2, '0')}${t(m[2]).toString(16).padStart(2, '0')}${t(m[3]).toString(16).padStart(2, '0')}`;
 }
 
 /** Low, roof-off walls for the workshop cutaway. Drawn over the frame rim so the same

@@ -1,11 +1,12 @@
 // Vehicle part artwork. Art for each part id lives in art/parts/<category>.ts.
 // Static bodies of common parts are rendered once into the sprite cache
 // (rendering-spec §2.3) and stamped each frame; animated layers stay procedural.
+import { CELL } from '../../core/constants';
 import { MOD, ModuleDef } from '../../../content/index';
 import { PART_ART, PartArtFn, PartOpts } from '../parts';
 import { getSprite, drawSprite } from '../spriteCache';
 import { hearthBody, hearthFire } from '../parts/comfort';
-import { C, TAU, circ, gear, line, rivets, rr, turretBase } from '../primitives';
+import { C, TAU, circ, gear, line, rivets, rr, turretBase, ring } from '../primitives';
 
 export type { PartOpts } from '../parts';
 
@@ -100,4 +101,165 @@ function drawGenericPart(ctx: C, t: number, def: ModuleDef) {
     case 'process': gear(ctx, -1, -1, 1.4, 7, t * 2, 'rgba(255,255,255,0.7)'); rr(ctx, 1.2, 0.6, 1.6, 2.4, 0.3, 'rgba(0,0,0,0.4)'); break;
     case 'comfort': circ(ctx, 0, 0, 2.2, 'rgba(255,255,255,0.35)'); circ(ctx, -0.6, -0.6, 0.8, 'rgba(255,255,255,0.5)'); break;
   }
+}
+
+// ---------------------------------------------------------------------------
+// Multi-cell parts
+// ---------------------------------------------------------------------------
+// These draw in footprint-local space: origin = footprint centre, footprint spans
+// [-w*CELL/2, w*CELL/2] x [-h*CELL/2, h*CELL/2]. The vehicle renderer translates
+// to the footprint centre and rotates about it before calling.
+
+/** Deterministic per-instance seed from the part anchor + id (no RNG per frame). */
+export function partSeed(idx: number, id: string): number {
+  let h = 0x811c9dc5;
+  const s = id + String(idx);
+  for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = (h * 0x01000193) | 0; }
+  return h >>> 0;
+}
+function nextRand(s: { v: number }): number {
+  s.v = (s.v * 16807 + 13) >>> 0;
+  return (s.v & 0x7fffffff) / 0x7fffffff;
+}
+/** Shift a hex colour by a deterministic fraction for per-instance tint variation. */
+function tint(hex: string, s: { v: number }, range: number): string {
+  const m = hex.match(/^#([\da-f]{2})([\da-f]{2})([\da-f]{2})$/i);
+  if (!m) return hex;
+  const sh = (v: string) => {
+    const n = parseInt(v, 16) + (nextRand(s) - 0.5) * 2 * range * 255;
+    return Math.min(255, Math.max(0, n));
+  };
+  return `#${sh(m[1]).toString(16).padStart(2, '0')}${sh(m[2]).toString(16).padStart(2, '0')}${sh(m[3]).toString(16).padStart(2, '0')}`;
+}
+
+/** Darken a hex colour by a fraction (-1..1). */
+function shade(hex: string, frac: number): string {
+  const m = hex.match(/^#([\da-f]{2})([\da-f]{2})([\da-f]{2})$/i);
+  if (!m) return hex;
+  const t = (v: string) => Math.round(Math.min(255, Math.max(0, parseInt(v, 16) * (1 + frac))));
+  return `#${t(m[1]).toString(16).padStart(2, '0')}${t(m[2]).toString(16).padStart(2, '0')}${t(m[3]).toString(16).padStart(2, '0')}`;
+}
+
+/** A plinth/base shared by multi-cell machines: a low housing + contact shading. */
+function plinth(ctx: C, w: number, h: number, base: string) {
+  const pad = 0.9;
+  rr(ctx, -w / 2 + pad, -h / 2 + pad, w - pad * 2, h - pad * 2, 0.9, base);
+  // contact shading along the bottom edge (ground contact)
+  ctx.fillStyle = 'rgba(0,0,0,0.16)';
+  ctx.beginPath(); ctx.ellipse(0, h / 2 - pad * 0.6, w * 0.5, 1.1, 0, 0, TAU); ctx.fill();
+  ctx.fillStyle = 'rgba(255,255,255,0.10)';
+  ctx.fillRect(-w / 2 + pad, -h / 2 + pad, w - pad * 2, 0.5);
+}
+
+/** Vault doors: hold (2x1). */
+function drawHold(ctx: C, w: number, h: number, _def: ModuleDef, _t: number, s: { v: number }) {
+  const base = tint('#6d7680', s, 0.06);
+  plinth(ctx, w, h, base);
+  ctx.fillStyle = base; rr(ctx, -w / 2 + 0.8, -h / 2 + 0.8, w - 1.6, h - 1.6, 0.7, '#3a4450');
+  // two vault doors meeting at the centre line
+  ctx.fillStyle = tint('#8a96a6', s, 0.05);
+  rr(ctx, -w / 2 + 1.4, -h / 2 + 1.4, (w - 2.8) / 2 - 0.6, h - 2.8, 0.6, base);
+  rr(ctx, 1.2, -h / 2 + 1.4, (w - 2.8) / 2 - 0.6, h - 2.8, 0.6, base);
+  // door seam + rivets
+  ctx.strokeStyle = 'rgba(0,0,0,0.35)'; ctx.lineWidth = 0.5;
+  ctx.beginPath(); ctx.moveTo(0, -h / 2 + 1.4); ctx.lineTo(0, h / 2 - 1.4); ctx.stroke();
+  rivets(ctx, w / 2 - 1.6, '#4a5560'); rivets(ctx, h / 2 - 1.6, '#4a5560');
+  // handles
+  circ(ctx, -w / 2 + 3.2, 0, 0.5, '#c9a66b'); circ(ctx, w / 2 - 3.2, 0, 0.5, '#c9a66b');
+}
+
+/** Steam boiler: tank, firebox, gauges, pipes, chimney (2x1). */
+function drawSteam(ctx: C, w: number, h: number, _def: ModuleDef, t: number, s: { v: number }) {
+  const brass = tint('#b87333', s, 0.08);
+  plinth(ctx, w, h, brass);
+  // tank (horizontal cylinder)
+  ctx.fillStyle = brass; rr(ctx, -w / 2 + 1.2, -3, w - 2.4, 6, 1.4, '#5a3010');
+  ctx.fillStyle = tint('#d4a84b', s, 0.05);
+  ctx.beginPath(); ctx.ellipse(-w / 2 + 2.2, 0, 1.2, 2.6, 0, 0, TAU); ctx.fill();
+  ctx.beginPath(); ctx.ellipse(w / 2 - 2.2, 0, 1.2, 2.6, 0, 0, TAU); ctx.fill();
+  // firebox at the front
+  ctx.fillStyle = '#2b2320'; rr(ctx, w / 2 - 5.4, -2.2, 4.2, 4.4, 0.6, '#2b2320');
+  circ(ctx, w / 2 - 3.4, 0, 0.5, '#ffe0a0'); // gauge
+  // pipes across the top
+  ctx.strokeStyle = '#5a3010'; ctx.lineWidth = 0.7;
+  for (let k = 0; k < 3; k++) { const x = -w / 2 + 2 + k * 2.6; line(ctx, x, -3, x + 1.6, -2.2, '#5a3010', 0.7); }
+  // chimney + steam puffs
+  const cx = -w / 2 + 3.4;
+  rr(ctx, cx - 0.75, -h / 2 - 1.6, 1.5, 2, 0.4, '#5a3010');
+  circ(ctx, cx, -h / 2 - 2.2, 0.45, '#2b2320');
+  const p = (t * 0.5 + s.v * 0.1) % 1;
+  ctx.fillStyle = `rgba(240,240,235,${0.45 * (1 - p)})`;
+  ctx.beginPath(); ctx.ellipse(cx + Math.sin(t * 2) * 0.4, -h / 2 - 2.6 - p * 3, 1 + p * 1.2, 0.7 + p * 0.9, 0, 0, TAU); ctx.fill();
+}
+
+/** Hot tub: tiled surround + water + steam (2x2). */
+function drawHottub(ctx: C, w: number, h: number, _def: ModuleDef, t: number, s: { v: number }) {
+  const base = tint('#8a8f96', s, 0.06);
+  plinth(ctx, w, h, base);
+  ctx.fillStyle = '#6a7078'; rr(ctx, -w / 2 + 1.2, -h / 2 + 1.2, w - 2.4, h - 2.4, 1.1, '#7a7f88');
+  ctx.fillStyle = '#4ab0d8'; rr(ctx, -w / 2 + 2.4, -h / 2 + 2.4, w - 4.8, h - 4.8, 0.9, '#5abfd8');
+  // water line + bubbles
+  ctx.fillStyle = 'rgba(255,255,255,0.35)';
+  const nx = -w / 2 + 3, ny = -h / 2 + 3;
+  for (let i = 0; i < 3; i++) { const pp = (t * 0.5 + i * 0.7 + s.v * 0.05) % 1; circ(ctx, nx + i * 3, ny + 1.2 - pp * 5, 0.5 + pp * 0.8, `rgba(255,255,255,${0.5 * (1 - pp)})`); }
+  // rim highlight
+  ctx.strokeStyle = 'rgba(255,255,255,0.45)'; ctx.lineWidth = 0.5; ring(ctx, 0, 0, w / 2 - 1.8, 'rgba(255,255,255,0.35)', 0.5);
+}
+
+/** Generic 2x1 machine (furnace/boiler/engine): plinth, door, gauges, chimney. */
+function drawMachine(ctx: C, w: number, h: number, def: ModuleDef, t: number, s: { v: number }) {
+  const base = tint(def.color, s, 0.07);
+  plinth(ctx, w, h, base);
+  // furnace door (arched)
+  ctx.fillStyle = '#2b2320'; rr(ctx, -2.2, -3, 4.4, 6, 0.8, shade(def.color, -0.35));
+  ctx.beginPath(); ctx.arc(0, -3, 2.2, Math.PI, TAU); ctx.fill();
+  ctx.fillStyle = `rgba(255,120,40,${0.35 + 0.15 * Math.sin(t * 9)})`; circ(ctx, 0, -0.8, 1.6, '#ff9f43');
+  // gauges
+  circ(ctx, -1.6, -1.4, 0.5, '#ffe0a0'); circ(ctx, 1.6, -1.4, 0.5, '#bfe0f5');
+  // pipes
+  ctx.strokeStyle = shade(def.color, -0.35); ctx.lineWidth = 0.6;
+  line(ctx, -w / 2 + 1.4, -h / 2 + 1.4, -w / 2 + 1.4, h / 2 - 1.4, shade(def.color, -0.35), 0.6);
+  // chimney at the rear
+  const cx = -w / 2 + 3;
+  rr(ctx, cx - 0.7, -h / 2 - 1.4, 1.4, 1.8, 0.4, shade(def.color, -0.35));
+  circ(ctx, cx, -h / 2 - 2, 0.4, '#2b2320');
+  const hot = !!def.tags?.includes('hot') || !!def.burns;
+  if (hot) {
+    const p = (t * 0.4 + s.v * 0.08) % 1;
+    ctx.fillStyle = `rgba(232,228,220,${0.3 * (1 - p)})`;
+    ctx.beginPath(); ctx.arc(cx + Math.sin(t) * 0.3, -h / 2 - 2.4 - p * 2.5, 0.8 + p, 0, TAU); ctx.fill();
+  }
+}
+
+/** Windmill tower (2x1): tall body + sails. */
+function drawWindmill(ctx: C, w: number, h: number, _def: ModuleDef, t: number, s: { v: number }) {
+  const base = tint('#c8b48a', s, 0.06);
+  plinth(ctx, w, h, base);
+  ctx.fillStyle = base; rr(ctx, -1.6, -h / 2 + 0.8, 3.2, h - 1.6, 0.6, '#5a3a20');
+  ctx.save(); ctx.rotate(t * (1 + (s.v % 10) * 0.02));
+  for (let i = 0; i < 4; i++) { ctx.rotate(Math.PI / 2); rr(ctx, 0.5, -0.8, 4.2, 1.6, 0.3, '#efe6d0'); }
+  ctx.restore();
+  circ(ctx, 0, 0, 0.9, '#3a2a1a');
+}
+
+export const MULTI_ART: Record<string, (ctx: C, w: number, h: number, def: ModuleDef, t: number, s: { v: number }) => void> = {
+  hold: drawHold,
+  steam: drawSteam,
+  hottub: drawHottub,
+  smelter: drawMachine,
+  ashforge: drawMachine,
+  kiln: drawMachine,
+  combust: drawMachine,
+  brimstone: drawMachine,
+  lavaheart: drawMachine,
+  reactor: drawMachine,
+  windmill: drawWindmill,
+};
+
+export function drawMultiPart(ctx: C, id: string, wCells: number, hCells: number, def: ModuleDef, t: number, s: { v: number }) {
+  const fn = MULTI_ART[id];
+  if (fn) { fn(ctx, wCells * CELL, hCells * CELL, def, t, s); return; }
+  // Generic fallback: a plinth sized to the footprint.
+  plinth(ctx, wCells * CELL, hCells * CELL, tint(def.color, s, 0.06));
+  circ(ctx, 0, 0, Math.min(wCells, hCells) * CELL * 0.25, 'rgba(0,0,0,0.25)');
 }

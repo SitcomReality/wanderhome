@@ -10,7 +10,7 @@ import { WorkOrderPanel } from './WorkOrder';
 
 type ShelfView = 'locker' | 'buildable' | 'all';
 
-export function PartsTab({ game, pick, setPick, setPickLocker, setSel, refresh, siteFocus, setSiteFocus }: {
+export function PartsTab({ game, pick, setPick, setPickLocker, setSel, refresh, siteFocus, setSiteFocus, edgeMode }: {
   game: Game;
   pick: string | null;
   setPick: (id: string | null) => void;
@@ -19,6 +19,7 @@ export function PartsTab({ game, pick, setPick, setPickLocker, setSel, refresh, 
   refresh: () => void;
   siteFocus: number | null;
   setSiteFocus: (n: number | null) => void;
+  edgeMode: boolean;
 }) {
   const saved = game.uiPrefs.workshop ?? {};
   const [view, setViewState] = useState<ShelfView>(() => saved.view === 'locker' || saved.view === 'all' ? saved.view : 'buildable');
@@ -67,10 +68,11 @@ export function PartsTab({ game, pick, setPick, setPickLocker, setSel, refresh, 
   const shownLocker = lockerIds.filter((id) => catOk(id) && matches(id));
   const docked = game.docked;
 
-  const placeLocker = (id: string) => { setPick(id); setPickLocker(true); setSel(null); refresh(); };
+  const placeLocker = (id: string) => { if (edgeMode) return; setPick(id); setPickLocker(true); setSel(null); refresh(); };
   const salvageLocker = (id: string) => { setSalvageId(id); refresh(); };
   const confirmSalvageLocker = (id: string) => { game.salvageLockerPart(id); setSalvageId(null); refresh(); };
   const pickBuild = (id: string) => {
+    if (edgeMode) return;
     setPickLocker(false);
     setPick(pick === id ? null : id);
     setSel(null);
@@ -149,6 +151,11 @@ export function PartsTab({ game, pick, setPick, setPickLocker, setSel, refresh, 
 
   return (
     <>
+      {edgeMode && (
+        <div className="mb-2 rounded-lg border border-white/20 bg-amber-500/10 p-2 text-[11px] text-amber-200">
+          Edge mode is active — place walls/partitions/railings on the workbench, or switch off Edge mode in the header to place parts.
+        </div>
+      )}
       <div className="mb-2 flex flex-wrap items-center gap-1">
         {shelf('📦 My locker', 'locker')}
         {shelf('🛠️ Buildable', 'buildable')}

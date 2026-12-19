@@ -191,6 +191,43 @@ export default async function ({ page, assert, screenshot, log }) {
   await page.pause(600);
   await screenshot('m3-caravan-cutaway.png');
 
+  // Workshop controls: the manual roof reading and the edge palette are reachable.
+  await page.press('KeyG');
+  await page.waitFor("document.body.innerText.includes('Workshop')");
+  await page.waitFor("!!document.querySelector('canvas.cursor-pointer')");
+  await page.pause(300);
+  const ui = await page.evaluate(`(() => {
+    const click = (text) => {
+      const b = [...document.querySelectorAll('button')].find((x) => x.textContent.trim() === text);
+      b?.click();
+      return !!b;
+    };
+    const out = {};
+    out.workshop = document.body.innerText.includes('Workshop');
+    out.roofButtons = ['Auto', 'Closed', 'Cutaway'].every((t) => [...document.querySelectorAll('button')].some((b) => b.textContent.trim() === t));
+    out.clickedClosed = click('Closed');
+    out.closedMode = window.__wanderhaus.roofMode;
+    out.clickedCutaway = click('Cutaway');
+    out.cutawayMode = window.__wanderhaus.roofMode;
+    const edgeButton = [...document.querySelectorAll('button')].find((x) => /Edge/.test(x.textContent) && !/Interior|Railing/.test(x.textContent));
+    out.clickedEdge = !!edgeButton;
+    edgeButton?.click();
+    return out;
+  })()`);
+  await page.pause(250);
+  const edgeUi = await page.evaluate(`(() => ({
+    edgeModeText: document.body.innerText.includes('Place an edge'),
+    edgePalette: ['Interior Wall', 'Interior Partition', 'Interior Doorway', 'Railing'].every((t) => [...document.querySelectorAll('button')].some((b) => b.textContent.includes(t))),
+  }))()`);
+  log('workshop UI: ' + JSON.stringify({ ...ui, ...edgeUi }));
+  assert.equal(ui.closedMode, 'closed', 'Workshop Closed toggle sets the roof preference');
+  assert.equal(ui.cutawayMode, 'cutaway', 'Workshop Cutaway toggle sets the roof preference');
+  assert.equal(edgeUi.edgeModeText, true, 'Workshop Edge mode is discoverable');
+  assert.equal(edgeUi.edgePalette, true, 'Workshop edge palette lists walls, partitions, doorways and railings');
+  await page.evaluate('document.activeElement?.blur()');
+  await page.press('Escape');
+  await page.pause(250);
+
   // ---- (d) save v10 round-trip ----
   await page.evaluate(`(() => {
     const g = window.__wanderhaus;

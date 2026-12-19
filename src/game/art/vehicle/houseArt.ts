@@ -2,42 +2,13 @@
 import { COSMETICS } from '../../../content';
 import type { Game } from '../../engine';
 import { meta } from '../../family/meta';
+import { skyState } from '../palette';
 
 // ------------------------------------------------------------ drawing
 export function drawHouseExtras(ctx: CanvasRenderingContext2D, g: Game, t: number) {
   const hw = g.hw, hh = g.hh;
   const paint = COSMETICS.find((c) => c.id === meta.equipped.paint);
   if (paint?.color) { ctx.strokeStyle = paint.color; ctx.lineWidth = 1.1; ctx.strokeRect(-hw - 1.3, -hh - 1.3, hw * 2 + 2.6, hh * 2 + 2.6); }
-  // A little stovepipe/chimney at the back keeps the house recognisable from the road and
-  // from the cutaway, and gives the room a gentle sign of life.
-  ctx.save();
-  ctx.translate(-hw + 4.2, -hh - 1.4);
-  ctx.fillStyle = '#4a3a30'; ctx.fillRect(-1.2, -4.2, 2.4, 5.2);
-  ctx.fillStyle = '#6a5a50'; ctx.fillRect(-1.7, -4.8, 3.4, 1.1);
-  const smoke = [...g.st.cells.values()].some((e) => e.def.tags?.includes('hot') || !!e.def.burns || e.def.id === 'smelter' || e.def.id === 'kiln');
-  for (let i = 0; i < 3; i++) {
-    const p = (t * (smoke ? 0.34 : 0.16) + i / 3) % 1;
-    ctx.fillStyle = `rgba(232,228,220,${(smoke ? 0.34 : 0.16) * (1 - p)})`;
-    ctx.beginPath(); ctx.arc(Math.sin(t * 1.3 + i * 2) * (0.5 + p), -4.8 - p * (smoke ? 7 : 4), 0.7 + p * 1.5, 0, Math.PI * 2); ctx.fill();
-  }
-  ctx.restore();
-  // cat napping on a part
-  if (meta.cat) {
-    // the cat changes napping spot every few minutes (deterministic, so no extra state)
-    const cells = [...g.st.cells.keys()].sort((a, b) => a - b);
-    const spot = cells.length ? cells[Math.floor(g.time / 150 + meta.cat.adopted / 7) % cells.length] : -1;
-    const p = spot >= 0 ? g.cellLocal(spot) : { x: -hw + 3, y: hh - 3 };
-    const c = meta.cat.color;
-    const br = 1 + Math.sin(t * 2) * 0.06;
-    ctx.save(); ctx.translate(p.x + 1.5, p.y + 1.5);
-    ctx.fillStyle = 'rgba(0,0,0,0.25)'; ctx.beginPath(); ctx.ellipse(0.3, 0.5, 2.6, 1.6, 0, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = c; ctx.beginPath(); ctx.ellipse(0, 0, 2.4 * br, 1.6 * br, 0, 0, Math.PI * 2); ctx.fill();
-    ctx.beginPath(); ctx.arc(1.9, -0.5, 1.1, 0, Math.PI * 2); ctx.fill();
-    ctx.beginPath(); ctx.moveTo(1.3, -1.2); ctx.lineTo(1.6, -2.2); ctx.lineTo(2.1, -1.4); ctx.moveTo(2.2, -1.3); ctx.lineTo(2.8, -2.1); ctx.lineTo(2.9, -1); ctx.fill();
-    ctx.strokeStyle = c; ctx.lineWidth = 0.7; ctx.beginPath(); ctx.arc(-1.4, 0.6, 1.4, Math.PI * 0.4, Math.PI * 1.3); ctx.stroke();
-    if (Math.sin(t * 0.7) > 0.3) { ctx.fillStyle = 'rgba(255,255,255,0.8)'; ctx.font = '2.4px sans-serif'; ctx.fillText('z', 3 + Math.sin(t) * 0.3, -2.5 - (t % 2)); }
-    ctx.restore();
-  }
   // trinket near the front
   const tk = meta.equipped.trinket;
   if (tk !== 'trinket_none') {
@@ -81,7 +52,7 @@ export function drawSkyFx(ctx: CanvasRenderingContext2D, g: Game, W: number, H: 
   const sky = g.sky;
   if (!sky || g.time > sky.until) return;
   const fade = Math.min(1, (sky.until - g.time) / 20, 1);
-  const night = 0.35 + 0.65 * (1 - g.daylight());
+  const night = 0.35 + 0.65 * (1 - skyState(g.time).daylightVisual);
   const t = g.time;
   ctx.save();
   ctx.setTransform(1, 0, 0, 1, 0, 0);

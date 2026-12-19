@@ -3,7 +3,7 @@
 // (every known part is drawn with a canvas icon), so it should only re-render when the player
 // actually interacts with it. All mutations that change what it shows call `refresh()`.
 import { memo, useCallback, useEffect, useMemo, useState } from 'react';
-import { MOD } from '../../content/index';
+import { MOD, EDGE_ITEMS } from '../../content/index';
 import type { Game } from '../../game/engine';
 import type { PanelPrefs } from '../../game/core/types';
 import { Stats, computeStats } from '../../game/vehicleStats';
@@ -17,21 +17,47 @@ import { activeCell } from './util';
 
 type Tab = 'parts' | 'chassis' | 'leads';
 
+const ROOF_MODES: { id: 'auto' | 'closed' | 'cutaway'; label: string; hint: string }[] = [
+  { id: 'auto', label: 'Auto', hint: 'cutaway in the workshop, closed while driving' },
+  { id: 'closed', label: 'Closed', hint: 'roof on, interior hidden' },
+  { id: 'cutaway', label: 'Cutaway', hint: 'roof off, deck visible' },
+];
+
 function WorkshopComponent({ game, onClose, preselectPart }: { game: Game; onClose: () => void; preselectPart?: string | null }) {
   const savedPrefs = game.uiPrefs.workshop ?? {};
   const [tab, setTabState] = useState<Tab>(() => (savedPrefs.tab === 'chassis' || savedPrefs.tab === 'leads' || savedPrefs.tab === 'parts' ? savedPrefs.tab : 'parts'));
   const [pick, setPick] = useState<string | null>(null);
   const [pickLocker, setPickLocker] = useState<boolean>(false);
   const [sel, setSel] = useState<number | null>(null);
+  // Chosen rotation for the part being placed or moved (0/90/180/270). Placement and moves
+  // apply it via placeModule/installPart/moveModule; an existing selection is rotated with
+  // rotateModule(sel, rot).
+  const [rot, setRot] = useState<number>(0);
   const [siteFocus, setSiteFocus] = useState<number | null>(null);
   const [hover, setHover] = useState<number | null>(null);
   const [appliedPreselect, setAppliedPreselect] = useState<string | null>(null);
+  // Edge mode: wall / partition / doorway / railing placement on cell boundaries.
+  const [edgeMode, setEdgeMode] = useState<boolean>(false);
+  const [edgePick, setEdgePick] = useState<string | null>(null);
+  // Transient refusal reason shown after a failed placement / edge fit; cleared on success.
+  const [placeError, setPlaceError] = useState<string | null>(null);
   const [, force] = useState(0);
   // Stable callback: memo bails on parent re-renders, so this must not change identity.
   const refresh = useCallback(() => force((n) => n + 1), []);
   const active = (idx: number) => activeCell(game, idx);
   const savePref = (patch: Partial<PanelPrefs>) => { game.uiPrefs.workshop = { ...(game.uiPrefs.workshop ?? {}), ...patch }; };
   const setTab = (t: Tab) => { setTabState(t); savePref({ tab: t }); };
+
+  // Rotation tracks the part being handled: placement starts at 0°, moving takes the part's
+  // current rotation. Any change clears a stale refusal reason.
+  useEffect(() => {
+    if (sel !== null) setRot((game.gridRot[sel] ?? 0) & 3);
+    setPlaceError(null);
+  }, [sel, game.gridRot]);
+
+  useEffect(() => {
+    if (pick) { setSel(null); setEdgeMode(false); setRot(0); setPlaceError(null); }
+  }, [pick]);
 
   // Open the Parts tab and pick a part sent in from the command palette.
   useEffect(() => {
@@ -40,9 +66,37 @@ function WorkshopComponent({ game, onClose, preselectPart }: { game: Game; onClo
       setPick(preselectPart);
       setPickLocker(false);
       setSel(null);
+      setEdgeMode(false);
       setAppliedPreselect(preselectPart);
     }
   }, [preselectPart, appliedPreselect, game.known]);
+
+  /** Cycle the chosen rotation 0° → 90° → 180° → 270° → 0°. Applied to a selection immediately. */
+  const rotateChosen = useCallback(() => {
+    const next = (rot + 1) & 3;
+    if (sel !== null) {
+      const ok = game.rotateModule(sel, next);
+      if (!ok) { setPlaceError(game.lastPlaceError ?? 'That orientation will not fit here.'); }
+      else { setRot(next); setPlaceError(null); }
+      refresh();
+    } else {
+      setRot(next);
+      setPlaceError(null);
+    }
+  }, [rot, sel, game, refresh]);
+
+  // Documented key: R cycles rotation while the workshop is open and a part is picked or selected.
+  useEffect(() => {
+    const down = (e: KeyboardEvent) => {
+      if (e.key.toLowerCase() !== 'r') return;
+      const tag = (e.target as HTMLElement)?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+      e.preventDefault();
+      rotateChosen();
+    };
+    window.addEventListener('keydown', down);
+    return () => window.removeEventListener('keydown', down);
+  }, [rotateChosen]);
 
   // hypothetical stats preview
   const preview = useMemo<{ st: Stats; grid: (string | null)[] } | null>(() => {
@@ -51,12 +105,19 @@ function WorkshopComponent({ game, onClose, preselectPart }: { game: Game; onClo
     if (sel !== null && sel !== hover) { const a = g[sel]; g[sel] = g[hover]; g[hover] = a; }
     else if (pick && !g[hover] && MOD[pick]) g[hover] = pick;
     else return null;
-    return { st: computeStats(g, game.gridW, game.gridH, game.loco, game.frame), grid: g };
+    return { st: computeStats(g, game.gridW, game.gridH, game.loco, game.frame, game.gridRot), grid: g };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hover, sel, pick, game.grid.join(','), game.gridW, game.gridH, game.loco, game.frame]);
 
   const focusIdx = sel ?? hover;
   const focusEff = focusIdx !== null ? (preview && hover === focusIdx ? preview.st.cells.get(focusIdx) : game.st.cells.get(focusIdx)) : undefined;
+
+  const roofMode = game.roofMode;
+  const setRoofMode = (id: 'auto' | 'closed' | 'cutaway') => {
+    game.roofMode = id;
+    setPlaceError(null);
+    refresh();
+  };
 
   return (
     <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/60 p-2 sm:p-4" onMouseDown={onClose}>
@@ -72,6 +133,19 @@ function WorkshopComponent({ game, onClose, preselectPart }: { game: Game; onClo
                 {t === 'parts' ? 'Parts' : t === 'chassis' ? 'Chassis' : `Leads${game.pins.length + game.rumors.length ? ` · ${game.pins.length + game.rumors.length}` : ''}`}
               </button>
             ))}
+            <div className="h-4 bg-white/10 w-px mx-2" />
+            <div className="flex items-center gap-1 text-[10px]">
+              <span className="text-stone-500">Roof:</span>
+              {ROOF_MODES.map((m) => (
+                <button key={m.id} onClick={() => setRoofMode(m.id)} title={m.hint}
+                  className={`rounded-lg px-2 py-1 text-xs transition ${roofMode === m.id ? 'bg-amber-400 text-stone-900' : 'text-stone-300 hover:bg-white/10'}`}>{m.label}</button>
+              ))}
+            </div>
+            <div className="h-4 bg-white/10 w-px mx-2" />
+            <button onClick={() => { setEdgeMode((v) => !v); if (!edgeMode) { setPick(null); setSel(null); } setPlaceError(null); }}
+              className={`ml-2 rounded-lg px-2 py-1 text-xs transition ${edgeMode ? 'bg-amber-400 text-stone-900' : 'text-stone-300 hover:bg-white/10'}`} title="Edge mode: walls, partitions, doorways and railings on cell boundaries">
+              {edgeMode ? '✕ Edge' : '🧱 Edge'}
+            </button>
             <button onClick={onClose} className="ml-2 rounded-lg px-2 py-1 text-stone-300 hover:bg-white/10">✕</button>
           </div>
         </div>
@@ -79,7 +153,11 @@ function WorkshopComponent({ game, onClose, preselectPart }: { game: Game; onClo
         <div className="grid min-h-0 flex-1 grid-rows-[minmax(220px,1fr)_auto] lg:grid-cols-[1fr_400px] lg:grid-rows-1">
           {/* workbench */}
           <div className="flex min-h-0 flex-col">
-            <Workbench game={game} pick={pick} pickLocker={pickLocker} setPick={setPick} setPickLocker={setPickLocker} sel={sel} hover={hover} siteFocus={siteFocus} setSiteFocus={setSiteFocus} preview={preview} setSel={setSel} setHover={setHover} refresh={refresh} />
+            <Workbench game={game} pick={pick} pickLocker={pickLocker} setPick={setPick} setPickLocker={setPickLocker} sel={sel} hover={hover} siteFocus={siteFocus} setSiteFocus={setSiteFocus} preview={preview} setSel={setSel} setHover={setHover} refresh={refresh}
+              rot={rot} setRot={setRot}
+              edgeMode={edgeMode} setEdgeMode={setEdgeMode}
+              edgePick={edgePick} setEdgePick={setEdgePick}
+              placeError={placeError} setPlaceError={setPlaceError} />
             {/* inspector + spec sheet */}
             <div className="grid gap-3 border-t border-white/10 bg-black/20 p-3 md:grid-cols-2">
               <Inspector game={game} focusEff={focusEff} pick={pick} sel={sel} setSel={setSel} refresh={refresh} />
@@ -89,13 +167,26 @@ function WorkshopComponent({ game, onClose, preselectPart }: { game: Game; onClo
 
           {/* side panel */}
           <div className="min-h-0 overflow-y-auto border-l border-white/10 bg-[#1c1922] p-3">
-            {tab === 'parts' && <PartsTab game={game} pick={pick} setPick={setPick} setPickLocker={setPickLocker} setSel={setSel} refresh={refresh} siteFocus={siteFocus} setSiteFocus={setSiteFocus} />}
+            {tab === 'parts' && <PartsTab game={game} pick={pick} setPick={setPick} setPickLocker={setPickLocker} setSel={setSel} refresh={refresh} siteFocus={siteFocus} setSiteFocus={setSiteFocus} edgeMode={edgeMode} />}
 
             {tab === 'chassis' && <ChassisTab game={game} refresh={refresh} />}
 
             {tab === 'leads' && <LeadsTab game={game} refresh={refresh} onClose={onClose} />}
           </div>
         </div>
+
+        {edgeMode && (
+          <div className="absolute bottom-1 left-1/2 -translate-x-1/2 flex gap-1">
+            <span className="px-2 py-1 rounded bg-black/70 text-[10px] text-stone-300">Place an edge</span>
+            {EDGE_ITEMS.map((e) => (
+              <button key={e.id} onClick={() => setEdgePick(e.id)} title={e.desc}
+                className={`rounded px-2 py-1 text-[10px] border transition ${edgePick === e.id ? 'bg-amber-400 text-stone-900 border-amber-400' : 'border-white/10 text-stone-300 hover:bg-white/10'}`} style={{ borderColor: e.color }}>
+                {e.name}
+              </button>
+            ))}
+            <span className="px-2 py-1 rounded bg-black/70 text-[10px] text-stone-400">click a boundary to place · click an edge to remove</span>
+          </div>
+        )}
       </div>
     </div>
   );

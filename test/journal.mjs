@@ -190,7 +190,7 @@ export default async function ({ page, assert, screenshot, log }) {
   assert.equal(restored.prefs.query, 'Home', 'journal query survives reload');
   assert.equal(restored.prefs.sort, 'name', 'journal sort survives reload');
   assert.equal(restored.prefs.page, 1, 'journal page survives reload');
-  assert.equal(restored.saveV, 9, 'run save version bumped to 9');
+  assert.equal(restored.saveV, 10, 'run save version bumped to 10');
   await page.press('KeyB');
   await page.waitFor("document.body.innerText.includes('Travel Journal')");
   assert.equal(await page.evaluate('document.querySelector(\'input[aria-label="Search towns by name"]\').value'), 'Home', 'remembered search restored after reload');

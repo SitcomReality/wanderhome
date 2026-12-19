@@ -57,7 +57,15 @@ tree/house silhouettes plus simple footprints, anchored at their bases) → one 
 body pass over nodes, town props, landmarks, residents, cats, ground mobs, the vehicle
 and the outside player → pickups and effects. Tall trees/houses covering the focal
 vehicle or player fade for that frame, and the vehicle is no longer forced above the
-world. Vehicle fitting is now physical: `grid` stores a part only at its anchor, `gridRot` its quarter-turn, and footprints/coverage/occupancy/walkability are derived in `sim/vehicle/layout.ts`. Interior boundary items live in `edgeLayer` and can block crossing while leaving the cell usable. Placement validates that the driver, helm and at least one door stay connected, returns conflicting saved footprints to the locker on load, and relocates a driver whose cell becomes solid. `roofMode` is a presentational preference for the shell/cutaway renderer.
+world. The vehicle draws a continuous deck, footprint-aware parts, driver/cat and edge
+items in internal world-base-Y order, then a closed exterior shell/roof; `roofMode` and
+parked/moving/zoom state choose the closed caravan or cutaway reading. Vehicle fitting is
+physical: `grid` stores a part only at its anchor, `gridRot` its quarter-turn, and
+footprints/coverage/occupancy/walkability are derived in `sim/vehicle/layout.ts`. Interior
+boundary items live in `edgeLayer` and can block crossing while leaving the cell usable.
+Placement validates that the driver, helm and at least one door stay connected, returns
+conflicting saved footprints to the locker on load, and relocates a driver whose cell
+becomes solid.
 
 Lighting is driven by the visual `skyState`: a flat ambient `multiply` fill
 (skipped near noon when there are no lights), additive cached glow pools from a bounded
@@ -159,7 +167,7 @@ src/
       palette.ts                scale calibration, material tokens, visual sky model
       spriteCache.ts            bounded LRU code-drawn sprites and silhouette masks
       world/                    nodeArt.ts, nodeBodies.ts (shared cached bodies/masks), landmarkArt.ts, mobArt.ts, townArt.ts, residentArt.ts, catArt.ts
-      vehicle/                  houseArt.ts, locoArt.ts, frameArt.ts, turretArt.ts, avatarArt.ts, moduleArt.ts
+      vehicle/                  houseArt.ts, locoArt.ts, frameArt.ts (continuous deck/cutaway walls), turretArt.ts, avatarArt.ts, moduleArt.ts (footprint multi-cell/shell part art)
       ui/                       partIcon.ts, postcardArt.ts
       parts/<category>.ts       per-part artwork, keyed by part id (cargo, comfort, core,
                                 defense, harvest, power, processing, weapons) + types.ts
