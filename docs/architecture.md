@@ -51,7 +51,9 @@ main.tsx
 `useGameLoop` then calls `Game.render()`, which draws the world, the house, and effects;
 `Minimap.tsx` maintains and paints the minimap separately. React UI updates on the 200 ms
 session tick, not per frame. The world render now does terrain → town ground and low
-town furniture → cached soft cloud shadows when `settings.clouds` is on → one Y-sorted
+town furniture → cached soft cloud shadows when `settings.clouds` is on (DPR 2 drops the
+cloud stamps as a §8.2 fallback) → cast-shadow pass from the visual `skyState` (cached
+tree/house silhouettes plus simple footprints, anchored at their bases) → one Y-sorted
 body pass over nodes, town props, landmarks, residents, cats, ground mobs, the vehicle
 and the outside player → pickups and effects. Tall trees/houses covering the focal
 vehicle or player fade for that frame, and the vehicle is no longer forced above the
@@ -141,12 +143,13 @@ src/
       worldRender.ts            world, nodes, towns, residents, effects
       vehicleRender.ts          the house and parts
       lighting.ts               reusable lightmap/beam canvases and budget rules
+      shadows.ts                sun/moon ground shadow pass (masks + simple footprints)
       minimap.ts                minimap canvas
     art/                      procedural drawings, no assets
       primitives.ts             low-level shapes
       palette.ts                scale calibration, material tokens, visual sky model
       spriteCache.ts            bounded LRU code-drawn sprites and silhouette masks
-      world/                    nodeArt.ts, landmarkArt.ts, mobArt.ts, townArt.ts, residentArt.ts, catArt.ts
+      world/                    nodeArt.ts, nodeBodies.ts (shared cached bodies/masks), landmarkArt.ts, mobArt.ts, townArt.ts, residentArt.ts, catArt.ts
       vehicle/                  houseArt.ts, locoArt.ts, frameArt.ts, turretArt.ts, avatarArt.ts, moduleArt.ts
       ui/                       partIcon.ts, postcardArt.ts
       parts/<category>.ts       per-part artwork, keyed by part id (cargo, comfort, core,

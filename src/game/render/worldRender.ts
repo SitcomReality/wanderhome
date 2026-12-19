@@ -14,6 +14,7 @@ import { drawSkyFx } from '../art/vehicle/houseArt';
 import { setSpriteDeviceScale } from '../art/spriteCache';
 import { skyState, type SkyState } from '../art/palette';
 import { syncLightingLayers, collectLights, applyAmbientMultiply, drawLightPools, drawEmissiveCores, recordLightingTiming } from './lighting';
+import { drawShadowPass } from './shadows';
 import { drawNode } from '../art/world/nodeArt';
 import { townSafeRadius } from '../sim/towns';
 import { CHUNK_PX, type ResNode } from '../world/world';
@@ -88,10 +89,18 @@ export function render(g: Game, ctx: CanvasRenderingContext2D, W: number, H: num
     }
   }
 
-  // Ground shadow layer: cloud shadows sit under every body and over all town ground.
+  // Collect visible nodes once; the shadow pass, the Y-sort and the light list all
+  // read this same source.
+  g.viewNodes.length = 0;
+  g.world.nodesInRect(x0, y0, x1, y1 + 24, t, g.viewNodes);
+
+  // Ground shadow layer: cloud shadows, then cast sun/moon shadows, sit under every
+  // body and over all town ground. Cast shadows run before the Y-sorted body pass so
+  // bodies sort and fade on top of them (rendering-spec §4, §5).
   const cloudsStart = performance.now();
   if (g.settings.clouds) drawCloudLayer(ctx, g, sky, z, W, H, camX, camY, ox, oy);
   const cloudsMs = performance.now() - cloudsStart;
+  drawShadowPass(g, ctx, sky, x0, y0, x1, y1);
 
   // Town safety rings and the waypoint marker are world-space overlays below bodies.
   for (const ring of rings) {
@@ -111,10 +120,6 @@ export function render(g: Game, ctx: CanvasRenderingContext2D, W: number, H: num
     ctx.beginPath(); ctx.moveTo(g.v.x, g.v.y); ctx.lineTo(tgt.x, tgt.y); ctx.stroke();
     ctx.setLineDash([]); ctx.globalAlpha = 1;
   }
-
-  // Collect visible nodes once; both the Y-sort and the lighting pass use this list.
-  g.viewNodes.length = 0;
-  g.world.nodesInRect(x0, y0, x1, y1 + 24, t, g.viewNodes);
 
   // One Y-sorted body pass: nodes, town props, landmarks, residents, cats, ground
   // mobs, the vehicle composite and the outside player. Lower y is behind.
@@ -369,14 +374,13 @@ function drawCloudLayer(
   ctx: CanvasRenderingContext2D, g: Game, sky: SkyState,
   z: number, W: number, H: number, camX: number, camY: number, ox: number, oy: number,
 ): void {
+  // Fallback ladder §8.2: on a 2x backing store, ground cloud stamps are the first
+  // nonessential polish to drop before shadows/headlights; they still draw at DPR 1.
+  if (g.dpr > 1) return;
   const shadowAlpha = Math.min(0.35, sky.shadowAlpha * 0.85);
   const sx = (wx: number) => (wx - camX) * z + W / 2 + ox;
   const sy = (wy: number) => (wy - camY) * z + H / 2 + oy;
-  let cloudIndex = 0;
   for (const c of g.clouds) {
-    // Fallback ladder: on a 2x backing store the large shadow stamps are the first
-    // nonessential polish to thin out — drop every other cloud, not the lighting.
-    if (g.dpr > 1 && (cloudIndex++ % 2 === 1)) continue;
     const cv = c.canvas; if (!cv) continue;
     const cx = sx(c.x + 24), cy = sy(c.y + 10); // slightly ahead of downwind motion
     // Ground shadows read softer and smaller than the high cloud silhouette; 0.8 also

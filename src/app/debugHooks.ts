@@ -8,6 +8,7 @@ import { skyState } from '../game/art/palette';
 import type { SkyState } from '../game/art/palette';
 import { spriteCacheStats } from '../game/art/spriteCache';
 import { lightingLayerInfo, lightingDebug, lightingLightList, lightingTiming, resetLightingTiming } from '../game/render/lighting';
+import { shadowTiming, resetShadowTiming } from '../game/render/shadows';
 import { chunkBakeStats } from '../game/world/world';
 
 const RING = 240;
@@ -67,6 +68,8 @@ export function installDebugHooks(gameRef: { current: Game | null }): void {
     lightingLightList,
     lightingTiming,
     resetLightingTiming,
+    shadowTiming,
+    resetShadowTiming,
     chunkBakeStats,
     /** Snapshot copy of the visual sky model (skyState itself returns a shared object). */
     skyAt: (t: number): SkyState => {

@@ -121,7 +121,11 @@ export function collectLights(g: Game, sky: SkyState, x0: number, y0: number, x1
   list.length = 0;
   const lamp = sky.emissionStrength;
   const margin = 60; // world px, beyond the view rect
+  // DPR-2 fallback: slightly smaller pools keep the additive fill-rate inside budget
+  // without removing any light sources (emissive panes/core stay full strength).
+  const poolScale = g.dpr > 1 ? 0.82 : 1;
   const add = (x: number, y: number, r: number, color: string, intensity: number, kind: string): void => {
+    r *= poolScale;
     if (list.length >= LIGHT_BUDGET.maxLights || intensity <= 0) return;
     if (x < x0 - r - margin || x > x1 + r + margin || y < y0 - r - margin || y > y1 + r + margin) return;
     list.push({ x, y, r, color, intensity: Math.min(1, intensity), kind,
