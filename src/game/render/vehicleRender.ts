@@ -7,6 +7,7 @@ import { drawHouseExtras } from '../art/vehicle/houseArt';
 import { drawCutawayWalls, drawFrame, drawFrameOverlay } from '../art/vehicle/frameArt';
 import { drawPart } from '../art/vehicle/moduleArt';
 import { drawTurret } from '../art/vehicle/turretArt';
+import { skyState } from '../art/palette';
 
 /** Draws the vehicle in its own local space (origin = centre, +x = front). Shared by world + garage. */
 export function drawVehicleLocal(g: Game, ctx: CanvasRenderingContext2D, t: number, opts: { garage?: boolean; speed?: number; cutaway?: boolean } = {}) {
@@ -26,6 +27,40 @@ export function drawVehicleLocal(g: Game, ctx: CanvasRenderingContext2D, t: numb
     ctx.save(); ctx.translate(p.x, p.y);
     drawPart(ctx, e.def.id, CELL - 0.6, t, { wind });
     ctx.restore();
+  }
+  // Cutaway-only interior lighting: warm pooling on the deck and lit window
+  // panes so the roof-off house reads as lit instead of a dark flat board.
+  // Scales with the visual sky model (dim in daylight, warm after dark); the
+  // roof-on world view is untouched — its cabin spill comes from the world
+  // lightmap instead. Pure drawing, no simulation or event side effects.
+  if (opts.cutaway) {
+    const sky = skyState(g.time);
+    const strength = sky.emissionStrength;
+    if (strength > 0.05) {
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.imageSmoothingEnabled = false;
+      for (const e of g.st.cells.values()) {
+        const def = e.def;
+        if (!def) continue;
+        const interior = def.site === 'domestic' || def.id === 'bunk';
+        if (!interior) continue;
+        const p = g.cellLocal(e.idx);
+        const isWindow = def.id === 'window';
+        const r = isWindow ? 2.2 : 3.6;
+        // Subtle enough to keep part art readable while still reading as interior light.
+        const alpha = Math.min(0.5, strength * 0.35 + 0.1);
+        ctx.fillStyle = isWindow ? '#ffe9a8' : '#ffd166';
+        ctx.globalAlpha = alpha;
+        ctx.beginPath(); ctx.arc(p.x, p.y, r, 0, TAU); ctx.fill();
+        if (isWindow) {
+          // Lit pane behind the glass, brighter than the pool.
+          ctx.fillStyle = '#fff3d6'; ctx.globalAlpha = alpha * 0.4;
+          ctx.fillRect(p.x - 1.6, p.y - 1.6, 3.2, 3.2);
+        }
+      }
+      ctx.restore();
+    }
   }
   ctx.fillStyle = '#fff6c8'; ctx.fillRect(hw + 0.6, -hh + 1, 1.2, 2); ctx.fillRect(hw + 0.6, hh - 3, 1.2, 2);
   ctx.fillStyle = '#ff5c5c'; ctx.fillRect(-hw - 1.8, -hh + 1, 1, 2); ctx.fillRect(-hw - 1.8, hh - 3, 1, 2);

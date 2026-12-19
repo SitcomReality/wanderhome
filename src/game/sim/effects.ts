@@ -60,6 +60,25 @@ export function updateAmbient(g: Game, dt: number) {
   }
 }
 
+/** Render one cloud's puffs once into a small offscreen canvas at full opacity.
+ *  The shape is static for a cloud's lifetime, so the draw pass only stamps the
+ *  cache — no per-circle alpha stacking, no Venn rings. */
+function bakeCloud(parts: Cloud['parts']): HTMLCanvasElement {
+  let minX = 1e9, minY = 1e9, maxX = -1e9, maxY = -1e9;
+  for (const p of parts) {
+    minX = Math.min(minX, p.dx - p.r); minY = Math.min(minY, p.dy - p.r);
+    maxX = Math.max(maxX, p.dx + p.r); maxY = Math.max(maxY, p.dy + p.r);
+  }
+  const pad = 2;
+  const w = Math.max(4, Math.ceil(maxX - minX) + pad * 2), h = Math.max(4, Math.ceil(maxY - minY) + pad * 2);
+  const cv = document.createElement('canvas');
+  cv.width = w; cv.height = h;
+  const c = cv.getContext('2d')!;
+  c.fillStyle = '#ffffff';
+  for (const p of parts) { c.beginPath(); c.arc(p.dx - minX + pad, p.dy - minY + pad, p.r, 0, TAU); c.fill(); }
+  return cv;
+}
+
 export function updateFx(g: Game, dt: number) {
   if (g.settings.ambient) updateAmbient(g, dt);
   for (let i = g.particles.length - 1; i >= 0; i--) {
@@ -75,13 +94,14 @@ export function updateFx(g: Game, dt: number) {
   for (let i = g.beams.length - 1; i >= 0; i--) { g.beams[i].life -= dt; if (g.beams[i].life <= 0) g.beams.splice(i, 1); }
   for (let i = g.bolts.length - 1; i >= 0; i--) { g.bolts[i].life -= dt; if (g.bolts[i].life <= 0) g.bolts.splice(i, 1); }
   g.shakeAmt = Math.max(0, g.shakeAmt - dt * 18);
+
   if (g.settings.clouds) {
     if (g.clouds.length < 9 && Math.random() < dt * 0.25) {
       const parts = [] as Cloud['parts'];
       const n = 4 + ((Math.random() * 5) | 0);
       for (let i = 0; i < n; i++) parts.push({ dx: (i - n / 2) * 9 + Math.random() * 6, dy: (Math.random() - 0.5) * 8, r: 9 + Math.random() * 10 });
       const fresh = g.clouds.length < 3 && g.time < 5;
-      g.clouds.push({ x: g.cam.x + (fresh ? (Math.random() - 0.5) * 700 : -520 - Math.random() * 100), y: g.cam.y + (Math.random() - 0.5) * 500, parts, speed: 5 + Math.random() * 6 });
+      g.clouds.push({ x: g.cam.x + (fresh ? (Math.random() - 0.5) * 700 : -520 - Math.random() * 100), y: g.cam.y + (Math.random() - 0.5) * 500, parts, speed: 5 + Math.random() * 6, canvas: bakeCloud(parts) });
     }
     for (let i = g.clouds.length - 1; i >= 0; i--) {
       const c = g.clouds[i]; c.x += c.speed * dt * (0.5 + g.wind());

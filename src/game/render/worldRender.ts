@@ -1,20 +1,20 @@
 // Draws one frame of the world: terrain, objects, critters, the house, lighting, particles and popups.
 import type { Game } from '../engine';
 import { TAU } from '../core/constants';
-import { NODE, RES_INFO } from '../../content/index';
+import { RES_INFO } from '../../content/index';
 import { drawAvatar } from '../art/vehicle/avatarArt';
 import { drawMob } from '../art/world/mobArt';
 import { drawShadow } from '../art/primitives';
-import { drawTown } from '../art/world/townArt';
+import { drawTown, houseLitParts } from '../art/world/townArt';
 import { drawResident } from '../art/world/residentArt';
 import { drawCat } from '../art/world/catArt';
 import { drawLandmark } from '../art/world/landmarkArt';
 import { drawSkyFx } from '../art/vehicle/houseArt';
 import { setSpriteDeviceScale } from '../art/spriteCache';
-import { syncLightingLayers } from './lighting';
+import { skyState, type SkyState } from '../art/palette';
+import { syncLightingLayers, collectLights, applyAmbientMultiply, drawLightPools, drawEmissiveCores, recordLightingTiming } from './lighting';
 import { drawNode } from '../art/world/nodeArt';
 import { townSafeRadius } from '../sim/towns';
-import { settlementRadius } from '../world/settlement';
 import { CHUNK_PX } from '../world/world';
 
 export function render(g: Game, ctx: CanvasRenderingContext2D, W: number, H: number) {
@@ -43,6 +43,10 @@ export function render(g: Game, ctx: CanvasRenderingContext2D, W: number, H: num
     ctx.drawImage(ch.canvas, cx * CHUNK_PX, cy * CHUNK_PX);
   }
   const t = g.time;
+  const sky = skyState(g.time);
+  const cloudsStart = performance.now();
+  if (g.settings.clouds) drawCloudLayer(ctx, g, sky, z, W, H, camX, camY, ox, oy);
+  const cloudsMs = performance.now() - cloudsStart;
 
   const tgt = g.waypoint ?? (g.tradeRun ? { x: g.tradeRun.x, y: g.tradeRun.y } : null);
   if (tgt) {
@@ -139,36 +143,40 @@ export function render(g: Game, ctx: CanvasRenderingContext2D, W: number, H: num
   }
   drawMobs(true);
 
-  const dl = g.daylight();
-  const night = (1 - dl) * 0.6;
-  if (night > 0.02) {
-    ctx.save();
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.fillStyle = `rgba(14,18,52,${night})`;
-    ctx.fillRect(0, 0, W, H);
-    ctx.globalCompositeOperation = 'lighter';
-    const toS = (x: number, y: number) => [(x - camX) * z + W / 2 + ox, (y - camY) * z + H / 2 + oy];
-    const light = (x: number, y: number, r: number, col: string) => {
-      const [sx, sy] = toS(x, y);
-      const gx = ctx.createRadialGradient(sx, sy, 0, sx, sy, r * z);
-      gx.addColorStop(0, col); gx.addColorStop(1, 'rgba(0,0,0,0)');
-      ctx.fillStyle = gx; ctx.fillRect(sx - r * z, sy - r * z, r * z * 2, r * z * 2);
-    };
-    const a = night * 0.6;
-    const hl = g.toWorld(g.hw + 26, 0);
-    light(hl.x, hl.y, 34, `rgba(255,240,180,${a})`);
-    light(g.v.x, g.v.y, 40 + g.st.light * 60, `rgba(255,${g.st.light ? 170 : 200},${g.st.light ? 70 : 120},${a * (g.st.light ? 0.9 : 0.6)})`);
-    for (const town of g.nearTowns) light(town.x, town.y, Math.max(55, settlementRadius(town) * 0.7), `rgba(255,190,100,${a * 0.8})`);
-    for (const r of g.residents) if (!r.indoors && r.def.role === 'watch') light(r.x + 3, r.y - 7, 28, `rgba(255,209,102,${a * 0.7})`);
-    for (const c of Object.values(g.townCats)) light(c.x, c.y - 4, 12, `rgba(255,220,150,${a * 0.3})`);
-    for (const n of g.viewNodes) {
-      const gx = NODE[n.kind]?.glow;
-      if (gx) light(n.x, n.y - 4, 16 * n.size, gx.replace(/,\s*[\d.]+\)$/, `,${a * 0.6})`));
-    }
-    for (const lm of g.nearLandmarks) if (lm.def.shape === 'lighthouse' || lm.def.shape === 'camp' || lm.def.shape === 'obelisk') light(lm.x, lm.y - 10, 40, `rgba(255,220,150,${a * 0.6})`);
-    if (!g.av.inside) light(g.av.x, g.av.y, 20, `rgba(255,220,160,${a * 0.5})`);
-    ctx.restore();
+  // Lighting (rendering-spec §4 step 5): multiply the world by the visual ambient
+  // palette, then add the bounded cached glow pools from the same light list. Ambient is
+  // a uniform palette colour, so a flat multiply is exact; the combined textured
+  // lightmap multiply measured over the DPR 2 budget, while this path keeps the same
+  // light model and comfortably fits it. Noon with no lights skips both. Gameplay
+  // daylight() is untouched — the visual sky model drives all lighting.
+  const collectStart = performance.now();
+  const lights = collectLights(g, sky, x0, y0, x1, y1);
+  const collectMs = performance.now() - collectStart;
+  const needsLighting = sky.daylightVisual < 0.995 || lights.length > 0;
+  let ambientMs = 0, poolsMs = 0;
+  if (needsLighting) {
+    const ambientStart = performance.now();
+    applyAmbientMultiply(ctx, sky, W, H);
+    const poolsStart = performance.now();
+    ambientMs = poolsStart - ambientStart;
+    drawLightPools(ctx, lights, z, W, H, camX, camY, ox, oy);
+    poolsMs = performance.now() - poolsStart;
   }
+  const emissiveStart = performance.now();
+  drawEmissiveCores(ctx, lights, z, W, H, camX, camY, ox, oy);
+  const emissiveMs = performance.now() - emissiveStart;
+
+  // Lit panes stay bright through golden hour and night, dark by day: house windows
+  // reuse drawHouse's exact glass rects, and the vehicle's visible window/door warmth
+  // shows in the roof-on world view (the cutaway pass has its own interior lighting).
+  let windowsMs = 0;
+  if (sky.emissionStrength > 0.05) {
+    const winStart = performance.now();
+    drawHouseWindowCores(ctx, g, sky, z, W, H, camX, camY, ox, oy, x0, y0, x1, y1);
+    drawVehicleWindowCores(ctx, g, sky, z, W, H, camX, camY, ox, oy);
+    windowsMs = performance.now() - winStart;
+  }
+  recordLightingTiming(cloudsMs, collectMs, ambientMs, poolsMs, emissiveMs, windowsMs);
 
   for (const b of g.beams) {
     ctx.strokeStyle = b.color; ctx.globalAlpha = Math.min(1, b.life * 10); ctx.lineWidth = 1.2;
@@ -241,16 +249,6 @@ export function render(g: Game, ctx: CanvasRenderingContext2D, W: number, H: num
     ctx.globalCompositeOperation = 'source-over';
   }
 
-  if (g.settings.clouds) {
-    for (const c of g.clouds) { ctx.fillStyle = 'rgba(10,20,40,0.12)'; for (const p of c.parts) { ctx.beginPath(); ctx.arc(c.x + p.dx + 30, c.y + p.dy + 40, p.r, 0, TAU); ctx.fill(); } }
-    for (const c of g.clouds) {
-      ctx.fillStyle = `rgba(255,255,255,${0.5 - night * 0.4})`;
-      for (const p of c.parts) { ctx.beginPath(); ctx.arc(c.x + p.dx, c.y + p.dy, p.r, 0, TAU); ctx.fill(); }
-      ctx.fillStyle = `rgba(255,255,255,${0.35 - night * 0.3})`;
-      for (const p of c.parts) { ctx.beginPath(); ctx.arc(c.x + p.dx - 2, c.y + p.dy - 3, p.r * 0.6, 0, TAU); ctx.fill(); }
-    }
-  }
-
   drawSkyFx(ctx, g, W, H);
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
@@ -277,4 +275,144 @@ export function render(g: Game, ctx: CanvasRenderingContext2D, W: number, H: num
       ctx.restore();
     }
   }
+}
+
+// ---------------------------------------------------------------- cloud layer (§6.3)
+//
+// Ground-level soft cloud shadows: each cloud's puffs were baked once into a cached
+// offscreen canvas (sim/effects.ts), so this pass only stamps the shape with the sky's
+// shadow colour and alpha — no stacked circles and nothing painted over the bodies.
+// Cloud shadows sit in the ground layer beneath every body; the lighting composite
+// passes over them afterwards. (A faint high haze remains optional polish, not drawn here.)
+function drawCloudLayer(
+  ctx: CanvasRenderingContext2D, g: Game, sky: SkyState,
+  z: number, W: number, H: number, camX: number, camY: number, ox: number, oy: number,
+): void {
+  const shadowAlpha = Math.min(0.35, sky.shadowAlpha * 0.85);
+  const sx = (wx: number) => (wx - camX) * z + W / 2 + ox;
+  const sy = (wy: number) => (wy - camY) * z + H / 2 + oy;
+  let cloudIndex = 0;
+  for (const c of g.clouds) {
+    // Fallback ladder: on a 2x backing store the large shadow stamps are the first
+    // nonessential polish to thin out — drop every other cloud, not the lighting.
+    if (g.dpr > 1 && (cloudIndex++ % 2 === 1)) continue;
+    const cv = c.canvas; if (!cv) continue;
+    const cx = sx(c.x + 24), cy = sy(c.y + 10); // slightly ahead of downwind motion
+    // Ground shadows read softer and smaller than the high cloud silhouette; 0.8 also
+    // keeps the large DPR-2 shadow stamps inside the frame budget.
+    const w = cv.width * z * 0.8, h = cv.height * z * 0.8;
+    if (cx + w / 2 < 0 || cx - w / 2 > W || cy + h / 2 < 0 || cy - h / 2 > H) continue;
+    const x = cx - w / 2, y = cy - h / 2;
+    // Tint on a reusable scratch layer; never run source-in on the scene context.
+    const tinted = tintCloud(cv, sky.shadowColor);
+    if (!tinted) continue;
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    // Soft cloud shadows are large; nearest-neighbour keeps the DPR-2 pass cheap.
+    ctx.imageSmoothingEnabled = false;
+    ctx.globalAlpha = shadowAlpha;
+    ctx.drawImage(tinted, 0, 0, cv.width, cv.height, x, y, w, h);
+    ctx.restore();
+  }
+}
+
+// One reusable scratch canvas for cloud tinting. The cloud shape is baked once in
+// sim/effects.ts; this only recolours it for the current sky. Never allocate per frame.
+let cloudTintCanvas: HTMLCanvasElement | null = null;
+let cloudTintCtx: CanvasRenderingContext2D | null = null;
+function tintCloud(cv: HTMLCanvasElement, color: string): HTMLCanvasElement | null {
+  if (!cloudTintCanvas) {
+    cloudTintCanvas = document.createElement('canvas');
+    cloudTintCtx = cloudTintCanvas.getContext('2d');
+  }
+  if (!cloudTintCtx) return null;
+  if (cloudTintCanvas.width < cv.width || cloudTintCanvas.height < cv.height) {
+    cloudTintCanvas.width = Math.max(cloudTintCanvas.width, cv.width);
+    cloudTintCanvas.height = Math.max(cloudTintCanvas.height, cv.height);
+  }
+  cloudTintCtx.setTransform(1, 0, 0, 1, 0, 0);
+  cloudTintCtx.globalCompositeOperation = 'source-over';
+  cloudTintCtx.globalAlpha = 1;
+  cloudTintCtx.clearRect(0, 0, cloudTintCanvas.width, cloudTintCanvas.height);
+  cloudTintCtx.drawImage(cv, 0, 0);
+  cloudTintCtx.globalCompositeOperation = 'source-in';
+  cloudTintCtx.fillStyle = color;
+  cloudTintCtx.fillRect(0, 0, cv.width, cv.height);
+  cloudTintCtx.globalCompositeOperation = 'source-over';
+  return cloudTintCanvas;
+}
+
+// ---------------------------------------------------------------- emissive window cores
+//
+// Lit panes and door glow drawn after the multiply so they stay bright at dusk and night
+// and fade to nothing by day. Reuses houseLitParts so panes land exactly on the glass
+// drawHouse paints — nothing glows on a non-emissive surface.
+function drawHouseWindowCores(
+  ctx: CanvasRenderingContext2D, g: Game, sky: SkyState,
+  z: number, W: number, H: number, camX: number, camY: number, ox: number, oy: number,
+  x0: number, y0: number, x1: number, y1: number,
+): void {
+  const strength = sky.emissionStrength;
+  const alpha = Math.min(1, strength * 0.75 + 0.1);
+  const coreAlpha = alpha * 0.35;
+  const doorAlpha = alpha * 0.5;
+  const sx = (wx: number) => (wx - camX) * z + W / 2 + ox;
+  const sy = (wy: number) => (wy - camY) * z + H / 2 + oy;
+  ctx.save();
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.imageSmoothingEnabled = false;
+  ctx.globalCompositeOperation = 'lighter';
+  for (const town of g.nearTowns) {
+    const plan = g.settlementPlan(town);
+    const reach = plan.radius + 70;
+    if (town.x + reach < x0 || town.x - reach > x1 || town.y + reach < y0 || town.y - reach > y1) continue;
+    for (const h of plan.houses) {
+      const lit = houseLitParts(h, town);
+      if (lit.cx + lit.r < x0 || lit.cx - lit.r > x1 || lit.cy + lit.r < y0 || lit.cy - lit.r > y1) continue;
+      ctx.fillStyle = '#ffd166'; ctx.globalAlpha = alpha;
+      for (const win of lit.windows) ctx.fillRect(sx(win.x), sy(win.y), win.w * z, win.h * z);
+      ctx.fillStyle = '#fff3d6'; ctx.globalAlpha = coreAlpha;
+      for (const win of lit.windows) {
+        const bw = win.w * z * 0.5, bh = win.h * z * 0.5;
+        ctx.fillRect(sx(win.x) + (win.w * z - bw) / 2, sy(win.y) + (win.h * z - bh) / 2, bw, bh);
+      }
+      ctx.fillStyle = '#ffe9a8'; ctx.globalAlpha = doorAlpha;
+      ctx.fillRect(sx(lit.door.x), sy(lit.door.y), lit.door.w * z, lit.door.h * z);
+    }
+  }
+  ctx.restore();
+}
+
+// The vehicle's visible window and door warmth in the roof-on world view. Cell centres
+// are transformed into world space by the vehicle's pose, then painted bright after the
+// multiply — same language as the cutaway interior pass (vehicleRender cutaway branch).
+function drawVehicleWindowCores(
+  ctx: CanvasRenderingContext2D, g: Game, sky: SkyState,
+  z: number, W: number, H: number, camX: number, camY: number, ox: number, oy: number,
+): void {
+  const strength = sky.emissionStrength;
+  const alpha = Math.min(1, strength * 0.8 + 0.15);
+  const sx = (wx: number) => (wx - camX) * z + W / 2 + ox;
+  const sy = (wy: number) => (wy - camY) * z + H / 2 + oy;
+  ctx.save();
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.imageSmoothingEnabled = false;
+  ctx.globalCompositeOperation = 'lighter';
+  for (const e of g.st.cells.values()) {
+    const def = e.def; if (!def) continue;
+    if (def.id !== 'window' && def.id !== 'door') continue;
+    const p = g.cellLocal(e.idx);
+    const w = g.toWorld(p.x, p.y);
+    const cx = sx(w.x), cy = sy(w.y);
+    if (def.id === 'window') {
+      ctx.fillStyle = '#ffe9a8'; ctx.globalAlpha = alpha * 0.5;
+      ctx.fillRect(cx - 4 * z, cy - 4 * z, 8 * z, 8 * z);
+      ctx.fillStyle = '#fff3d6'; ctx.globalAlpha = alpha * 0.85;
+      ctx.fillRect(cx - 2.5 * z, cy - 2.5 * z, 5 * z, 5 * z);
+    } else {
+      ctx.fillStyle = '#ffd166'; ctx.globalAlpha = alpha * 0.6;
+      ctx.fillRect(cx - 3.5 * z, cy - 3.5 * z, 7 * z, 7 * z);
+    }
+  }
+  ctx.restore();
 }

@@ -81,8 +81,9 @@ export default async function ({ page, assert, screenshot, log }) {
 See `test/firsts.mjs`, `test/planner.mjs`, `test/park.mjs`, `test/settlements.mjs`,
 `test/settlement-save.mjs`, `test/settlements-visual.mjs`, `test/workorder.mjs`,
 `test/palette.mjs`, `test/locker.mjs`, `test/journal.mjs`, `test/home.mjs`,
-`test/home-life.mjs`, `test/parts.mjs`, `test/world-life.mjs` and `test/world-health.mjs`
-for working versions:
+`test/home-life.mjs`, `test/parts.mjs`, `test/world-life.mjs`, `test/world-health.mjs`
+and `test/visual-lighting.mjs` (M1 windows, clouds and lighting mood captures) for
+working versions:
 
 ```bash
 V="node ../webgame-tools/bin/webgame-harness.mjs"
@@ -102,6 +103,7 @@ $V run --scenario test/parts.mjs
 $V run --scenario test/world-life.mjs
 $V run --scenario test/world-health.mjs
 $V run --scenario test/visual-baselines.mjs
+$V run --scenario test/visual-lighting.mjs
 ```
 
 `test/visual-baselines.mjs` pins a debug seed, parks the house, hides the UI and captures fixed
@@ -112,6 +114,11 @@ simulates a 2x device pixel ratio (the Firefox harness stays at 1), captures tha
 re-checks seams, cache scale and light budgets. Run it after visual changes to compare the
 timing baseline. Pre-change captures from the M0 baseline pass live in
 `.artifacts/m0-baseline-before/`.
+
+`test/visual-lighting.mjs` is the M1 acceptance scenario. It captures dawn, noon, golden
+hour, night, a lit night town, the workshop cutaway and a clouds-on view; checks the mood
+luminance ordering and light/emissive counters; and samples night frame pacing at the
+simulated 2x DPR. It also logs per-phase lighting timings for the debug handle.
 
 `test/workorder.mjs` covers a docked work order: a stale/failed fit changes nothing, plan
 replacement waits for confirmation, "Buy what's here" buys only what coins/cargo allow, and

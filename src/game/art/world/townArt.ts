@@ -13,6 +13,41 @@ function shadeHex(hex: string, f: number) {
   return `rgb(${r},${g},${b})`;
 }
 
+// ---------------------------------------------------------------- house window geometry
+// The lit parts of a house: its window panes and its door, in world space.
+// drawHouse uses these exact rects for the glass it paints, and the night
+// emissive pass re-reads them so lit panes sit precisely on that glass — no
+// duplicated geometry, no glowing dots on non-emissive surfaces.
+export interface HouseWindow { x: number; y: number; w: number; h: number }
+export interface HouseLit {
+  cx: number; cy: number; r: number;   // bounding circle of panes + door, for pooling/culling
+  windows: HouseWindow[];
+  door: { x: number; y: number; w: number; h: number };
+}
+
+export function houseLitParts(h: SettlementHouse, town: Town): HouseLit {
+  const x = h.x, y = h.y;
+  const seed = h.seed;
+  const baseW = town.tier === 'hamlet' ? 10 : town.tier === 'village' ? 13 : town.tier === 'town' ? 16 : 18;
+  const w = baseW + (seed * 6) + (seed > 0.85 ? 6 : 0);
+  const wide = seed > 0.85;
+  const tall = town.tier === 'city' && seed > 0.54;
+  const windows: HouseWindow[] = [];
+  const add = (wx: number, wy: number, ww = 1.8, hh = 1.8) => windows.push({ x: wx, y: wy, w: ww, h: hh });
+  add(x - w / 2 + 1.8, y - 6.2);
+  add(x + w / 2 - 3.6, y - 6.2);
+  if (wide) { add(x - w / 2 + 6, y - 6.2); add(x + w / 2 - 7.8, y - 6.2); }
+  if (tall) { add(x - w / 2 + 1.8, y - 9.2, 1.6, 1.5); add(x + w / 2 - 3.4, y - 9.2, 1.6, 1.5); }
+  const door = { x: x - 1.2, y: y - 3.4, w: wide ? 3 : 2.4, h: wide ? 4 : 3.4 };
+  const all: { x: number; y: number; w: number; h: number }[] = [...windows, door];
+  let minX = all[0].x, minY = all[0].y, maxX = minX + all[0].w, maxY = minY + all[0].h;
+  for (const a of all.slice(1)) {
+    minX = Math.min(minX, a.x); minY = Math.min(minY, a.y);
+    maxX = Math.max(maxX, a.x + a.w); maxY = Math.max(maxY, a.y + a.h);
+  }
+  return { cx: (minX + maxX) / 2, cy: (minY + maxY) / 2, r: Math.hypot(maxX - minX, maxY - minY) / 2 + 1, windows, door };
+}
+
 export function drawTown(ctx: C, town: Town, t: number, docked: boolean, plan: SettlementPlan, wealth = 0, celebrating = false): { y: number; draw: () => void }[] {
   const style = settlementStyle(town);
   const prosperity = Math.max(0, Math.min(4, Math.floor(wealth / 25)));
@@ -275,13 +310,12 @@ function drawHouse(ctx: C, h: SettlementHouse, i: number, style: SettlementStyle
     ctx.fillRect(x + w / 2 - 3.4, y - 9.2, 1.6, 1.5);
   }
   // Door and windows. More lamps and flower boxes as the town gets comfortable.
-  ctx.fillStyle = '#5d4037'; ctx.fillRect(x - 1.2, y - 3.4, wide ? 3 : 2.4, wide ? 4 : 3.4);
+  // The panes reuse houseLitParts so the night emissive pass hits the exact
+  // same glass rects; nothing here glows on its own — the lightmap darkens it.
+  const lit = houseLitParts(h, town);
+  ctx.fillStyle = '#5d4037'; ctx.fillRect(lit.door.x, lit.door.y, lit.door.w, lit.door.h);
   ctx.fillStyle = prosperity >= 2 ? '#ffe9a8' : '#8fb6c2';
-  ctx.fillRect(x - w / 2 + 1.8, y - 6.2, 1.8, 1.8);
-  ctx.fillRect(x + w / 2 - 3.6, y - 6.2, 1.8, 1.8);
-  if (wide) {
-    ctx.fillRect(x - w / 2 + 6, y - 6.2, 1.8, 1.8); ctx.fillRect(x + w / 2 - 7.8, y - 6.2, 1.8, 1.8);
-  }
+  for (const win of lit.windows) ctx.fillRect(win.x, win.y, win.w, win.h);
   if (prosperity >= 2) { ctx.fillStyle = '#7a4a2a'; ctx.fillRect(x - 1.6, y - 7.8, 3.2, 0.7); }
   if (style.detail === 'flowers' || prosperity >= 3) {
     ctx.fillStyle = prosperity % 2 ? '#e07a9a' : '#f2c14e';

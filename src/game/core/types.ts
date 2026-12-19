@@ -26,7 +26,7 @@ export interface Projectile {
 export interface Popup { x: number; y: number; text: string; color: string; life: number; max: number; big: boolean; key?: string; amt?: number; icon?: string }
 export interface Beam { x1: number; y1: number; x2: number; y2: number; life: number; color: string }
 export interface Bolt { pts: number[]; life: number }
-export interface Cloud { x: number; y: number; parts: { dx: number; dy: number; r: number }[]; speed: number }
+export interface Cloud { x: number; y: number; parts: { dx: number; dy: number; r: number }[]; speed: number; canvas?: HTMLCanvasElement }
 export interface LogMsg { id: number; t: number; msg: string; color: string }
 export interface WeaponState { idx: number; def: ModuleDef; cd: number; angle: number; recoil: number; range: number; rate: number; dry: boolean }
 export interface HarvState { idx: number; def: ModuleDef; cd: number; range: number }
