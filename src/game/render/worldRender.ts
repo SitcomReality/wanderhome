@@ -1,11 +1,12 @@
 // Draws one frame of the world: terrain, objects, critters, the house, lighting, particles and popups.
 import type { Game } from '../engine';
+import type { Mob } from '../core/types';
 import { TAU } from '../core/constants';
-import { RES_INFO } from '../../content/index';
+import { NODE, RES_INFO } from '../../content/index';
 import { drawAvatar } from '../art/vehicle/avatarArt';
 import { drawMob } from '../art/world/mobArt';
 import { drawShadow } from '../art/primitives';
-import { drawTown, houseLitParts } from '../art/world/townArt';
+import { drawTownGround, townPartList, houseLitParts } from '../art/world/townArt';
 import { drawResident } from '../art/world/residentArt';
 import { drawCat } from '../art/world/catArt';
 import { drawLandmark } from '../art/world/landmarkArt';
@@ -15,7 +16,26 @@ import { skyState, type SkyState } from '../art/palette';
 import { syncLightingLayers, collectLights, applyAmbientMultiply, drawLightPools, drawEmissiveCores, recordLightingTiming } from './lighting';
 import { drawNode } from '../art/world/nodeArt';
 import { townSafeRadius } from '../sim/towns';
-import { CHUNK_PX } from '../world/world';
+import { CHUNK_PX, type ResNode } from '../world/world';
+
+interface OccluderBounds { x0: number; y0: number; x1: number; y1: number; baseY: number }
+interface SortItem { y: number; draw: () => void; fade?: OccluderBounds }
+
+/** Tall node art's screen-space rect, for the occluder fade. Uses the same extents as
+ *  nodeArt's cached boxes; low/ground-cover shapes have no fade bounds. */
+function nodeFadeBounds(n: ResNode): OccluderBounds | null {
+  const s = n.size, x = n.x, y = n.y;
+  switch (NODE[n.kind]?.shape) {
+    case 'tree': return { x0: x - 7 * s, y0: y - 15 * s, x1: x + 7 * s, y1: y + 1, baseY: y };
+    case 'bigtree': return { x0: x - 11 * s, y0: y - 22 * s, x1: x + 11 * s, y1: y + 1, baseY: y };
+    case 'pine': return { x0: x - 6.5 * s, y0: y - 17 * s, x1: x + 6.5 * s, y1: y + 1, baseY: y };
+    case 'dead': return { x0: x - 5.5 * s, y0: y - 12 * s, x1: x + 4.5 * s, y1: y + 1, baseY: y };
+    case 'palm': return { x0: x - 8 * s, y0: y - 17 * s, x1: x + 8 * s, y1: y + 1, baseY: y };
+    case 'cactus': return { x0: x - 5.5 * s, y0: y - 12 * s, x1: x + 5.5 * s, y1: y + 1, baseY: y };
+    case 'ruin': return { x0: x - 6 * s, y0: y - 6.5 * s, x1: x + 6 * s, y1: y + 1, baseY: y };
+    default: return null;
+  }
+}
 
 export function render(g: Game, ctx: CanvasRenderingContext2D, W: number, H: number) {
   const z = g.cam.zoom * g.dpr;
@@ -44,11 +64,44 @@ export function render(g: Game, ctx: CanvasRenderingContext2D, W: number, H: num
   }
   const t = g.time;
   const sky = skyState(g.time);
+
+  const tgt = g.waypoint ?? (g.tradeRun ? { x: g.tradeRun.x, y: g.tradeRun.y } : null);
+
+  // Ground layer: town fields/roads/plaza/market/green and low ground furniture.
+  // While the plans are in hand, collect the props that join the common Y-sort.
+  const sorted: SortItem[] = [];
+  const rings: { x: number; y: number; r: number; near: boolean; danger: boolean }[] = [];
+  for (const town of g.nearTowns) {
+    const plan = g.settlementPlan(town);
+    const reach = plan.radius + 70;
+    if (town.x + reach < x0 || town.x - reach > x1 || town.y + reach < y0 || town.y - reach > y1) continue;
+    const safe = townSafeRadius(town);
+    const near = Math.hypot(town.x - g.v.x, town.y - g.v.y) < safe;
+    const danger = g.mobs.some((m) => Math.hypot(m.x - town.x, m.y - town.y) < safe + 20);
+    rings.push({ x: town.x, y: town.y, r: safe, near, danger });
+    const docked = g.docked?.key === town.key;
+    const wealth = g.townWealth[town.key] ?? 0;
+    const celebrating = (g.celebration[town.key] ?? 0) > g.time;
+    drawTownGround(ctx, town, t, docked, plan, wealth, celebrating);
+    for (const part of townPartList(ctx, town, t, docked, plan, wealth, celebrating)) {
+      sorted.push({ y: part.y, draw: part.draw, fade: part.occlude ? part.bounds : undefined });
+    }
+  }
+
+  // Ground shadow layer: cloud shadows sit under every body and over all town ground.
   const cloudsStart = performance.now();
   if (g.settings.clouds) drawCloudLayer(ctx, g, sky, z, W, H, camX, camY, ox, oy);
   const cloudsMs = performance.now() - cloudsStart;
 
-  const tgt = g.waypoint ?? (g.tradeRun ? { x: g.tradeRun.x, y: g.tradeRun.y } : null);
+  // Town safety rings and the waypoint marker are world-space overlays below bodies.
+  for (const ring of rings) {
+    ctx.save();
+    ctx.setLineDash([4, 7]);
+    ctx.strokeStyle = ring.danger ? 'rgba(255,209,102,0.32)' : `rgba(127,209,232,${ring.near ? 0.22 : 0.1})`;
+    ctx.lineWidth = ring.danger ? 1.2 : 0.7;
+    ctx.beginPath(); ctx.arc(ring.x, ring.y, ring.r, 0, TAU); ctx.stroke();
+    ctx.restore();
+  }
   if (tgt) {
     const p = 0.5 + 0.5 * Math.sin(t * 5);
     ctx.strokeStyle = g.waypoint ? `rgba(127,209,232,${0.5 + p * 0.5})` : `rgba(255,209,102,${0.5 + p * 0.5})`;
@@ -59,35 +112,20 @@ export function render(g: Game, ctx: CanvasRenderingContext2D, W: number, H: num
     ctx.setLineDash([]); ctx.globalAlpha = 1;
   }
 
-  // Collect every drawn structure so buildings, residents and cats can be Y-sorted
-  // together — people walk behind roof peaks and in front of doorsteps.
-  const drawn: { y: number; draw: () => void }[] = [];
-  for (const town of g.nearTowns) {
-    const plan = g.settlementPlan(town);
-    const reach = plan.radius + 70;
-    if (town.x + reach < x0 || town.x - reach > x1 || town.y + reach < y0 || town.y - reach > y1) continue;
-    const safe = townSafeRadius(town);
-    const near = Math.hypot(town.x - g.v.x, town.y - g.v.y) < safe;
-    const danger = g.mobs.some((m) => Math.hypot(m.x - town.x, m.y - town.y) < safe + 20);
-    ctx.save();
-    ctx.setLineDash([4, 7]);
-    ctx.strokeStyle = danger ? 'rgba(255,209,102,0.32)' : `rgba(127,209,232,${near ? 0.22 : 0.1})`;
-    ctx.lineWidth = danger ? 1.2 : 0.7;
-    ctx.beginPath(); ctx.arc(town.x, town.y, safe, 0, TAU); ctx.stroke();
-    ctx.restore();
-    const celebrating = (g.celebration[town.key] ?? 0) > g.time;
-    drawn.push(...drawTown(ctx, town, t, g.docked?.key === town.key, plan, g.townWealth[town.key] ?? 0, celebrating));
-  }
-  for (const lm of g.nearLandmarks) if (lm.x > x0 - 60 && lm.x < x1 + 60 && lm.y > y0 - 60 && lm.y < y1 + 80) drawLandmark(ctx, lm, t, !!g.visited[lm.key]);
-
-  // world objects (all of them)
+  // Collect visible nodes once; both the Y-sort and the lighting pass use this list.
   g.viewNodes.length = 0;
   g.world.nodesInRect(x0, y0, x1, y1 + 24, t, g.viewNodes);
-  g.viewNodes.sort((a, b) => a.y - b.y);
-  for (const n of g.viewNodes) drawNode(ctx, n, t);
 
-  // Y-sorted structures + residents + cats: lower y draws first (behind), higher y draws last (in front).
-  const sorted: { y: number; draw: () => void }[] = [...drawn];
+  // One Y-sorted body pass: nodes, town props, landmarks, residents, cats, ground
+  // mobs, the vehicle composite and the outside player. Lower y is behind.
+  for (const n of g.viewNodes) {
+    sorted.push({ y: n.y, draw: () => drawNode(ctx, n, t), fade: nodeFadeBounds(n) ?? undefined });
+  }
+  for (const lm of g.nearLandmarks) {
+    if (lm.x > x0 - 60 && lm.x < x1 + 60 && lm.y > y0 - 60 && lm.y < y1 + 80) {
+      sorted.push({ y: lm.y, draw: () => drawLandmark(ctx, lm, t, !!g.visited[lm.key]) });
+    }
+  }
   for (const r of g.residents) {
     if (r.x < x0 || r.x > x1 || r.y < y0 || r.y > y1) continue;
     sorted.push({ y: r.y + 2, draw: () => drawResident(ctx, r, t) });
@@ -95,9 +133,75 @@ export function render(g: Game, ctx: CanvasRenderingContext2D, W: number, H: num
   for (const c of Object.values(g.townCats)) {
     if (c.x > x0 && c.x < x1 && c.y > y0 && c.y < y1) sorted.push({ y: c.y + 2, draw: () => drawCat(ctx, c, t) });
   }
-  sorted.sort((a, b) => a.y - b.y);
-  for (const s of sorted) s.draw();
 
+  const drawMobBody = (m: Mob) => {
+    drawMob(ctx, m.def, m.x, m.y, t, m.facing, m.flash > 0, m.slowT > 0, m.burnT > 0 ? m.burnKind : false);
+    if (m.hp < m.maxHp) {
+      ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.fillRect(m.x - 6, m.y - m.def.r - 6, 12, 1.6);
+      ctx.fillStyle = '#ff5c5c'; ctx.fillRect(m.x - 6, m.y - m.def.r - 6, (12 * Math.max(0, m.hp)) / m.maxHp, 1.6);
+    }
+  };
+  for (const m of g.mobs) {
+    if (m.def.flying) continue;
+    if (m.x < x0 || m.x > x1 || m.y < y0 || m.y > y1) continue;
+    sorted.push({ y: m.y + 2, draw: () => drawMobBody(m) });
+  }
+
+  // The vehicle composite joins the same sort by its centre base Y; its internal
+  // parts stay in local order until the physical-vehicle milestone.
+  sorted.push({
+    y: g.v.y,
+    draw: () => {
+      drawShadow(ctx, g.v.x + 2, g.v.y + 3, g.hw + 5, g.hh + 4);
+      ctx.save(); ctx.translate(g.v.x, g.v.y); ctx.rotate(g.v.angle);
+      g.drawVehicleLocal(ctx, t);
+      ctx.restore();
+    },
+  });
+
+  if (!g.av.inside) {
+    const a = g.av;
+    sorted.push({
+      y: a.y + 2,
+      draw: () => {
+        drawAvatar(ctx, a.x, a.y, a.facing, a.walk, a.flash > 0);
+        if (a.hp < a.maxHp) { ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.fillRect(a.x - 5, a.y - 14, 10, 1.4); ctx.fillStyle = '#2ecc71'; ctx.fillRect(a.x - 5, a.y - 14, (10 * a.hp) / a.maxHp, 1.4); }
+        if (a.returning) { ctx.fillStyle = '#fff'; ctx.font = '5px sans-serif'; ctx.textAlign = 'center'; ctx.fillText('💤', a.x + 5, a.y - 13 - Math.sin(t * 3) * 1.5); }
+      },
+    });
+  }
+
+  // Harpoon ropes sit under the sorted bodies, as before.
+  for (const p of g.projectiles) if (p.kind === 'harpoon') { ctx.strokeStyle = 'rgba(220,200,160,0.8)'; ctx.lineWidth = 0.5; ctx.beginPath(); ctx.moveTo(g.v.x, g.v.y); ctx.lineTo(p.x, p.y); ctx.stroke(); }
+
+  // Occluder fade: a tall roof/canopy in front of the focal vehicle/player that
+  // covers most of it fades for this frame so the player stays readable.
+  const focus = g.av.inside
+    ? (() => {
+        const hw = Math.max(7, g.hw * 0.65), hh = Math.max(7, g.hh * 0.65);
+        const ca = Math.abs(Math.cos(g.v.angle)), sa = Math.abs(Math.sin(g.v.angle));
+        const fx = hw * ca + hh * sa, fy = hw * sa + hh * ca;
+        return { x0: g.v.x - fx, y0: g.v.y - fy, x1: g.v.x + fx, y1: g.v.y + fy, baseY: g.v.y };
+      })()
+    : { x0: g.av.x - 7, y0: g.av.y - 11, x1: g.av.x + 7, y1: g.av.y + 4, baseY: g.av.y };
+  const focusArea = Math.max(1, (focus.x1 - focus.x0) * (focus.y1 - focus.y0));
+  const fadeFor = (bounds: OccluderBounds | undefined): number => {
+    if (!bounds || bounds.baseY <= focus.baseY) return 1;
+    const ix = Math.max(0, Math.min(focus.x1, bounds.x1) - Math.max(focus.x0, bounds.x0));
+    const iy = Math.max(0, Math.min(focus.y1, bounds.y1) - Math.max(focus.y0, bounds.y0));
+    return (ix * iy) / focusArea > 0.5 ? 0.4 : 1;
+  };
+  sorted.sort((a, b) => a.y - b.y);
+  for (const s of sorted) {
+    const fade = fadeFor(s.fade);
+    if (fade < 1) {
+      ctx.save(); ctx.globalAlpha = fade; s.draw(); ctx.restore();
+    } else {
+      s.draw();
+    }
+  }
+
+  // Pickups remain a small accent pass (they should stay legible and glowing).
   for (const p of g.pickups) {
     const bob = Math.sin(t * 6 + p.x) * 1;
     if (p.kind === 'coins') {
@@ -113,35 +217,12 @@ export function render(g: Game, ctx: CanvasRenderingContext2D, W: number, H: num
     }
   }
 
-  const drawMobs = (flying: boolean) => {
-    for (const m of g.mobs) {
-      if (!!m.def.flying !== flying) continue;
-      if (m.x < x0 || m.x > x1 || m.y < y0 || m.y > y1) continue;
-      drawMob(ctx, m.def, m.x, m.y, t, m.facing, m.flash > 0, m.slowT > 0, m.burnT > 0 ? m.burnKind : false);
-      if (m.hp < m.maxHp) {
-        ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.fillRect(m.x - 6, m.y - m.def.r - 6, 12, 1.6);
-        ctx.fillStyle = '#ff5c5c'; ctx.fillRect(m.x - 6, m.y - m.def.r - 6, (12 * Math.max(0, m.hp)) / m.maxHp, 1.6);
-      }
-    }
-  };
-  drawMobs(false);
-
-  // harpoon ropes under the vehicle
-  for (const p of g.projectiles) if (p.kind === 'harpoon') { ctx.strokeStyle = 'rgba(220,200,160,0.8)'; ctx.lineWidth = 0.5; ctx.beginPath(); ctx.moveTo(g.v.x, g.v.y); ctx.lineTo(p.x, p.y); ctx.stroke(); }
-
-  // vehicle: always on top of world features
-  drawShadow(ctx, g.v.x + 2, g.v.y + 3, g.hw + 5, g.hh + 4);
-  ctx.save(); ctx.translate(g.v.x, g.v.y); ctx.rotate(g.v.angle);
-  g.drawVehicleLocal(ctx, t);
-  ctx.restore();
-
-  if (!g.av.inside) {
-    const a = g.av;
-    drawAvatar(ctx, a.x, a.y, a.facing, a.walk, a.flash > 0);
-    if (a.hp < a.maxHp) { ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.fillRect(a.x - 5, a.y - 14, 10, 1.4); ctx.fillStyle = '#2ecc71'; ctx.fillRect(a.x - 5, a.y - 14, (10 * a.hp) / a.maxHp, 1.4); }
-    if (a.returning) { ctx.fillStyle = '#fff'; ctx.font = '5px sans-serif'; ctx.textAlign = 'center'; ctx.fillText('💤', a.x + 5, a.y - 13 - Math.sin(t * 3) * 1.5); }
+  // Flying mobs follow the body pass; projectiles/effects come after lighting.
+  for (const m of g.mobs) {
+    if (!m.def.flying) continue;
+    if (m.x < x0 || m.x > x1 || m.y < y0 || m.y > y1) continue;
+    drawMobBody(m);
   }
-  drawMobs(true);
 
   // Lighting (rendering-spec §4 step 5): multiply the world by the visual ambient
   // palette, then add the bounded cached glow pools from the same light list. Ambient is

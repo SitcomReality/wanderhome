@@ -168,7 +168,7 @@ export function collectLights(g: Game, sky: SkyState, x0: number, y0: number, x1
     if (!r.indoors && r.def.role === 'watch') add(r.x + 3, r.y - 7, 14, '#ffd166', lamp * 0.55, 'lantern');
   }
 
-  // 5. Glowing nodes (already view-culled and Y-sorted in g.viewNodes).
+  // 5. Glowing nodes (already view-culled in g.viewNodes).
   for (const n of g.viewNodes) {
     if (list.length >= LIGHT_BUDGET.maxLights) break;
     const gx = NODE[n.kind]?.glow;

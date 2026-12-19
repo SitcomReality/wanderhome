@@ -50,14 +50,16 @@ main.tsx
 
 `useGameLoop` then calls `Game.render()`, which draws the world, the house, and effects;
 `Minimap.tsx` maintains and paints the minimap separately. React UI updates on the 200 ms
-session tick, not per frame. Today the world render still uses its M0/M1 ordering:
-terrain, cached soft cloud shadows when `settings.clouds` is on, towns, nodes, sorted
-town parts/residents/cats, vehicle and effects (M2 is the milestone that merges the
-bodies into one Y-sorted pass). Lighting is driven by the visual `skyState`: a flat
-ambient `multiply` fill (skipped near noon when there are no lights), additive cached
-glow pools from a bounded light list, and an emissive pass for lamp/lantern/node cores,
-town window panes and vehicle windows; cutaway views get their own warm interior pools.
-Gameplay `daylight()`/`dayPhase()` are intentionally untouched.
+session tick, not per frame. The world render now does terrain → town ground and low
+town furniture → cached soft cloud shadows when `settings.clouds` is on → one Y-sorted
+body pass over nodes, town props, landmarks, residents, cats, ground mobs, the vehicle
+and the outside player → pickups and effects. Tall trees/houses covering the focal
+vehicle or player fade for that frame, and the vehicle is no longer forced above the
+world. Lighting is driven by the visual `skyState`: a flat ambient `multiply` fill
+(skipped near noon when there are no lights), additive cached glow pools from a bounded
+light list, and an emissive pass for lamp/lantern/node cores, town window panes and
+vehicle windows; cutaway views get their own warm interior pools. Gameplay
+`daylight()`/`dayPhase()` are intentionally untouched.
 
 ## File map
 

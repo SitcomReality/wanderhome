@@ -48,7 +48,37 @@ export function houseLitParts(h: SettlementHouse, town: Town): HouseLit {
   return { cx: (minX + maxX) / 2, cy: (minY + maxY) / 2, r: Math.hypot(maxX - minX, maxY - minY) / 2 + 1, windows, door };
 }
 
-export function drawTown(ctx: C, town: Town, t: number, docked: boolean, plan: SettlementPlan, wealth = 0, celebrating = false): { y: number; draw: () => void }[] {
+// The measured footprint of a house, shared by drawHouse (art) and houseBounds
+// (occluder-fade metadata). Kept in sync so the fade bounds always match the
+// painted roof/walls exactly.
+export interface HouseMeasure { x: number; y: number; seed: number; w: number; wide: boolean; tall: boolean; bodyH: number; roofH: number; wallTop: number }
+export function houseMeasure(h: SettlementHouse, town: Town): HouseMeasure {
+  const x = h.x, y = h.y, seed = h.seed;
+  const baseW = town.tier === 'hamlet' ? 10 : town.tier === 'village' ? 13 : town.tier === 'town' ? 16 : 18;
+  const w = baseW + (seed * 6) + (seed > 0.85 ? 6 : 0);
+  const wide = seed > 0.85;
+  const tall = town.tier === 'city' && seed > 0.54;
+  const bodyH = tall ? 12 : (wide ? 9 : (baseW + seed * 2));
+  const roofH = tall ? 12 : (wide ? 9 : 10);
+  const wallTop = y - bodyH - 0.5;
+  return { x, y, seed, w, wide, tall, bodyH, roofH, wallTop };
+}
+
+// World-space bounding rect of a house (roof included), plus its base Y where it
+// meets the ground. Used by the occluder fade; the rect matches drawHouse exactly.
+export interface HouseBounds { x0: number; y0: number; x1: number; y1: number; baseY: number }
+export function houseBounds(h: SettlementHouse, town: Town): HouseBounds {
+  const m = houseMeasure(h, town);
+  return {
+    x0: m.x - m.w / 2 - 1,
+    y0: m.wallTop - m.roofH - 1,
+    x1: m.x + m.w / 2 + 1,
+    y1: m.y + 1,
+    baseY: m.y,
+  };
+}
+
+export function drawTownGround(ctx: C, town: Town, t: number, docked: boolean, plan: SettlementPlan, wealth = 0, celebrating = false): void {
   const style = settlementStyle(town);
   const prosperity = Math.max(0, Math.min(4, Math.floor(wealth / 25)));
   // A first visit strings up extra decorations even in a humble hamlet.
@@ -56,6 +86,8 @@ export function drawTown(ctx: C, town: Town, t: number, docked: boolean, plan: S
   const x = town.x, y = town.y;
   const r = (k: number) => (town.seedv * 997 * (k + 1)) % 1;
 
+  // Ground layer: field, city wall, roads, plaza, market and green. These sit beneath
+  // the cloud-shadow pass and the Y-sorted bodies so shadows fall across them correctly.
   drawField(ctx, plan.field.x, plan.field.y, town.seedv, style.crop);
   if (town.tier === 'city') drawCityWall(ctx, plan, style);
   drawRoads(ctx, plan, style, town.tier === 'city');
@@ -63,18 +95,9 @@ export function drawTown(ctx: C, town: Town, t: number, docked: boolean, plan: S
   drawMarket(ctx, plan, style, t, show);
   drawGreen(ctx, plan.green.x, plan.green.y, town.seedv, style);
 
-  const parts: { y: number; draw: () => void }[] = [];
-  for (let i = 0; i < plan.houses.length; i++) {
-    const h = plan.houses[i];
-    parts.push({ y: h.y, draw: () => drawHouse(ctx, h, i, style, town, t, show) });
-  }
-  parts.push({ y: plan.workshop.y, draw: () => drawWorkshop(ctx, plan.workshop.x, plan.workshop.y, style, t) });
-  parts.push({ y: plan.well.y, draw: () => drawWell(ctx, plan.well.x, plan.well.y, style) });
-  parts.push({ y: plan.watch.y, draw: () => drawWatch(ctx, plan.watch.x, plan.watch.y, style, town.tier === 'city' || town.tier === 'town', t, plan) });
-  parts.push({ y: plan.gate.y, draw: () => drawGate(ctx, plan.gate.x, plan.gate.y, style, docked) });
-  parts.sort((a, b) => a.y - b.y);
-
-  // The name board at the gate. Small enough to feel like part of the place.
+  // Low ground furniture: name board, plaza lamps, chickens, banners, celebration
+  // notes and the town-centre sign/flag. These stay in the ground pass — they are
+  // small, read as ground dressing, and are drawn beneath the sorted bodies.
   ctx.save();
   ctx.font = 'bold 5px ui-rounded, system-ui, sans-serif';
   ctx.textAlign = 'center';
@@ -118,7 +141,42 @@ export function drawTown(ctx: C, town: Town, t: number, docked: boolean, plan: S
       ctx.beginPath(); ctx.arc(x - 5 - p * 12, y - 30 - p * 14, 1.2 + p * 2.5, 0, TAU); ctx.fill();
     }
   }
+}
+
+// Town props that join the world Y-sort: houses, workshop, well, watchtower, gate.
+// Each item carries its world base Y; houses and watchtowers also carry occluder
+// metadata (bounds + base Y) for the roof/canopy fade in worldRender.
+export interface TownPart { y: number; draw: () => void; occlude?: boolean; bounds?: { x0: number; y0: number; x1: number; y1: number; baseY: number } }
+
+export function townPartList(ctx: C, town: Town, t: number, docked: boolean, plan: SettlementPlan, wealth = 0, celebrating = false): TownPart[] {
+  const style = settlementStyle(town);
+  const prosperity = Math.max(0, Math.min(4, Math.floor(wealth / 25)));
+  const show = celebrating ? Math.max(prosperity, 2) : prosperity;
+  const parts: TownPart[] = [];
+  for (let i = 0; i < plan.houses.length; i++) {
+    const h = plan.houses[i];
+    parts.push({
+      y: h.y,
+      occlude: true,
+      bounds: houseBounds(h, town),
+      draw: () => drawHouse(ctx, h, i, style, town, t, show),
+    });
+  }
+  parts.push({ y: plan.workshop.y, draw: () => drawWorkshop(ctx, plan.workshop.x, plan.workshop.y, style, t) });
+  parts.push({ y: plan.well.y, draw: () => drawWell(ctx, plan.well.x, plan.well.y, style) });
+  parts.push({
+    y: plan.watch.y,
+    occlude: true,
+    bounds: watchBounds(plan.watch.x, plan.watch.y),
+    draw: () => drawWatch(ctx, plan.watch.x, plan.watch.y, style, town.tier === 'city' || town.tier === 'town', t, plan),
+  });
+  parts.push({ y: plan.gate.y, draw: () => drawGate(ctx, plan.gate.x, plan.gate.y, style, docked) });
+  parts.sort((a, b) => a.y - b.y);
   return parts;
+}
+
+function watchBounds(x: number, y: number): { x0: number; y0: number; x1: number; y1: number; baseY: number } {
+  return { x0: x - 5, y0: y - 21, x1: x + 5, y1: y + 1, baseY: y };
 }
 
 function drawRoads(ctx: C, plan: SettlementPlan, style: SettlementStyle, city: boolean) {
@@ -255,9 +313,10 @@ function roof(ctx: C, x: number, w: number, h: number, style: SettlementStyle, s
   } else {
     const tall = style.roofShape === 'steep' ? 1.55 : 1;
     ctx.beginPath(); ctx.moveTo(x - w / 2 - 1, wallTop); ctx.lineTo(x, wallTop - h * tall); ctx.lineTo(x + w / 2 + 1, wallTop); ctx.fill();
-    ctx.fillStyle = seed > 0.6 ? style.roof2 : style.wall; ctx.globalAlpha = 0.25;
+    ctx.save();
+    ctx.fillStyle = seed > 0.6 ? style.roof2 : style.wall; ctx.globalAlpha *= 0.25;
     ctx.beginPath(); ctx.moveTo(x, wallTop - h * tall); ctx.lineTo(x + w / 2 + 1, wallTop); ctx.lineTo(x + 1, wallTop); ctx.fill();
-    ctx.globalAlpha = 1;
+    ctx.restore();
   }
   if (style.foundation === 'snow') {
     ctx.fillStyle = 'rgba(240,248,255,0.92)';
@@ -274,14 +333,10 @@ function roof(ctx: C, x: number, w: number, h: number, style: SettlementStyle, s
 
 function drawHouse(ctx: C, h: SettlementHouse, i: number, style: SettlementStyle, town: Town, t: number, prosperity: number) {
   const x = h.x, y = h.y;
-  const seed = h.seed;
+  const m = houseMeasure(h, town);
+  const seed = m.seed;
+  const { w, wide, tall, bodyH, wallTop, roofH } = m;
   // Footprint scales with tier: cottages in hamlets, proper homes & wide shops in towns/cities.
-  const baseW = town.tier === 'hamlet' ? 10 : town.tier === 'village' ? 13 : town.tier === 'town' ? 16 : 18;
-  const w = baseW + (seed * 6) + (seed > 0.85 ? 6 : 0);            // 10–24 px wide
-  const wide = seed > 0.85;                                         // double-wide shop / inn
-  const tall = town.tier === 'city' && seed > 0.54;
-  const bodyH = tall ? 12 : (wide ? 9 : (baseW + seed * 2));        // 8–14 px tall
-  const wallTop = y - bodyH - 0.5;
   drawShadow(ctx, x, y + 1, (w / 2 + (wide ? 3 : 0)) + (tall ? 2 : 1.5), 2.6);
   if (style.foundation === 'stilts') {
     ctx.fillStyle = '#5d4037';
@@ -322,7 +377,7 @@ function drawHouse(ctx: C, h: SettlementHouse, i: number, style: SettlementStyle
     ctx.fillRect(x - w / 2 + 1.5, y - 4.6, 2, 1.2);
     ctx.fillStyle = '#6f9e4f'; ctx.fillRect(x - w / 2 + 1.5, y - 3.6, 2, 0.6);
   }
-  roof(ctx, x, w, tall ? 12 : (wide ? 9 : 10), style, seed, wallTop);
+  roof(ctx, x, w, roofH, style, seed, wallTop);
   // Chimney and a lazy thread of smoke.
   if (seed > 0.35) {
     ctx.fillStyle = '#6d5a4d'; ctx.fillRect(x + w * 0.2, wallTop - 8, 2, 5);
