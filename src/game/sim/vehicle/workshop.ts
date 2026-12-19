@@ -1,10 +1,65 @@
 // Workshop actions: installing / moving / salvaging parts, building locomotion & frames, expanding the chassis.
 // Finished parts live in the locker between blueprint and installation; see engine.ts for the Game fields.
 import type { Game } from '../../engine';
+import type { PartSource } from '../../core/types';
 import { Cost, FRAME, GRID_MAX_H, GRID_MAX_W, LOCO, MOD, alcoveCost, expandCost } from '../../../content/index';
 import { sfx } from '../../sfx';
 import { completeGoal } from './plan';
 import { siteFits, validSiteFor } from './workOrder';
+import { cellX, cellY, coveredCells, fpOf, computeLayout, checkAccess, type Layout } from './layout';
+import { pruneEdges } from './edges';
+
+
+/**
+ * Repair a loaded layout. Unknown/overlapping/out-of-deck footprints are returned to
+ * the locker (cockpit and door keep priority), and orphan/duplicate edge items are
+ * dropped. Current v10 saves that fit round-trip untouched; old layouts that became
+ * invalid when footprints were added do not crash or destroy parts.
+ */
+export function repairLayout(g: Game): number {
+  const candidates: { idx: number; id: string; rot: number; cells: number[]; from: PartSource | undefined }[] = [];
+  for (let i = 0; i < GRID_MAX_W * GRID_MAX_H; i++) {
+    const id = g.grid[i];
+    if (!id) continue;
+    const def = MOD[id];
+    if (!def) continue;
+    const rot = (g.gridRot[i] ?? 0) & 3;
+    const cells = coveredCells(cellX(i), cellY(i), fpOf(def, rot));
+    candidates.push({ idx: i, id, rot, cells, from: g.gridFrom[i] });
+  }
+  candidates.sort((a, b) => {
+    const pa = a.id === 'cockpit' ? 0 : a.id === 'door' ? 1 : 2;
+    const pb = b.id === 'cockpit' ? 0 : b.id === 'door' ? 1 : 2;
+    return pa - pb || a.idx - b.idx;
+  });
+  const nextGrid: (string | null)[] = new Array(GRID_MAX_W * GRID_MAX_H).fill(null);
+  const nextRot: Record<number, number> = {};
+  const nextFrom: Record<number, PartSource> = {};
+  const claimed = new Set<number>();
+  let dropped = 0;
+  const inActive = (idx: number) => {
+    const x = cellX(idx), y = cellY(idx);
+    return x >= 0 && y >= 0 && x < g.gridW && y < g.gridH;
+  };
+  for (const c of candidates) {
+    const fits = c.cells.every((cell) => inActive(cell) && !claimed.has(cell));
+    if (fits) {
+      for (const cell of c.cells) claimed.add(cell);
+      nextGrid[c.idx] = c.id;
+      nextRot[c.idx] = c.rot;
+      if (c.from) nextFrom[c.idx] = c.from;
+    } else {
+      g.locker[c.id] = (g.locker[c.id] ?? 0) + 1;
+      if (c.from) g.lockerFrom[c.id] = c.from;
+      dropped++;
+    }
+  }
+  g.grid = nextGrid;
+  g.gridRot = nextRot;
+  g.gridFrom = nextFrom;
+  pruneEdges(g);
+  return dropped;
+}
 
 /** Most-recently handled part ids, most-recent-first, cap 8. Used by the catalogue. */
 export function noteRecent(g: Game, id: string) {
@@ -13,32 +68,127 @@ export function noteRecent(g: Game, id: string) {
   if (g.recentParts.length > 8) g.recentParts.length = 8;
 }
 
-export function placeModule(g: Game, idx: number, id: string) {
+interface Board {
+  grid: (string | null)[];
+  gridRot: Record<number, number>;
+  gridFrom: Record<number, PartSource>;
+}
+
+function cloneBoard(g: Game): Board {
+  return { grid: g.grid.slice(), gridRot: { ...g.gridRot }, gridFrom: { ...g.gridFrom } };
+}
+
+function clearFootprintIn(b: Board, idx: number): void {
+  const id = b.grid[idx] ?? null;
+  if (!id) return;
+  const def = MOD[id];
+  if (!def) return;
+  const rot = b.gridRot[idx] ?? 0;
+  for (const c of coveredCells(cellX(idx), cellY(idx), fpOf(def, rot))) {
+    b.grid[c] = null;
+    delete b.gridRot[c];
+    delete b.gridFrom[c];
+  }
+  delete b.gridRot[idx];
+  delete b.gridFrom[idx];
+}
+
+function putAnchor(b: Board, idx: number, id: string, rot: number, from: PartSource | undefined): void {
+  b.grid[idx] = id;
+  b.gridRot[idx] = rot;
+  if (from !== undefined) b.gridFrom[idx] = from;
+  else delete b.gridFrom[idx];
+}
+
+/** Validate a proposed board and the driver/helm/door connection. */
+function validateBoard(g: Game, board: Board, rotDriverCell: number | null = g.driverCell()): { layout: Layout; reason?: string } {
+  const layout = computeLayout(board.grid, board.gridRot, g.gridW, g.gridH, g.edgeLayer);
+  if (layout.overlaps.length) return { layout, reason: 'Parts would overlap.' };
+  const access = checkAccess(layout, rotDriverCell, g.av.inside);
+  return access.ok ? { layout } : { layout, reason: access.reason };
+}
+
+function applyBoard(g: Game, b: Board): void {
+  g.grid = b.grid;
+  g.gridRot = b.gridRot;
+  g.gridFrom = b.gridFrom;
+}
+
+/** Release every covered cell of the part anchored at `idx` (and the anchor itself). */
+export function releaseFootprint(g: Game, idx: number) {
+  const id = g.grid[idx] ?? null;
+  if (!id) return;
+  const def = MOD[id];
+  if (!def) return;
+  const rot = g.gridRot[idx] ?? 0;
+  const fp = fpOf(def, rot);
+  for (const c of coveredCells(cellX(idx), cellY(idx), fp)) {
+    g.grid[c] = null;
+    delete g.gridRot[c];
+    delete g.gridFrom[c];
+  }
+  g.grid[idx] = null;
+  delete g.gridRot[idx];
+  delete g.gridFrom[idx];
+}
+
+/** Cell indices covered by the part anchored at `idx` (uses gridRot). */
+export function footprintIdxList(g: Game, idx: number): number[] {
+  const id = g.grid[idx] ?? null;
+  if (!id) return [];
+  const def = MOD[id];
+  if (!def) return [];
+  const rot = g.gridRot[idx] ?? 0;
+  return coveredCells(cellX(idx), cellY(idx), fpOf(def, rot));
+}
+
+function doorCount(g: Game): number {
+  if (!g.layoutCache) g.recomputeLayout();
+  return g.layoutCache!.anchors.filter((a) => a.id === 'door').length;
+}
+
+export function placeModule(g: Game, idx: number, id: string, rot: number = 0) {
   const d = MOD[id];
-  if (!d || g.grid[idx] || !g.known.includes(id) || !g.canAfford(d.cost) || !validSiteFor(g, idx, id)) return false;
+  if (!d) { g.lastPlaceError = 'Unknown part.'; return false; }
+  if (g.grid[idx]) { g.lastPlaceError = 'That fitting site is already occupied.'; return false; }
+  if (!g.known.includes(id)) { g.lastPlaceError = 'That blueprint is not known yet.'; return false; }
+  if (!g.canAfford(d.cost)) { g.lastPlaceError = 'Not enough materials for that part.'; return false; }
+  if (!validSiteFor(g, idx, id, rot)) { g.lastPlaceError = 'There is no room for that footprint there.'; return false; }
+  const board = cloneBoard(g);
+  putAnchor(board, idx, id, rot, 'crafted');
+  const checked = validateBoard(g, board);
+  if (checked.reason) { g.lastPlaceError = checked.reason; return false; }
   g.pay(d.cost);
-  g.grid[idx] = id;
-  g.gridFrom[idx] = 'crafted';
+  applyBoard(g, board);
   g.computeStats();
+  g.relocateDriver();
+  g.lastPlaceError = null;
   noteRecent(g, id);
   sfx('buy');
   completeGoal(g, 'module', id);
   return true;
 }
 
-/** Install one finished part from the locker at an empty cell that suits it. No blueprint required. */
-export function installPart(g: Game, idx: number, id: string) {
+/** Install one finished part from the locker at an empty site that suits it. No blueprint required. */
+export function installPart(g: Game, idx: number, id: string, rot: number = 0) {
   const d = MOD[id];
-  if (!d || (g.locker[id] ?? 0) <= 0 || !validSiteFor(g, idx, id)) return false;
+  if (!d) { g.lastPlaceError = 'Unknown part.'; return false; }
+  if ((g.locker[id] ?? 0) <= 0) { g.lastPlaceError = 'That part is not in the locker.'; return false; }
+  if (!validSiteFor(g, idx, id, rot)) { g.lastPlaceError = 'There is no room for that footprint there.'; return false; }
+  const board = cloneBoard(g);
   const from = g.lockerFrom[id] ?? 'crafted';
+  putAnchor(board, idx, id, rot, from);
+  const checked = validateBoard(g, board);
+  if (checked.reason) { g.lastPlaceError = checked.reason; return false; }
   g.locker[id]--;
   if (g.locker[id] <= 0) {
     delete g.locker[id];
     delete g.lockerFrom[id];
   }
-  g.grid[idx] = id;
-  g.gridFrom[idx] = from;
+  applyBoard(g, board);
   g.computeStats();
+  g.relocateDriver();
+  g.lastPlaceError = null;
   noteRecent(g, id);
   sfx('pick');
   return true;
@@ -48,11 +198,15 @@ export function installPart(g: Game, idx: number, id: string) {
 export function unfitModule(g: Game, idx: number) {
   const id = g.grid[idx];
   if (!id || id === 'cockpit') return false;
+  if (id === 'door' && doorCount(g) <= 1) {
+    g.lastPlaceError = 'Every home needs a door. Fit another door before removing this one.';
+    return false;
+  }
   g.locker[id] = (g.locker[id] ?? 0) + 1;
   g.lockerFrom[id] = g.gridFrom[idx] ?? 'crafted';
-  g.grid[idx] = null;
-  delete g.gridFrom[idx];
+  releaseFootprint(g, idx);
   g.computeStats();
+  g.relocateDriver();
   noteRecent(g, id);
   sfx('pop', 0.7);
   return true;
@@ -71,10 +225,14 @@ export function salvageYield(id: string): Cost {
 export function salvageModule(g: Game, idx: number) {
   const id = g.grid[idx];
   if (!id || id === 'cockpit') return false;
+  if (id === 'door' && doorCount(g) <= 1) {
+    g.lastPlaceError = 'Every home needs a door. Fit another door before salvaging this one.';
+    return false;
+  }
   g.refund(MOD[id].cost, 0.5);
-  g.grid[idx] = null;
-  delete g.gridFrom[idx];
+  releaseFootprint(g, idx);
   g.computeStats();
+  g.relocateDriver();
   noteRecent(g, id);
   sfx('pop', 0.7);
   return true;
@@ -97,20 +255,90 @@ export function salvageLockerPart(g: Game, id: string) {
   return true;
 }
 
-/** Swap two cells, or move a part to an empty one. Rejected when either part would end up
- * in a cell that does not suit its kind of space (e.g. an exterior tool pushed indoors). */
-export function moveModule(g: Game, from: number, to: number): boolean {
+/** The anchor of the part covering `cell` (or the cell itself when it is an anchor). */
+function anchorOf(g: Game, cell: number): number | null {
+  if (!g.layoutCache) g.recomputeLayout();
+  const owner = g.layoutCache!.occupancy.get(cell);
+  if (owner !== undefined) return owner;
+  return g.grid[cell] ? cell : null;
+}
+
+/**
+ * Move/swap parts. 1×1 parts may swap; multi-cell parts move as a whole footprint (and
+ * may use `rot` to rotate). The destination may lie inside the moving part's own old
+ * footprint; other parts' footprints block it. Reachability and the driver are checked
+ * against the proposed layout before anything is committed.
+ */
+export function moveModule(g: Game, from: number, to: number, rot?: number): boolean {
   if (from === to || from < 0 || to < 0 || from >= GRID_MAX_W * GRID_MAX_H || to >= GRID_MAX_W * GRID_MAX_H) return false;
-  const a = g.grid[from] ?? null, b = g.grid[to] ?? null;
-  if (!a && !b) return false;
-  // Each part must fit the cell it ends up in. An inactive destination fails via siteFits.
-  if (a && !siteFits(g, to, a)) return false;
-  if (b && !siteFits(g, from, b)) return false;
-  const af = g.gridFrom[from], bf = g.gridFrom[to];
-  g.grid[to] = a; g.grid[from] = b;
-  if (a !== null) g.gridFrom[to] = af; else delete g.gridFrom[to];
-  if (b !== null) g.gridFrom[from] = bf; else delete g.gridFrom[from];
+  if (!g.layoutCache) g.recomputeLayout();
+  const fromIdx = anchorOf(g, from);
+  if (fromIdx === null) return false;
+  const toOwner = g.layoutCache!.occupancy.get(to);
+  if (toOwner !== undefined && toOwner !== fromIdx && !g.grid[to]) {
+    g.lastPlaceError = 'That spot is inside another part.'; return false;
+  }
+  const a = g.grid[fromIdx];
+  if (!a) return false;
+  const aDef = MOD[a];
+  const b = g.grid[to] ?? null;
+  const bDef = b ? MOD[b] : null;
+  const ra = ((rot !== undefined ? rot : (g.gridRot[fromIdx] ?? 0)) & 3);
+  if (rot !== undefined && ![0, 1, 2, 3].includes(rot)) { g.lastPlaceError = 'That rotation is not valid.'; return false; }
+  if (b && !bDef) return false;
+  // Multi-cell parts do not swap with another part; move them into free space or rotate.
+  const fpA = fpOf(aDef, ra);
+  const fpB = bDef ? fpOf(bDef, (g.gridRot[to] ?? 0)) : null;
+  const multiA = fpA.w * fpA.h > 1;
+  const multiB = !!fpB && fpB.w * fpB.h > 1;
+  if (b && (multiA || multiB)) {
+    g.lastPlaceError = 'Move or rotate a large part into free space instead of swapping it.';
+    return false;
+  }
+  if (!siteFits(g, to, a, ra)) { g.lastPlaceError = 'That part needs a different kind of site there.'; return false; }
+  if (b) {
+    const rb = g.gridRot[to] ?? 0;
+    if (!siteFits(g, fromIdx, b, rb)) { g.lastPlaceError = 'Those two parts cannot trade sites.'; return false; }
+  }
+  const board = cloneBoard(g);
+  const aFromSource: PartSource | undefined = g.gridFrom[fromIdx];
+  const bFromSource: PartSource | undefined = b ? g.gridFrom[to] : undefined;
+  clearFootprintIn(board, fromIdx);
+  if (b) clearFootprintIn(board, to);
+  putAnchor(board, to, a, ra, aFromSource);
+  if (b) putAnchor(board, fromIdx, b, g.gridRot[to] ?? 0, bFromSource);
+  const checked = validateBoard(g, board);
+  if (checked.reason) { g.lastPlaceError = checked.reason; return false; }
+  applyBoard(g, board);
   g.computeStats();
+  g.relocateDriver();
+  g.lastPlaceError = null;
+  return true;
+}
+
+/** Rotate a fitted part in place (the anchor stays; the footprint rotates). */
+export function rotateModule(g: Game, idx: number, rot: number): boolean {
+  if (idx < 0 || idx >= GRID_MAX_W * GRID_MAX_H) return false;
+  if (![0, 1, 2, 3].includes(rot)) { g.lastPlaceError = 'That rotation is not valid.'; return false; }
+  if (!g.layoutCache) g.recomputeLayout();
+  const anchor = anchorOf(g, idx);
+  if (anchor === null) return false;
+  const id = g.grid[anchor];
+  if (!id) return false;
+  const def = MOD[id];
+  if (!def) return false;
+  if ((g.gridRot[anchor] ?? 0) === rot) return false;
+  if (!siteFits(g, anchor, id, rot)) { g.lastPlaceError = 'That orientation will not fit here.'; return false; }
+  const board = cloneBoard(g);
+  const from = g.gridFrom[anchor];
+  clearFootprintIn(board, anchor);
+  putAnchor(board, anchor, id, rot, from);
+  const checked = validateBoard(g, board);
+  if (checked.reason) { g.lastPlaceError = checked.reason; return false; }
+  applyBoard(g, board);
+  g.computeStats();
+  g.relocateDriver();
+  g.lastPlaceError = null;
   return true;
 }
 
@@ -134,6 +362,11 @@ export function buildFrame(g: Game, id: string) {
   return true;
 }
 
+/** Width expansions add a new rear column, so every existing edge boundary shifts one column. */
+function shiftEdgesForWidth(g: Game): void {
+  g.edgeLayer = g.edgeLayer.map((e) => ({ ...e, cell: e.cell + 1 }));
+}
+
 export function expand(g: Game, dir: 'w' | 'h') {
   if (dir === 'w' && g.gridW >= GRID_MAX_W) return false;
   if (dir === 'h' && g.gridH >= GRID_MAX_H) return false;
@@ -143,7 +376,9 @@ export function expand(g: Game, dir: 'w' | 'h') {
   if (dir === 'w') {
     for (let y = 0; y < GRID_MAX_H; y++) for (let x = GRID_MAX_W - 1; x > 0; x--) g.grid[g.cellIndex(x, y)] = g.grid[g.cellIndex(x - 1, y)];
     for (let y = 0; y < GRID_MAX_H; y++) for (let x = GRID_MAX_W - 1; x > 0; x--) g.gridFrom[g.cellIndex(x, y)] = g.gridFrom[g.cellIndex(x - 1, y)];
-    for (let y = 0; y < GRID_MAX_H; y++) { g.grid[g.cellIndex(0, y)] = null; delete g.gridFrom[g.cellIndex(0, y)]; }
+    for (let y = 0; y < GRID_MAX_H; y++) for (let x = GRID_MAX_W - 1; x > 0; x--) g.gridRot[g.cellIndex(x, y)] = g.gridRot[g.cellIndex(x - 1, y)];
+    for (let y = 0; y < GRID_MAX_H; y++) { g.grid[g.cellIndex(0, y)] = null; delete g.gridFrom[g.cellIndex(0, y)]; delete g.gridRot[g.cellIndex(0, y)]; }
+    shiftEdgesForWidth(g);
     g.gridW++;
     // A width expansion builds the same room an alcove would have; either plan completes.
     completeGoal(g, 'alcove');
@@ -167,7 +402,9 @@ export function expandAlcove(g: Game) {
   g.pay(c);
   for (let y = 0; y < GRID_MAX_H; y++) for (let x = GRID_MAX_W - 1; x > 0; x--) g.grid[g.cellIndex(x, y)] = g.grid[g.cellIndex(x - 1, y)];
   for (let y = 0; y < GRID_MAX_H; y++) for (let x = GRID_MAX_W - 1; x > 0; x--) g.gridFrom[g.cellIndex(x, y)] = g.gridFrom[g.cellIndex(x - 1, y)];
-  for (let y = 0; y < GRID_MAX_H; y++) { g.grid[g.cellIndex(0, y)] = null; delete g.gridFrom[g.cellIndex(0, y)]; }
+  for (let y = 0; y < GRID_MAX_H; y++) for (let x = GRID_MAX_W - 1; x > 0; x--) g.gridRot[g.cellIndex(x, y)] = g.gridRot[g.cellIndex(x - 1, y)];
+  for (let y = 0; y < GRID_MAX_H; y++) { g.grid[g.cellIndex(0, y)] = null; delete g.gridFrom[g.cellIndex(0, y)]; delete g.gridRot[g.cellIndex(0, y)]; }
+  shiftEdgesForWidth(g);
   g.gridW++;
   // A second window in the new rear wall; the bay below it stays open floor.
   g.grid[g.cellIndex(0, 0)] = 'window';

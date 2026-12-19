@@ -57,7 +57,9 @@ tree/house silhouettes plus simple footprints, anchored at their bases) → one 
 body pass over nodes, town props, landmarks, residents, cats, ground mobs, the vehicle
 and the outside player → pickups and effects. Tall trees/houses covering the focal
 vehicle or player fade for that frame, and the vehicle is no longer forced above the
-world. Lighting is driven by the visual `skyState`: a flat ambient `multiply` fill
+world. Vehicle fitting is now physical: `grid` stores a part only at its anchor, `gridRot` its quarter-turn, and footprints/coverage/occupancy/walkability are derived in `sim/vehicle/layout.ts`. Interior boundary items live in `edgeLayer` and can block crossing while leaving the cell usable. Placement validates that the driver, helm and at least one door stay connected, returns conflicting saved footprints to the locker on load, and relocates a driver whose cell becomes solid. `roofMode` is a presentational preference for the shell/cutaway renderer.
+
+Lighting is driven by the visual `skyState`: a flat ambient `multiply` fill
 (skipped near noon when there are no lights), additive cached glow pools from a bounded
 light list, additive dual headlight cones built on the reusable beam mask and cut by
 solid occluders while driving in low light, and an emissive pass for lamp/lantern/node
@@ -94,6 +96,7 @@ src/
       mobs.ts                 critters
       landmarks.ts            points of interest and rewards
     vehicle/                  vehicle data
+      edges.ts                boundary edge items (walls, partitions, railings, doorways)
       locomotion.ts           wheels/legs/fins per-ground speed
       frames.ts               chassis floors
       parts/                  vehicle modules, one file per category
@@ -120,7 +123,9 @@ src/
         plan.ts                 build goals, collection limits, plan-aware sell floor
         rest.ts                 timed parking, waypoint arrival stops, park countdowns
         input.ts                keys, clicks, waypoints, zoom
-        workshop.ts             place/move/unfit/salvage parts, the locker, build locomotion/frames, expand
+        layout.ts               footprints, rotations, coverage/occupancy, walk/reachability and edge blocking
+        edges.ts                boundary edge placement/removal and access checks
+        workshop.ts             place/move/rotate/unfit/salvage parts, edge checks, relocation
         workOrder.ts            town work orders: quote missing materials, atomic buy-and-fit
       residents/                settlement life, split by capability
         roster.ts               town rosters, spawning and resident creation

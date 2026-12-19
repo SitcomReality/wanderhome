@@ -9,7 +9,7 @@ import { COMFORT } from './comfort';
 
 /** The cockpit is always present and cannot be removed. */
 export const CORE: ModuleDef[] = [
-  { id: 'cockpit', name: 'Cockpit', cat: 'core', desc: 'The heart of your home. A pedal drive and a trusty pea shooter.', cost: {}, weight: 3, color: '#f4c95d', power: 5, hp: 20, weapon: { kind: 'pea', range: 85, rate: 1.6, dmg: 3 } },
+  { id: 'cockpit', name: 'Cockpit', cat: 'core', desc: 'The heart of your home. A pedal drive and a trusty pea shooter.', cost: {}, weight: 3, color: '#f4c95d', power: 5, hp: 20, weapon: { kind: 'pea', range: 85, rate: 1.6, dmg: 3 }, stations: [{ id: 'helm', kind: 'helm', x: 0, y: 0, facing: 0 }] },
 ];
 
 /** All vehicle modules. Add a new category file above and spread it in here. */

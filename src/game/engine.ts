@@ -27,6 +27,9 @@ import * as Input from './sim/vehicle/input';
 import * as Workshop from './sim/vehicle/workshop';
 import * as Plan from './sim/vehicle/plan';
 import { fitWorkOrder, workOrderFor, validSite, siteFits, siteName, validSiteFor } from './sim/vehicle/workOrder';
+import { placeEdge as placeEdgeItem, removeEdge as removeEdgeItem } from './sim/vehicle/edges';
+import { computeLayout, cellIndex, walkableCell, nearestWalkable, localToCell, type Layout } from './sim/vehicle/layout';
+import type { EdgePlacement } from './sim/vehicle/layout';
 import * as Rest from './sim/vehicle/rest';
 import * as Residents from './sim/residents';
 import * as Settlement from './world/settlement';
@@ -66,6 +69,16 @@ export class Game {
   lockerFrom: Record<string, PartSource> = {};
   /** Provenance for each fitted cell, parallel to `grid`. */
   gridFrom: Record<number, PartSource> = {};
+  /** Rotation per fitted anchor cell (parallel to `grid`). Rotation 1/3 swap footprint w/h. */
+  gridRot: Record<number, number> = {};
+  /** Edge layer: boundary placements (canonical west/north cell + side). Not part of the grid. */
+  edgeLayer: EdgePlacement[] = [];
+  /** Transient layout cache (derived; never trusted from the save). */
+  layoutCache: Layout | null = null;
+  /** Transient: last placement/move refusal reason (not saved). */
+  lastPlaceError: string | null = null;
+  /** Roof mode preference: 'auto' | 'closed' | 'cutaway'. */
+  roofMode: 'auto' | 'closed' | 'cutaway' = 'auto';
   /** Transient: most-recently built/fit/stored/salvaged part ids, most-recent-first, cap 8. Not saved. */
   recentParts: string[] = [];
   pins: string[] = [];
@@ -213,10 +226,11 @@ export class Game {
       [this.cellIndex(0, 0)]: 'crafted', [this.cellIndex(0, 1)]: 'crafted',
       [this.cellIndex(1, 0)]: 'crafted',
     };
-    if (save) { Persistence.applySave(this, save); this.played = true; }
+    if (save) { Persistence.applySave(this, save); this.played = true; Workshop.repairLayout(this); }
     // A retiring family picks perks & inheritance on the inheritance screen instead (see InheritancePick).
     else if (!meta.pendingInheritance) applyNewRunPerks(this);
     this.computeStats();
+    this.relocateDriver();
     syncBook(this);
     if (!save) this.v.hp = this.maxHp;
     this.cam.x = this.v.x; this.cam.y = this.v.y;
@@ -297,7 +311,7 @@ export class Game {
   }
 
   computeStats() {
-    this.st = computeStats(this.grid, this.gridW, this.gridH, this.loco, this.frame);
+    this.st = computeStats(this.grid, this.gridW, this.gridH, this.loco, this.frame, this.gridRot);
     const oldW = new Map(this.weapons.map((w) => [w.idx, w]));
     this.harvs = []; this.weapons = []; this.procs = [];
     for (const e of this.st.cells.values()) {
@@ -310,6 +324,35 @@ export class Game {
     this.st.comfort = Math.round((this.st.comfort + extraComfort()) * 10) / 10;
     this.hw = (this.gridW * CELL) / 2; this.hh = (this.gridH * CELL) / 2;
     this.v.hp = Math.min(this.v.hp, this.maxHp);
+    this.recomputeLayout();
+  }
+
+  /** Recompute (and cache) the derived layout from grid + gridRot + edgeLayer. */
+  recomputeLayout() {
+    this.layoutCache = computeLayout(this.grid, this.gridRot, this.gridW, this.gridH, this.edgeLayer);
+    return this.layoutCache;
+  }
+  get layout(): Layout | null { return this.layoutCache; }
+
+  /** Current grid cell of the driver while inside, or null. */
+  driverCell(): number | null {
+    if (!this.av.inside) return null;
+    return localToCell(this.av.lx, this.av.ly, this.gridW, this.gridH);
+  }
+
+  /** Step the driver off a cell that became solid; returns true when relocated. */
+  relocateDriver(): boolean {
+    if (!this.av.inside) return false;
+    const layout = this.layoutCache ?? this.recomputeLayout();
+    const cell = this.driverCell();
+    if (cell !== null && walkableCell(layout, cell)) return false;
+    const target = nearestWalkable(layout, cell ?? cellIndex(0, 0));
+    if (target === null) return false;
+    const p = this.cellLocal(target);
+    this.av.lx = p.x; this.av.ly = p.y;
+    this.av.tx = p.x; this.av.ty = p.y;
+    this.av.sitting = false; this.av.vignette = ''; this.av.idleSit = false; this.av.idleMood = '';
+    return true;
   }
 
   baseSpeed() { return nominalSpeed(this.st, this.loco, this.power, this.cargoUsed()) * this.buffMul('speed'); }
@@ -452,13 +495,14 @@ export class Game {
   parkLeft() { return Rest.parkLeft(this); }
 
   // ---- sim/workshop ----
-  placeModule(idx: number, id: string) { return Workshop.placeModule(this, idx, id); }
-  installPart(idx: number, id: string) { return Workshop.installPart(this, idx, id); }
+  placeModule(idx: number, id: string, rot = 0) { return Workshop.placeModule(this, idx, id, rot); }
+  installPart(idx: number, id: string, rot = 0) { return Workshop.installPart(this, idx, id, rot); }
   unfitModule(idx: number) { return Workshop.unfitModule(this, idx); }
   salvageModule(idx: number) { return Workshop.salvageModule(this, idx); }
   salvageLockerPart(id: string) { return Workshop.salvageLockerPart(this, id); }
   salvageYield(id: string): Cost { return Workshop.salvageYield(id); }
-  moveModule(from: number, to: number) { return Workshop.moveModule(this, from, to); }
+  moveModule(from: number, to: number, rot?: number) { return Workshop.moveModule(this, from, to, rot); }
+  rotateModule(idx: number, rot: number) { return Workshop.rotateModule(this, idx, rot); }
   buildLoco(id: string) { return Workshop.buildLoco(this, id); }
   buildFrame(id: string) { return Workshop.buildFrame(this, id); }
   expand(dir: 'w' | 'h') { return Workshop.expand(this, dir); }
@@ -466,9 +510,11 @@ export class Game {
   fitWorkOrder(order: WorkOrder) { const t = this.docked; return t ? fitWorkOrder(this, t, order) : { ok: false, reason: 'You must be docked at a town to buy and fit.' }; }
   quoteWorkOrder(part: string, site: number) { const t = this.docked; return t ? workOrderFor(this, t, part, site) : null; }
   validSite(idx: number) { return validSite(this, idx); }
-  siteFits(idx: number, id: string) { return siteFits(this, idx, id); }
-  validSiteFor(idx: number, id: string) { return validSiteFor(this, idx, id); }
+  siteFits(idx: number, id: string, rot = 0) { return siteFits(this, idx, id, rot); }
+  validSiteFor(idx: number, id: string, rot = 0) { return validSiteFor(this, idx, id, rot); }
   siteName(idx: number) { return siteName(this, idx); }
+  placeEdge(id: string, cell: number, side: 'e' | 's') { return placeEdgeItem(this, id, cell, side); }
+  removeEdge(idOrCell: string | number, side?: 'e' | 's') { return removeEdgeItem(this, idOrCell, side); }
 
   // ---- sim/plan ----
   planGoal(kind: BuildGoal['kind'], id: string, site?: number) { return Plan.setGoal(this, kind, id, site); }

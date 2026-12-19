@@ -43,7 +43,7 @@ node ../webgame-tools/bin/webgame-harness.mjs run --scenario test/firsts.mjs
 
 - **Current saves round-trip; old versions do not have to.** Keep the `wanderhaus-*`
   localStorage keys and the `format: "wanderhaus"` export format so the current save and
-  export files keep working. The run format is version 9. Old save versions are not a
+  export files keep working. The run format is version 10. Old save versions are not a
   compatibility target: do not spend complexity on migrations solely to keep them loading.
   See [docs/saves.md](docs/saves.md).
 - **The build stays self-contained.** `dist/index.html` must not load anything over the

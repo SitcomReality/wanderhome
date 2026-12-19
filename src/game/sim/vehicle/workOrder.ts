@@ -5,6 +5,7 @@
 import type { Game } from '../../engine';
 import type { WorkOrder } from '../../core/types';
 import { GRID_MAX_H, GRID_MAX_W, MOD, RES_LIST, Res, partSite } from '../../../content/index';
+import { footprintSiteFits, partFitsAt, computeLayout, checkAccess } from './layout';
 import type { Town } from '../../world/world';
 import { buyPrice, purchaseTownMaterials } from '../towns';
 import { sfx } from '../../sfx';
@@ -14,7 +15,11 @@ import { completeGoal } from './plan';
 export function validSite(g: Game, idx: number): boolean {
   if (idx < 0 || idx >= GRID_MAX_W * GRID_MAX_H) return false;
   const gx = idx % GRID_MAX_W, gy = Math.floor(idx / GRID_MAX_W);
-  return gx < g.gridW && gy < g.gridH && !g.grid[idx];
+  if (gx >= g.gridW || gy >= g.gridH) return false;
+  if (g.grid[idx]) return false;
+  // A cell covered by another part's footprint is not a fitting site either.
+  if (g.layoutCache && !g.layoutCache.isFree(idx)) return false;
+  return true;
 }
 
 /**
@@ -23,21 +28,20 @@ export function validSite(g: Game, idx: number): boolean {
  * and small domestic spots fit any active cell. A site, not a stat card: the grid itself
  * says where the world can be reached.
  */
-export function siteFits(g: Game, idx: number, id: string): boolean {
+export function siteFits(g: Game, idx: number, id: string, rot: number = 0): boolean {
   const d = MOD[id];
   if (!d) return false;
-  if (idx < 0 || idx >= GRID_MAX_W * GRID_MAX_H) return false;
-  const gx = idx % GRID_MAX_W, gy = Math.floor(idx / GRID_MAX_W);
-  if (gx >= g.gridW || gy >= g.gridH) return false;
-  if (partSite(d) === 'exterior') {
-    return gx === 0 || gy === 0 || gx === g.gridW - 1 || gy === g.gridH - 1;
-  }
-  return true;
+  // Note: overlap/occupancy of the anchor and covered cells is checked by the
+  // placement code (validSiteFor/partFitsAt); siteFits answers only the
+  // "does this kind of space fit here" question.
+  return footprintSiteFits(g, idx, d, rot, partSite);
 }
 
-/** An active, empty cell that also suits this part's kind of space. */
-export function validSiteFor(g: Game, idx: number, id: string): boolean {
-  return validSite(g, idx) && siteFits(g, idx, id);
+/** An active, empty fitting site whose whole footprint is free and suits this part. */
+export function validSiteFor(g: Game, idx: number, id: string, rot: number = 0): boolean {
+  if (!validSite(g, idx) || !siteFits(g, idx, id, rot)) return false;
+  if (!g.layoutCache) g.recomputeLayout();
+  return partFitsAt(g.grid, g.layoutCache!, idx, id, rot);
 }
 
 /** A human name for a fitting site, e.g. "front-left rail" or "rear bay". */
@@ -86,6 +90,14 @@ export function fitWorkOrder(g: Game, town: Town, order: WorkOrder): { ok: true;
   if (!validSiteFor(g, order.site, order.part)) return { ok: false, reason: 'That fitting site is no longer free.' };
   const fresh = workOrderFor(g, town, order.part, order.site);
   if (!fresh) return { ok: false, reason: 'That fitting site is no longer free.' };
+  // Check that the fitting would not cut the driver off, before any purchase is committed.
+  {
+    const pGrid = g.grid.slice(); pGrid[order.site] = order.part;
+    const pRot = { ...g.gridRot, [order.site]: 0 };
+    const proposed = computeLayout(pGrid, pRot, g.gridW, g.gridH, g.edgeLayer);
+    const access = checkAccess(proposed, g.driverCell(), g.av.inside);
+    if (!access.ok) return { ok: false, reason: access.reason ?? 'That would cut the driver off.' };
+  }
 
   // Exactly what the hold can cover, and the shortfall to buy at this town's
   // current prices. Nothing is bought or consumed until the coin check passes.
@@ -110,8 +122,10 @@ export function fitWorkOrder(g: Game, town: Town, order: WorkOrder): { ok: true;
   // confirmed replacement of a different plan is cleared by the caller.
   for (const [r, n] of Object.entries(holdUse)) g.res[r] -= (n ?? 0);
   g.grid[order.site] = order.part;
+  g.gridRot[order.site] = 0;
   g.recentParts = [order.part, ...g.recentParts.filter((x) => x !== order.part)].slice(0, 8);
   g.computeStats();
+  g.relocateDriver();
   completeGoal(g, 'module', order.part);
   sfx('buy');
   g.addLog(`🔧 Fitted ${d.name} at the ${siteName(g, order.site)}.`, '#7fd1e8');

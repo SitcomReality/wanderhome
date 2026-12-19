@@ -81,7 +81,7 @@ export default async function ({ page, assert, screenshot, log }) {
 See `test/firsts.mjs`, `test/planner.mjs`, `test/park.mjs`, `test/settlements.mjs`,
 `test/settlement-save.mjs`, `test/settlements-visual.mjs`, `test/workorder.mjs`,
 `test/palette.mjs`, `test/locker.mjs`, `test/journal.mjs`, `test/home.mjs`,
-`test/home-life.mjs`, `test/parts.mjs`, `test/world-life.mjs`, `test/world-health.mjs`,
+`test/home-life.mjs`, `test/home-physics.mjs`, `test/parts.mjs`, `test/world-life.mjs`, `test/world-health.mjs`,
 `test/visual-lighting.mjs` (M1 windows, clouds and lighting mood captures) and
 `test/visual-shadows.mjs` (M2 shadows, Y-sort and headlight captures) for
 working versions:
@@ -100,6 +100,7 @@ $V run --scenario test/locker.mjs
 $V run --scenario test/journal.mjs
 $V run --scenario test/home.mjs
 $V run --scenario test/home-life.mjs
+$V run --scenario test/home-physics.mjs
 $V run --scenario test/parts.mjs
 $V run --scenario test/world-life.mjs
 $V run --scenario test/world-health.mjs
@@ -137,7 +138,9 @@ replacement waits for confirmation, "Buy what's here" buys only what coins/cargo
 refit → move → salvage, and a save/reload round-trip. `test/journal.mjs` covers town intel,
 journal filters/sort/grouping/pin/hide, remembered panel state and Supplies chips.
 `test/home.mjs` covers site kinds, the furnished starter and the rear alcove;
-`test/home-life.mjs` covers the cutaway driver vignette; `test/parts.mjs` covers catalogue
+`test/home-life.mjs` covers the cutaway driver vignette. `test/home-physics.mjs` covers M3
+footprint/rotation/occupancy, edge blocking and doorways, reachability and last-door guards,
+driver relocation, the closed-roof/cutaway caravan prototype and a v10 save round-trip. `test/parts.mjs` covers catalogue
 search, recents and site-aware fitting. `test/world-life.mjs` covers varied starting
 prosperity, the first-visit celebration/road reputation and the journey strip.
 

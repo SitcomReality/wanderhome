@@ -135,6 +135,77 @@ export interface ModuleDef {
   harvest?: { range: number; rate: number; power: number; bonus?: ResId[]; bonusMul?: number; magnet?: number; find?: { res: ResId; chance: number }[] };
   weapon?: { kind: WeaponKind; range: number; rate: number; dmg: number; ammo?: { res: ResId; per: number }; splash?: number; effect?: WeaponEffect; color?: string };
   process?: { input: Partial<Record<ResId, number>>; output: Partial<Record<ResId, number>>; every: number; heatLoving?: boolean };
+  // ---- M3 physical annotations (all optional; defaults preserve existing content) ----
+  /** Physical footprint in cells. Default 1×1; 2×1 and 2×2 are supported. Rotation quarter-turns 1/3 swap w/h. */
+  footprint?: Footprint;
+  /** Height in cells above the deck (shadows, occlusion, cat perches). Default low (1). */
+  height?: number;
+  /** Driver walkability over this part's footprint. Default 'pass'. */
+  walkable?: WalkMode;
+  /** Whether the cat may climb/jump onto this part (use with `perch`). */
+  climbable?: boolean;
+  /** Cat perch candidates; `x`,`y` are footprint-local cell coords. */
+  perch?: PerchPos[];
+  /** Interaction stations; `x`,`y` are footprint-local cell coords. */
+  stations?: StationDef[];
+  /** Visual hints only (roof details, overhang direction, wall material). */
+  shell?: ShellHints;
+}
+
+// ---------------------------------------------------------------- M3 physical annotations (vehicle deck)
+/** Driver walk modes for a part's footprint: 'pass' (default) = drivable, 'slow' = drivable but slowed, 'block' = solid for the driver. */
+export type WalkMode = 'pass' | 'slow' | 'block';
+
+/** Physical footprint of a module, in cells. Default 1×1; 2×1 and 2×2 are supported. Rotation quarter-turns 1/3 swap w/h. */
+export interface Footprint { w: number; h: number }
+
+/** Station kinds the driver/cat interact with. Positions are footprint-local cell coords. */
+export type StationKind = 'helm' | 'bed' | 'window' | 'door' | 'stove' | 'boiler' | 'plant' | 'cat';
+
+/** An interaction spot on a part. `x`,`y` are footprint-local (0-based, inside the footprint). `facing` is radians; 0 = vehicle +x (front). `id` is an optional stable id (defaults to `kind`). */
+export interface StationDef {
+  id?: string;
+  kind: StationKind;
+  x: number; y: number;
+  /** facing in radians; 0 = vehicle +x (front) */
+  facing?: number;
+  pose?: string;
+  vignette?: string;
+  mood?: string;
+  conditions?: string[];
+}
+
+/** A cat perch candidate on a part; `x`,`y` are footprint-local cell coords. `score` is the authored preference. */
+export interface PerchPos { x: number; y: number; score: number }
+
+/** Roof silhouette hints (visual only; the art layer turns these into drawing rules). */
+export type RoofDetailTag = 'chimney' | 'mast' | 'balloon' | 'flag' | 'vent';
+export type OverhangDir = 'front' | 'rear' | 'left' | 'right';
+export type WallMaterial = 'timber' | 'weave' | 'rivets' | 'glass' | 'bone' | 'leaf' | 'iron';
+export interface ShellHints {
+  roofDetails?: RoofDetailTag[];
+  overhang?: OverhangDir;
+  wall?: WallMaterial;
+}
+
+/**
+ * Edge-mounted boundary items (walls, partitions, railings, doorways). These are separate
+ * content entries (not ModuleDefs): they live on a cell boundary, do not consume a cell's
+ * interior, and carry their own blocking semantics.
+ */
+export type EdgeKind = 'wall' | 'partition' | 'doorway' | 'railing';
+
+export interface EdgeItemDef {
+  id: string; name: string; kind: EdgeKind; desc: string; color: string;
+  cost?: Cost;
+  /** whether the driver may cross this edge */
+  blocksDriver: boolean;
+  /** whether the cat may cross this edge (a railing with climbable lets the cat climb over) */
+  blocksCat: boolean;
+  /** whether the cat may climb/jump over this edge (railings) */
+  climbable?: boolean;
+  /** reuse another part's artwork (id) */
+  art?: string;
 }
 
 export interface LocoDef {

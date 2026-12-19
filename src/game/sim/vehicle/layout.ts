@@ -1,0 +1,311 @@
+// Layout derivation (M3-B): footprints, rotation, covered cells, occupancy,
+// overlap detection, coarse walkability/blocked edges and reachability. Pure
+// functions over (grid, gridRot, gridW, gridH, edgeLayer) — the Game caches the
+// result and invalidates it on layout changes.
+import { EDGE, GRID_MAX_W, MOD } from '../../../content/index';
+import type { ModuleDef } from '../../../content/types';
+import type { PartSource } from '../../core/types';
+import { CELL } from '../../core/constants';
+
+export interface Footprint { w: number; h: number }
+
+/** An edge item placement: `cell` is the canonical (west/north) cell of the boundary. */
+export interface EdgePlacement { id: string; cell: number; side: 'e' | 's'; from?: PartSource }
+
+export interface PartAnchor {
+  idx: number; id: string; def: ModuleDef; x: number; y: number; rot: number; fp: Footprint;
+  /** Every cell this anchor covers, in active-grid indices. */
+  cells: number[];
+}
+
+export interface Layout {
+  w: number; h: number;
+  anchors: PartAnchor[];
+  anchorByIdx: Map<number, PartAnchor>;
+  /** every cell index covered by any part footprint */
+  covered: Set<number>;
+  /** cell idx -> owning anchor idx */
+  occupancy: Map<number, number>;
+  /** anchor pairs whose footprints overlap (should stay empty after repair) */
+  overlaps: { a: number; b: number }[];
+  /** canonical boundary keys (`cell|side`) the driver cannot cross */
+  blockedEdges: Set<string>;
+  defAt(x: number, y: number): ModuleDef | null;
+  isFree(idx: number): boolean;
+  walkableAt(x: number, y: number): 'pass' | 'slow' | 'block' | null;
+}
+
+export const cellIndex = (x: number, y: number) => y * GRID_MAX_W + x;
+export const cellX = (idx: number) => idx % GRID_MAX_W;
+export const cellY = (idx: number) => Math.floor(idx / GRID_MAX_W);
+export const boundaryKey = (cell: number, side: 'e' | 's') => `${cell}|${side}`;
+
+/** Effective footprint of a part at the given rotation (anchor = top-left of the rotated rect). */
+export function fpOf(def: ModuleDef, rot: number): Footprint {
+  const base = def.footprint ?? { w: 1, h: 1 };
+  return (rot & 1) ? { w: base.h, h: base.w } : { w: base.w, h: base.h };
+}
+
+/** Cell indices covered by a footprint anchored at (x, y). */
+export function coveredCells(x: number, y: number, fp: Footprint): number[] {
+  const out: number[] = [];
+  for (let dy = 0; dy < fp.h; dy++) for (let dx = 0; dx < fp.w; dx++) out.push(cellIndex(x + dx, y + dy));
+  return out;
+}
+
+/** All cells covered by the part anchored at idx (uses gridRot for its rotation). */
+export function coveredFor(g: { grid: (string | null)[]; gridRot: Record<number, number> }, idx: number): number[] {
+  const id = g.grid[idx];
+  if (!id) return [];
+  const def = MOD[id];
+  if (!def) return [];
+  const rot = g.gridRot[idx] ?? 0;
+  return coveredCells(cellX(idx), cellY(idx), fpOf(def, rot));
+}
+
+export function computeLayout(
+  grid: (string | null)[],
+  gridRot: Record<number, number>,
+  gridW: number,
+  gridH: number,
+  edgeLayer: EdgePlacement[] = [],
+): Layout {
+  const anchors: PartAnchor[] = [];
+  const anchorByIdx = new Map<number, PartAnchor>();
+  const covered = new Set<number>();
+  const occupancy = new Map<number, number>();
+  const overlaps: { a: number; b: number }[] = [];
+
+  for (let y = 0; y < gridH; y++) for (let x = 0; x < gridW; x++) {
+    const idx = cellIndex(x, y);
+    const id = grid[idx] ?? null;
+    if (!id) continue;
+    const def = MOD[id];
+    if (!def) continue;
+    const rot = ((gridRot[idx] ?? 0) & 3);
+    const fp = fpOf(def, rot);
+    const cells = coveredCells(x, y, fp);
+    const a: PartAnchor = { idx, id, def, x, y, rot, fp, cells };
+    anchors.push(a);
+    anchorByIdx.set(idx, a);
+    for (const c of cells) {
+      if (occupancy.has(c)) {
+        const other = occupancy.get(c)!;
+        if (!overlaps.some((o) => o.a === other && o.b === idx)) overlaps.push({ a: other, b: idx });
+        continue;
+      }
+      occupancy.set(c, idx);
+      covered.add(c);
+    }
+  }
+
+  const defAt = (x: number, y: number): ModuleDef | null => {
+    if (x < 0 || y < 0 || x >= gridW || y >= gridH) return null;
+    const idx = cellIndex(x, y);
+    const owner = occupancy.get(idx);
+    if (owner !== undefined) return anchorByIdx.get(owner)?.def ?? null;
+    const id = grid[idx] ?? null;
+    return id ? MOD[id] ?? null : null;
+  };
+  const isFree = (idx: number) => !occupancy.has(idx);
+  const walkableAt = (x: number, y: number): 'pass' | 'slow' | 'block' | null => {
+    if (x < 0 || y < 0 || x >= gridW || y >= gridH) return null;
+    const d = defAt(x, y);
+    return d ? (d.walkable ?? 'pass') : 'pass';
+  };
+  const blockedEdges = new Set<string>();
+  for (const e of edgeLayer) {
+    const def = EDGE[e.id];
+    if (!def || !def.blocksDriver) continue;
+    if (e.side !== 'e' && e.side !== 's') continue;
+    if (e.cell < 0 || e.cell >= GRID_MAX_W * gridH) continue;
+    blockedEdges.add(boundaryKey(e.cell, e.side));
+  }
+  return { w: gridW, h: gridH, anchors, anchorByIdx, covered, occupancy, overlaps, blockedEdges, defAt, isFree, walkableAt };
+}
+
+/** Canonical boundary key between two orthogonally adjacent active cells, or null. */
+export function boundaryBetween(a: number, b: number, w: number, h: number): string | null {
+  const ax = cellX(a), ay = cellY(a), bx = cellX(b), by = cellY(b);
+  if (ax < 0 || ay < 0 || bx < 0 || by < 0 || ax >= w || ay >= h || bx >= w || by >= h) return null;
+  if (ay === by && Math.abs(ax - bx) === 1) return boundaryKey(ay * GRID_MAX_W + Math.min(ax, bx), 'e');
+  if (ax === bx && Math.abs(ay - by) === 1) return boundaryKey(Math.min(ay, by) * GRID_MAX_W + ax, 's');
+  return null;
+}
+
+/** Can the driver stand in this active cell? Empty cells are walkable; part cells use walkable (default pass). */
+export function walkableCell(layout: Layout, idx: number): boolean {
+  if (idx < 0 || idx >= GRID_MAX_W * layout.h) return false;
+  const x = cellX(idx), y = cellY(idx);
+  if (x < 0 || y < 0 || x >= layout.w || y >= layout.h) return false;
+  return layout.walkableAt(x, y) !== 'block';
+}
+
+/** BFS over walkable cells, respecting driver-blocking edge items. */
+export function reachableCells(layout: Layout, start: number): Set<number> {
+  const out = new Set<number>();
+  if (!walkableCell(layout, start)) return out;
+  const q: number[] = [start];
+  out.add(start);
+  for (let qi = 0; qi < q.length; qi++) {
+    const cur = q[qi];
+    const cx = cellX(cur), cy = cellY(cur);
+    for (const [nx, ny] of [[cx + 1, cy], [cx - 1, cy], [cx, cy + 1], [cx, cy - 1]] as [number, number][]) {
+      if (nx < 0 || ny < 0 || nx >= layout.w || ny >= layout.h) continue;
+      const next = cellIndex(nx, ny);
+      if (out.has(next) || !walkableCell(layout, next)) continue;
+      const key = boundaryBetween(cur, next, layout.w, layout.h);
+      if (key && layout.blockedEdges.has(key)) continue;
+      out.add(next);
+      q.push(next);
+    }
+  }
+  return out;
+}
+
+/** Nearest active walkable cell to `from` (Euclidean); null when none exists. */
+export function nearestWalkable(layout: Layout, from: number): number | null {
+  const fx = cellX(from), fy = cellY(from);
+  let best: number | null = null, bd = Infinity;
+  for (let y = 0; y < layout.h; y++) for (let x = 0; x < layout.w; x++) {
+    const idx = cellIndex(x, y);
+    if (!walkableCell(layout, idx)) continue;
+    const d = (x - fx) * (x - fx) + (y - fy) * (y - fy);
+    if (d < bd) { bd = d; best = idx; }
+  }
+  return best;
+}
+
+/** Active cells where a part-specific station kind sits. Handles rotation around the footprint centre. */
+export function stationCells(layout: Layout, kind: string): number[] {
+  const out: number[] = [];
+  for (const a of layout.anchors) {
+    const base = a.def.footprint ?? { w: 1, h: 1 };
+    for (const s of a.def.stations ?? []) {
+      if (s.kind !== kind) continue;
+      const u0 = s.x + 0.5 - base.w / 2;
+      const v0 = s.y + 0.5 - base.h / 2;
+      let u = u0, v = v0;
+      for (let i = 0; i < a.rot; i++) { const nu = -v; v = u; u = nu; }
+      const rx = Math.floor(a.fp.w / 2 + u);
+      const ry = Math.floor(a.fp.h / 2 + v);
+      const x = a.x + Math.max(0, Math.min(a.fp.w - 1, rx));
+      const y = a.y + Math.max(0, Math.min(a.fp.h - 1, ry));
+      out.push(cellIndex(x, y));
+    }
+  }
+  return Array.from(new Set(out));
+}
+
+/** Map a vehicle-local point (px, relative to the house centre) to an active grid cell. */
+export function localToCell(lx: number, ly: number, w: number, h: number): number | null {
+  const x = Math.floor(lx / CELL + w / 2);
+  const y = Math.floor(ly / CELL + h / 2);
+  if (x < 0 || y < 0 || x >= w || y >= h) return null;
+  return cellIndex(x, y);
+}
+
+/**
+ * Does the part `id` at anchor `idx` (rotation `rot`) fit: inside the active grid and
+ * every covered cell free. `ignore` can drop cells the moving part is vacating.
+ */
+export function partFitsAt(
+  _grid: (string | null)[],
+  layout: Layout,
+  idx: number,
+  id: string,
+  rot: number,
+  ignore?: Set<number>,
+): boolean {
+  const def = MOD[id];
+  if (!def) return false;
+  if (idx < 0 || idx >= GRID_MAX_W * layout.h) return false;
+  const x = cellX(idx), y = cellY(idx);
+  if (x < 0 || y < 0 || x >= layout.w || y >= layout.h) return false;
+  if (!layout.isFree(idx) && !(ignore?.has(idx))) return false;
+  const fp = fpOf(def, rot);
+  for (let dy = 0; dy < fp.h; dy++) for (let dx = 0; dx < fp.w; dx++) {
+    const cx = x + dx, cy = y + dy;
+    if (cx < 0 || cy < 0 || cx >= layout.w || cy >= layout.h) return false;
+    const c = cellIndex(cx, cy);
+    if (!layout.isFree(c) && !(ignore?.has(c))) return false;
+  }
+  return true;
+}
+
+/** Footprint-aware site-shape test; occupancy is handled by partFitsAt/validSiteFor. */
+export function footprintSiteFits(g: { gridW: number; gridH: number }, idx: number, def: ModuleDef, rot: number, partSite: (d: ModuleDef) => string): boolean {
+  if (idx < 0 || idx >= GRID_MAX_W * 5) return false;
+  const gx = cellX(idx), gy = cellY(idx);
+  if (gx < 0 || gy < 0 || gx >= g.gridW || gy >= g.gridH) return false;
+  const fp = fpOf(def, rot);
+  for (let dy = 0; dy < fp.h; dy++) for (let dx = 0; dx < fp.w; dx++) {
+    const cx = gx + dx, cy = gy + dy;
+    if (cx < 0 || cy < 0 || cx >= g.gridW || cy >= g.gridH) return false;
+  }
+  if (partSite(def) === 'exterior') {
+    for (let dy = 0; dy < fp.h; dy++) for (let dx = 0; dx < fp.w; dx++) {
+      const cx = gx + dx, cy = gy + dy;
+      if (cx === 0 || cy === 0 || cx === g.gridW - 1 || cy === g.gridH - 1) return true;
+    }
+    return false;
+  }
+  return true;
+}
+
+/** Build a proposed layout for a grid/rotation/edge snapshot. */
+export function layoutForSnapshot(grid: (string | null)[], gridRot: Record<number, number>, gridW: number, gridH: number, edgeLayer: EdgePlacement[]): Layout {
+  return computeLayout(grid, gridRot, gridW, gridH, edgeLayer);
+}
+
+/** Station cells for a kind, with a part-id fallback for old content without stations. */
+function kindCells(layout: Layout, kind: 'helm' | 'door', fallbackId: string): number[] {
+  const found = stationCells(layout, kind);
+  if (found.length) return found;
+  return layout.anchors.filter((a) => a.id === fallbackId).map((a) => a.idx);
+}
+
+export interface AccessCheck {
+  ok: boolean;
+  /** Cell the driver is considered to occupy after the proposed layout. */
+  start?: number;
+  /** When the driver stood on a newly solid cell, where they should step. */
+  relocate?: number;
+  reason?: string;
+}
+
+/**
+ * Validate that the proposed layout keeps the driver (or, while they are outside, an
+ * entering driver), the helm and at least one door connected. Also returns a relocation
+ * target when the driver's current cell has become solid.
+ */
+export function checkAccess(layout: Layout, driverCell: number | null, driverInside: boolean): AccessCheck {
+  const helms = kindCells(layout, 'helm', 'cockpit');
+  const doors = kindCells(layout, 'door', 'door');
+  if (!helms.length) return { ok: false, reason: 'The helm would be lost.' };
+  if (!doors.length) return { ok: false, reason: 'Every home needs a door.' };
+
+  if (driverInside) {
+    if (driverCell === null) return { ok: false, reason: 'The driver is not on the deck.' };
+    let start = driverCell;
+    let relocate: number | undefined;
+    if (!walkableCell(layout, start)) {
+      const target = nearestWalkable(layout, start);
+      if (target === null) return { ok: false, reason: 'Nowhere left for the driver to stand.' };
+      start = target; relocate = target;
+    }
+    const reach = reachableCells(layout, start);
+    const helmOk = helms.some((h) => reach.has(h));
+    const doorOk = doors.some((d) => reach.has(d));
+    if (!helmOk) return { ok: false, reason: 'That would cut the driver off from the helm.' };
+    if (!doorOk) return { ok: false, reason: 'That would cut the driver off from the door.' };
+    return { ok: true, start, relocate };
+  }
+
+  // Driver is outside: entering through any door must still leave the helm reachable.
+  for (const d of doors) {
+    const reach = reachableCells(layout, d);
+    if (helms.some((h) => reach.has(h))) return { ok: true, start: d };
+  }
+  return { ok: false, reason: 'That would cut the door off from the helm.' };
+}

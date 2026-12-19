@@ -1,8 +1,11 @@
-import { MOD, LOCO, FRAME, ModuleDef, GRID_MAX_W, Res } from '../content/index';
+import { LOCO, FRAME, ModuleDef, Res } from '../content/index';
+import { cellX, cellY, cellIndex, computeLayout } from './sim/vehicle/layout';
 
 export interface Note { text: string; good: boolean }
 export interface CellEff {
   idx: number; def: ModuleDef; gx: number; gy: number; edge: boolean;
+  /** Every grid cell this anchor's footprint covers (M3). */
+  cells: number[];
   mul: number; range: number; rate: number; burn: number; power: number; notes: Note[];
 }
 export interface Stats {
@@ -11,14 +14,10 @@ export interface Stats {
   cells: Map<number, CellEff>; upkeep: Partial<Record<Res, number>>; cellCount: number;
 }
 
-export function computeStats(grid: (string | null)[], gw: number, gh: number, locoId: string, frameId: string): Stats {
+export function computeStats(grid: (string | null)[], gw: number, gh: number, locoId: string, frameId: string, gridRot: Record<number, number> = {}): Stats {
   const frame = FRAME[frameId] ?? FRAME.f_timber;
   const loco = LOCO[locoId] ?? LOCO.wheels;
-  const at = (x: number, y: number): ModuleDef | null => {
-    if (x < 0 || y < 0 || x >= gw || y >= gh) return null;
-    const id = grid[y * GRID_MAX_W + x];
-    return id ? MOD[id] ?? null : null;
-  };
+  const layout = computeLayout(grid, gridRot, gw, gh);
   const cells = new Map<number, CellEff>();
   const s: Stats = {
     // Base hold, not counting crates. The furnished starter has no cargo crate, and the
@@ -29,19 +28,32 @@ export function computeStats(grid: (string | null)[], gw: number, gh: number, lo
     cells, upkeep: {}, cellCount: gw * gh,
   };
 
-  for (let gy = 0; gy < gh; gy++) for (let gx = 0; gx < gw; gx++) {
-    const d = at(gx, gy);
-    if (!d) continue;
-    const idx = gy * GRID_MAX_W + gx;
-    const nb = [at(gx - 1, gy), at(gx + 1, gy), at(gx, gy - 1), at(gx, gy + 1)].filter(Boolean) as ModuleDef[];
+  for (const a of layout.anchors) {
+    const d = a.def;
+    const idx = a.idx, gx = a.x, gy = a.y;
+    // Unique neighbouring parts across the whole footprint (so a 2×1 machine is not
+    // counted as its own neighbour or one neighbour twice).
+    const nbIds = new Set<number>();
+    for (const c of a.cells) {
+      const cx = cellX(c), cy = cellY(c);
+      for (const [nx, ny] of [[cx + 1, cy], [cx - 1, cy], [cx, cy + 1], [cx, cy - 1]] as [number, number][]) {
+        if (nx < 0 || ny < 0 || nx >= gw || ny >= gh) continue;
+        const owner = layout.occupancy.get(cellIndex(nx, ny));
+        if (owner !== undefined && owner !== a.idx) nbIds.add(owner);
+      }
+    }
+    const nb = [...nbIds].map((i) => layout.anchorByIdx.get(i)?.def).filter(Boolean) as ModuleDef[];
     const count = (fn: (m: ModuleDef) => boolean) => nb.filter(fn).length;
     const noisyN = count((m) => !!m.tags?.includes('noisy'));
     const hotN = count((m) => !!m.tags?.includes('hot'));
     const coldN = count((m) => !!m.tags?.includes('cold'));
     const cozyN = count((m) => (m.comfort ?? 0) > 0);
     const plantN = count((m) => m.id === 'plant' || m.id === 'hedge');
-    const edge = gx === 0 || gy === 0 || gx === gw - 1 || gy === gh - 1;
-    const e: CellEff = { idx, def: d, gx, gy, edge, mul: 1, range: 1, rate: 1, burn: 1, power: 1, notes: [] };
+    const edge = a.cells.some((c) => {
+      const x = cellX(c), y = cellY(c);
+      return x === 0 || y === 0 || x === gw - 1 || y === gh - 1;
+    });
+    const e: CellEff = { idx, def: d, gx, gy, edge, cells: a.cells.slice(), mul: 1, range: 1, rate: 1, burn: 1, power: 1, notes: [] };
 
     if (d.tags?.includes('edge')) {
       if (edge) e.notes.push({ text: 'Mounted on the hull edge', good: true });

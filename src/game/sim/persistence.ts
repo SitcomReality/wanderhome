@@ -1,7 +1,7 @@
 // Saving and loading the current run (the family meta is saved separately).
 import type { Game } from '../engine';
 import { SAVE_KEY, noCaps, zeroRes } from '../core/constants';
-import { BIOME, FRAME, GRID_MAX_H, GRID_MAX_W, LOCO, MOD, PART, RESIDENT_ROLES, RESIDENT_TRAITS, RES_LIST, Res, ResidentDef, STARTER_PARTS, TERRAIN_INFO } from '../../content/index';
+import { BIOME, EDGE, FRAME, GRID_MAX_H, GRID_MAX_W, LOCO, MOD, PART, RESIDENT_ROLES, RESIDENT_TRAITS, RES_LIST, Res, ResidentDef, STARTER_PARTS, TERRAIN_INFO } from '../../content/index';
 import { meta, saveMeta } from '../family/meta';
 import { applyOfflineProgress } from './offline';
 import { validGoal } from './vehicle/plan';
@@ -10,7 +10,7 @@ import type { JourneyEntry, PanelPrefs } from '../core/types';
 export function save(g: Game) {
   if ((globalThis as any).__wanderhausNoSave) return;
   const data = {
-    v: 9, gen: meta.generation, seedStr: g.seedStr, coins: g.coins, res: g.res, keep: g.keep, collectCap: g.collectCap, goal: g.goal, seenRes: g.seenRes, gridW: g.gridW, gridH: g.gridH, grid: g.grid,
+    v: 10, gen: meta.generation, seedStr: g.seedStr, coins: g.coins, res: g.res, keep: g.keep, collectCap: g.collectCap, goal: g.goal, seenRes: g.seenRes, gridW: g.gridW, gridH: g.gridH, grid: g.grid, gridRot: g.gridRot ?? {}, edgeLayer: g.edgeLayer ?? [], roofMode: g.roofMode ?? 'auto',
     loco: g.loco, ownedLocos: g.ownedLocos, frame: g.frame, ownedFrames: g.ownedFrames, known: g.known, locker: g.locker, lockerFrom: g.lockerFrom, gridFrom: g.gridFrom, pins: g.pins, rumors: g.rumors,
     vx: g.v.x, vy: g.v.y, angle: g.v.angle, hp: g.v.hp,
     settings: g.settings, stats: g.stats, towns: g.towns, townSat: g.townSat, autoSellRes: g.autoSellRes, residentMemory: g.residentMemory,
@@ -44,6 +44,27 @@ export function applySave(g: Game, s: any) {
   g.gridW = s.gridW; g.gridH = s.gridH;
   g.grid = (s.grid as (string | null)[]).map((id) => (id === 'lamp' ? 'lava' : id && MOD[id] ? id : null));
   while (g.grid.length < GRID_MAX_W * GRID_MAX_H) g.grid.push(null);
+  // v10 layout fields: rotation per anchor and edge placements.
+  g.gridRot = {};
+  if (s.gridRot && typeof s.gridRot === 'object') {
+    for (const k of Object.keys(s.gridRot)) {
+      const idx = Number(k);
+      const v = s.gridRot[k];
+      if (idx >= 0 && idx < GRID_MAX_W * GRID_MAX_H && typeof v === 'number' && [0, 1, 2, 3].includes(v)) g.gridRot[idx] = v;
+    }
+  }
+  g.edgeLayer = [];
+  if (Array.isArray(s.edgeLayer)) {
+    for (const e of s.edgeLayer) {
+      if (!e || typeof e !== 'object') continue;
+      if (typeof e.id !== 'string' || !EDGE[e.id]) continue;
+      if (typeof e.cell !== 'number' || e.cell < 0 || e.cell >= GRID_MAX_W * GRID_MAX_H) continue;
+      if (e.side !== 'e' && e.side !== 's') continue;
+      const from = e.from === 'crafted' || e.from === 'bought' || e.from === 'gifted' || e.from === 'found' ? e.from : 'crafted';
+      g.edgeLayer.push({ id: e.id, cell: e.cell, side: e.side, from });
+    }
+  }
+  g.roofMode = s.roofMode === 'closed' || s.roofMode === 'cutaway' ? s.roofMode : 'auto';
   if (!g.grid.includes('cockpit')) g.grid[g.cellIndex(g.gridW - 1, 0)] = 'cockpit';
   g.goal = validGoal(g, s.goal) ? s.goal : null;
   g.ownedLocos = (s.ownedLocos ?? ['wheels']).filter((l: string) => LOCO[l]);

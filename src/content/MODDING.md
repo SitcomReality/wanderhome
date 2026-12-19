@@ -15,6 +15,7 @@ registry (`index.ts`) prints a console warning for any id that doesn't resolve.
 | `vehicle/locomotion.ts` | Wheels, legs, fins… speed per ground |
 | `vehicle/frames.ts` | Chassis floors |
 | `vehicle/parts/*.ts` | Vehicle modules, one file per category |
+| `vehicle/edges.ts` | Edge-mounted boundary items: `wall`, `partition`, `doorway`, `railing` |
 | `family/residents.ts` | Homeport's hand-written people plus the name, line, quirk and role vocab used to generate every other settlement |
 | `family/legacy.ts` | Family upgrades (Legacy Sparks), inheritance cards, cosmetics, Scrapbook rewards, retirement requirement |
 | `family/milestones.ts` | Achievements: group, tiers, rewards. `stat` keys are computed in `game/family/milestones.ts → statValue` |
@@ -54,6 +55,10 @@ the optional fields on `ModuleDef` (power, burns, cargo, harvest, weapon, proces
 Use `site: 'floor' | 'exterior' | 'domestic'` to control where it fits; without one,
 `tags: ['edge']` parts are exterior and everything else is floor. Small comfort decor can be
 domestic.
+
+**M3 physical annotations** (all optional; defaults preserve existing content): `footprint` (`{w,h}` cells, default 1×1, rotation 1/3 swap w/h), `height` (cells, default 1), `walkable` (`'pass' | 'slow' | 'block'`, default `'pass'`), `climbable`, `perch` (footprint-local `{x,y,score}`), `stations` (footprint-local `{x,y}`; `id` is an optional stable id, `kind` is one of `helm|bed|window|door|stove|boiler|plant|cat`; optional `facing` radians with 0 = vehicle +x/front, `pose`, `vignette`, `mood`, `conditions`) and `shell` (`roofDetails`: chimney/mast/balloon/flag/vent; `overhang`: front/rear/left/right; `wall`: timber/weave/rivets/glass/bone/leaf/iron).
+Edge items (`vehicle/edges.ts`: wall/partition block the driver and cat, doorway lets crossing, railing blocks the driver but is climbable for the cat) are content entries, not parts; add them via `registerContent({ edgeItems: [...] })` or edit the list.
+Exterior (`tags: ['edge']`) parts currently carry `shell.overhang: 'left'` as a provisional convention; the M3 placement model will settle per-side directions.
 
 **A new resident flavour:** add names, surnames, quirks or role lines to `family/residents.ts`.
 Generated residents are deterministic per town and index, so they need no save entries; only

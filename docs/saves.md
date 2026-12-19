@@ -27,12 +27,12 @@ Backup keys are written before destructive operations:
 Follow this pattern for any new destructive action: copy the old value first, never silently
 discard player data.
 
-## Run save (version 9)
+## Run save (version 10)
 
 - Written by `game/sim/persistence.ts → save()` every 10 s, on tab hide/unload, and at key
   transitions (start, new game, retirement).
 - Shape: `v`, `gen`, `seedStr`, coins/resources/`keep`, `collectCap`, `goal`, `seenRes`, grid
-  dimensions and cells, `gridFrom`, locomotion/frame and owned ones, `known`, `locker` and
+  dimensions and cells, `gridRot`, `edgeLayer`, `roofMode`, `gridFrom`, locomotion/frame and owned ones, `known`, `locker` and
   `lockerFrom`, `pins`, `rumors`, vehicle position/HP, settings, stats, towns, `townSat`,
   `townWealth`, `townMemory`, `residentBonds`, `townPins`, `townHidden`, `townRep`,
   `uiPrefs`, `journey`, rates, `time`, `lastSave`, `visited`, buffs, run biomes/time,
@@ -53,8 +53,12 @@ discard player data.
   are saved. Loading a save resumes normal autopilot.
 - Loaded by `bootGame()` → `migrateRunSave()` → `new Game(seed, save)` → `applySave()`.
 - `applySave()` filters unknown content ids, repairs the cockpit, fills missing resources,
-  clamps invalid values, drops transient caches and recomputes derived stats. Keep that
-  defensive behaviour: a damaged current save should degrade, not crash.
+  clamps invalid values, drops transient caches and recomputes derived stats. `gridRot`
+  stores a quarter-turn per anchor; `edgeLayer` stores boundary edge items (canonical
+  west/north cell + side); footprints and walkability are rebuilt from grid + gridRot, and
+  overlapping/out-of-deck saved footprints are returned to the locker instead of crashing.
+  `roofMode` is the panel preference (`auto`/`closed`/`cutaway`). Keep that defensive
+  behaviour: a damaged current save should degrade, not crash.
 - `game.save()` also calls `saveMeta()`.
 
 ### Changing the run format

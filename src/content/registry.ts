@@ -10,8 +10,9 @@ import { LOCOS } from './vehicle/locomotion';
 import { MOBS } from './world/mobs';
 import { NODES } from './world/nodes';
 import { CAT_INFO, MODULES } from './vehicle/parts';
+import { EDGE_ITEMS, EDGE_KIND_DEFAULTS } from './vehicle/edges';
 import { RESOURCES } from './world/resources';
-import { Band, BiomeDef, Cost, FrameDef, GroundDef, LandmarkDef, LocoDef, MobDef, ModuleDef, NodeDef, ResourceDef, Shop, Tier, Where } from './types';
+import { Band, BiomeDef, Cost, EdgeItemDef, FrameDef, GroundDef, LandmarkDef, LocoDef, MobDef, ModuleDef, NodeDef, ResourceDef, Shop, Tier, Where } from './types';
 
 /**
  * CONTENT REGISTRY
@@ -48,6 +49,9 @@ export const LOCO: Record<string, LocoDef> = {};
 
 export const FRAME: Record<string, FrameDef> = {};
 
+export const EDGE: Record<string, EdgeItemDef> = {};
+export const EDGE_LIST: string[] = [];
+
 export const BAND_BIOMES: Record<Band, BiomeDef[]> = { deep: [], shallow: [], shore: [], land: [], high: [], summit: [] };
 
 export const PATCH_BIOMES: BiomeDef[] = [];
@@ -76,6 +80,7 @@ export const GRID_MAX_W = 7, GRID_MAX_H = 5;
 export interface ContentPack {
   resources?: ResourceDef[]; grounds?: GroundDef[]; biomes?: BiomeDef[]; nodes?: NodeDef[]; mobs?: MobDef[];
   landmarks?: LandmarkDef[]; modules?: ModuleDef[]; locos?: LocoDef[]; frames?: FrameDef[];
+  edgeItems?: EdgeItemDef[];
   biomeTags?: Record<string, string>;
 }
 
@@ -87,6 +92,7 @@ export function upsert<T extends { id: string }>(arr: T[], items?: T[]) {
 export function registerContent(pack: ContentPack) {
   upsert(RESOURCES, pack.resources); upsert(GROUNDS, pack.grounds); upsert(BIOMES, pack.biomes); upsert(NODES, pack.nodes);
   upsert(MOBS, pack.mobs); upsert(LANDMARKS, pack.landmarks); upsert(MODULES, pack.modules); upsert(LOCOS, pack.locos); upsert(FRAMES, pack.frames);
+  upsert(EDGE_ITEMS, pack.edgeItems);
   Object.assign(BIOME_TAGS, pack.biomeTags ?? {});
   rebuild();
 }
@@ -98,8 +104,9 @@ export function fill<T extends { id: string }>(map: Record<string, T>, arr: T[])
 
 export function rebuild() {
   RES_LIST.length = 0; RES_LIST.push(...RESOURCES.map((r) => r.id));
+  EDGE_LIST.length = 0; EDGE_LIST.push(...EDGE_ITEMS.map((e) => e.id));
   fill(RES_INFO, RESOURCES); fill(GROUND, GROUNDS); fill(BIOME, BIOMES); fill(NODE, NODES); fill(MOB, MOBS);
-  fill(LANDMARK, LANDMARKS); fill(MOD, MODULES); fill(LOCO, LOCOS); fill(FRAME, FRAMES);
+  fill(LANDMARK, LANDMARKS); fill(MOD, MODULES); fill(LOCO, LOCOS); fill(FRAME, FRAMES); fill(EDGE, EDGE_ITEMS);
   for (const b of Object.keys(BAND_BIOMES) as Band[]) BAND_BIOMES[b] = BIOMES.filter((x) => x.band === b && !x.patch);
   PATCH_BIOMES.length = 0; PATCH_BIOMES.push(...BIOMES.filter((b) => b.patch));
   GLOBAL_NODES.length = 0; GLOBAL_NODES.push(...NODES.filter((n) => n.global));
@@ -131,6 +138,29 @@ export function validate() {
   for (const n of NODES) { res(n.res, `node ${n.id}`); if (n.find) res(n.find.res, `node ${n.id} find`); }
   for (const m of MOBS) { for (const b of m.biomes) if (!BIOME[b]) warn(`mob ${m.id}: unknown biome "${b}"`); if (m.drop) res(m.drop, `mob ${m.id} drop`); }
   for (const l of LANDMARKS) { whereOk(l.where, `landmark ${l.id}`); for (const r in l.reward?.res ?? {}) res(r, `landmark ${l.id} reward`); }
+  const WALK_MODES = ['pass', 'slow', 'block'];
+  const STATION_KINDS = ['helm', 'bed', 'window', 'door', 'stove', 'boiler', 'plant', 'cat'];
+  const ROOF_DETAILS = ['chimney', 'mast', 'balloon', 'flag', 'vent'];
+  const OVERHANGS = ['front', 'rear', 'left', 'right'];
+  const WALL_MATERIALS = ['timber', 'weave', 'rivets', 'glass', 'bone', 'leaf', 'iron'];
+  // footprint in cells, with defaults; also used to bounds-check stations/perches
+  const footprintOf = (m: ModuleDef) => m.footprint ?? { w: 1, h: 1 };
+  const checkFootprint = (m: ModuleDef, at: string) => {
+    const f = footprintOf(m);
+    if (!Number.isInteger(f.w) || !Number.isInteger(f.h) || f.w < 1 || f.h < 1) {
+      warn(`${at}: footprint must be positive integers (got ${f.w}x${f.h})`);
+      return null;
+    }
+    if (f.w > GRID_MAX_W || f.h > GRID_MAX_H) warn(`${at}: footprint ${f.w}x${f.h} does not fit the ${GRID_MAX_W}x${GRID_MAX_H} deck`);
+    return f;
+  };
+  const insideFootprint = (x: number, y: number, f: { w: number; h: number }, at: string) => {
+    if (!Number.isInteger(x) || !Number.isInteger(y) || x < 0 || y < 0 || x >= f.w || y >= f.h) {
+      warn(`${at}: position (${x},${y}) is outside the footprint (${f.w}x${f.h})`);
+      return false;
+    }
+    return true;
+  };
   for (const m of MODULES) {
     cost(m.cost, `part ${m.id}`);
     if (m.burns) res(m.burns.res, `part ${m.id} burns`);
@@ -139,7 +169,36 @@ export function validate() {
     for (const r in m.process?.output ?? {}) res(r, `part ${m.id} output`);
     if (m.art && !MOD[m.art]) warn(`part ${m.id}: art "${m.art}" is not a part id`);
     if (m.shop) whereOk(m.shop.where, `part ${m.id} shop`);
+    // M3 annotations
+    if (m.walkable && !WALK_MODES.includes(m.walkable)) warn(`part ${m.id}: unknown walkable "${m.walkable}"`);
+    if (m.height !== undefined && (!Number.isInteger(m.height) || m.height < 1)) warn(`part ${m.id}: height must be a positive integer (got ${m.height})`);
+    const f = checkFootprint(m, `part ${m.id}`);
+    if (f) {
+      for (const s of m.stations ?? []) {
+        if (!STATION_KINDS.includes(s.kind)) warn(`part ${m.id}: station kind "${s.kind}" is not known`);
+        insideFootprint(s.x, s.y, f, `part ${m.id} station`);
+      }
+      for (const p of m.perch ?? []) insideFootprint(p.x, p.y, f, `part ${m.id} perch`);
+    }
+    if (m.shell) {
+      for (const r of m.shell.roofDetails ?? []) if (!ROOF_DETAILS.includes(r)) warn(`part ${m.id}: unknown roofDetail "${r}"`);
+      if (m.shell.overhang && !OVERHANGS.includes(m.shell.overhang)) warn(`part ${m.id}: unknown overhang "${m.shell.overhang}"`);
+      if (m.shell.wall && !WALL_MATERIALS.includes(m.shell.wall)) warn(`part ${m.id}: unknown wall material "${m.shell.wall}"`);
+    }
   }
+  // edge items
+  const seenEdge = new Set<string>();
+  for (const e of EDGE_ITEMS) {
+    if (seenEdge.has(e.id)) warn(`edge item: duplicate id "${e.id}"`);
+    seenEdge.add(e.id);
+    if (!EDGE_KIND_DEFAULTS.hasOwnProperty(e.kind)) warn(`edge ${e.id}: unknown kind "${e.kind}"`);
+    if (typeof e.blocksDriver !== 'boolean') warn(`edge ${e.id}: blocksDriver must be a boolean`);
+    if (typeof e.blocksCat !== 'boolean') warn(`edge ${e.id}: blocksCat must be a boolean`);
+    if (e.climbable !== undefined && typeof e.climbable !== 'boolean') warn(`edge ${e.id}: climbable must be a boolean`);
+    if (e.cost) cost(e.cost, `edge ${e.id}`);
+    if (e.art && !MOD[e.art]) warn(`edge ${e.id}: art "${e.art}" is not a part id`);
+  }
+  for (const id of EDGE_LIST) if (!EDGE[id]) warn(`edge: lookup missing "${id}"`);
   for (const l of LOCOS) { cost(l.cost, `loco ${l.id}`); for (const g in l.ground) if (!GROUND[g]) warn(`loco ${l.id}: unknown ground "${g}"`); if (l.shop) whereOk(l.shop.where, `loco ${l.id} shop`); }
   for (const f of FRAMES) { cost(f.cost, `frame ${f.id}`); if (f.shop) whereOk(f.shop.where, `frame ${f.id} shop`); }
   if (!BAND_BIOMES.land.length) warn('no land biomes defined!');

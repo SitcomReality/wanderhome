@@ -10,6 +10,8 @@ import { spriteCacheStats } from '../game/art/spriteCache';
 import { lightingLayerInfo, lightingDebug, lightingLightList, lightingTiming, resetLightingTiming } from '../game/render/lighting';
 import { shadowTiming, resetShadowTiming } from '../game/render/shadows';
 import { setHeadlightDebug, headlightDebugState } from '../game/render/headlights';
+import { checkAccess, reachableCells, stationCells, computeLayout } from '../game/sim/vehicle/layout';
+import { meta, saveMeta } from '../game/family/meta';
 import { chunkBakeStats } from '../game/world/world';
 
 const RING = 240;
@@ -73,6 +75,11 @@ export function installDebugHooks(gameRef: { current: Game | null }): void {
     resetShadowTiming,
     setHeadlightDebug,
     headlightDebugState,
+    /** Debug-only: ensure the family has a cat for the M3 prototype capture. */
+    adoptDebugCat: () => { if (!meta.cat) { meta.cat = { name: 'Test Cat', color: '#e8a87c', adopted: 0 }; saveMeta(); } return meta.cat; },
+    /** M3 layout/reachability probe. */
+    layoutProbe: () => { const g = gameRef.current; if (!g) return null; const l = g.layoutCache ?? g.recomputeLayout(); const dc = g.driverCell(); return { driverCell: dc, reach: dc === null ? [] : [...reachableCells(l, dc)], doors: stationCells(l, 'door'), helms: stationCells(l, 'helm'), access: checkAccess(l, dc, g.av.inside), blockedEdges: [...l.blockedEdges], overlaps: l.overlaps }; },
+    layoutProbeEdge: (id: string, cell: number, side: 'e' | 's') => { const g = gameRef.current; if (!g) return null; const l = computeLayout(g.grid, g.gridRot, g.gridW, g.gridH, [...g.edgeLayer, { id, cell, side }]); const dc = g.driverCell(); return { access: checkAccess(l, dc, g.av.inside), blockedEdges: [...l.blockedEdges], reach: dc === null ? [] : [...reachableCells(l, dc)] }; },
     chunkBakeStats,
     /** Snapshot copy of the visual sky model (skyState itself returns a shared object). */
     skyAt: (t: number): SkyState => {
