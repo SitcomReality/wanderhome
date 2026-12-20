@@ -114,7 +114,7 @@ export default async function ({ page, assert, screenshot, log }) {
   await page.pause(300);
   await page.press('KeyB');
   await page.waitFor("!!document.querySelector('.fixed.inset-0')");
-  await page.evaluate("[...document.querySelectorAll('button')].find(b => b.textContent.trim() === '📒 Journal')?.click()");
+  await page.evaluate("document.querySelector('[data-hud=\"town\"]')?.click()");
   await page.waitFor("document.body.innerText.toLowerCase().includes('the road behind you')");
   const journal = await page.text('body');
   assert.ok(journal.includes(seeded.last), 'the journey strip names the most recent place passed');

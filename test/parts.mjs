@@ -61,13 +61,13 @@ export default async function ({ page, assert, screenshot, log }) {
   assert.ok(await page.evaluate("!!document.querySelector('[data-recent=\"plant\"]')"), 'recent part has a quick action');
 
   // Locker view + persistent picked part
-  await clickText('📦 My locker');
+  await page.evaluate("document.querySelector('[data-shelf=\"locker\"]')?.click()");
   await page.pause(150);
   assert.ok(await page.evaluate("!!document.querySelector('[data-part=\"plant\"]')"), 'My locker lists the owned part');
   await page.evaluate("document.querySelector('[data-part=\"plant\"]')?.click()");
   await page.pause(200);
   assert.ok((await page.text('body')).includes('Placing'), 'placing a locker part shows the workbench hint');
-  await clickText('🛠️ Buildable');
+  await page.evaluate("document.querySelector('[data-shelf=\"buildable\"]')?.click()");
   await page.pause(150);
   assert.ok((await page.text('body')).includes('Placing'), 'the picked part survives switching views');
   await page.evaluate("document.querySelector('canvas.cursor-pointer')?.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }))");
@@ -78,12 +78,8 @@ export default async function ({ page, assert, screenshot, log }) {
   await page.evaluate(`(() => {
     const g = window.__wanderhaus;
     const cv = document.querySelector('canvas.cursor-pointer');
-    const r = cv.getBoundingClientRect();
-    const W = r.width, H = r.height, CELL = 9;
-    const S = Math.min(10, (W - 40) / (g.gridW * CELL + 34), (H - 40) / (g.gridH * CELL + 30));
-    const x = (1 - (g.gridW - 1) / 2) * CELL, y = (1 - (g.gridH - 1) / 2) * CELL;
-    const cx = r.left + W / 2 + x * S, cy = r.top + H / 2 + y * S;
-    cv.dispatchEvent(new MouseEvent('click', { clientX: cx, clientY: cy, bubbles: true }));
+    const p = window.__wanderhausDebug.workbenchPoint(1, 1);
+    cv.dispatchEvent(new MouseEvent('click', { clientX: p.clientX, clientY: p.clientY, bubbles: true }));
   })()`);
   await page.pause(250);
   const focused = await page.text('body');
@@ -100,7 +96,7 @@ export default async function ({ page, assert, screenshot, log }) {
 
   // Remember view/search prefs across close/reopen.
   await setInput('smelter');
-  await clickText('📦 My locker');
+  await page.evaluate("document.querySelector('[data-shelf=\"locker\"]')?.click()");
   await page.pause(150);
   await page.evaluate('document.activeElement?.blur()');
   await page.press('Escape');

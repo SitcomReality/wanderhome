@@ -24,13 +24,13 @@ export default async function ({ page, assert, screenshot, log }) {
   log('right-click waypoint set');
 
   // Park, then resume from the same mouse-only button.
-  await page.evaluate("[...document.querySelectorAll('button')].find(b => b.textContent.includes('⏸ Park'))?.click()");
+  await page.evaluate("document.querySelector('[data-hud=\"park\"]')?.click()");
   await page.waitFor("document.body.innerText.includes('Parked')");
   assert.ok((await page.text('body')).includes('Resume'), 'the Park button should become Resume');
   await screenshot('parked.png');
 
-  await page.evaluate("[...document.querySelectorAll('button')].find(b => b.textContent.includes('▶ Resume'))?.click()");
-  await page.waitFor("document.body.innerText.includes('⏸ Park')");
-  assert.ok(!(await page.text('body')).includes('▶ Resume'), 'Resume should turn back into Park');
+  await page.evaluate("document.querySelector('[data-hud=\"park\"]')?.click()");
+  await page.waitFor("document.querySelector('[data-hud=\"park\"]')?.textContent.includes('Park') && !document.querySelector('[data-hud=\"park\"]')?.textContent.includes('Resume')");
+  assert.ok(!(await page.evaluate("document.querySelector('[data-hud=\"park\"]')?.textContent || ''")).includes('Resume'), 'Resume should turn back into Park');
   log('park/resume verified');
 }

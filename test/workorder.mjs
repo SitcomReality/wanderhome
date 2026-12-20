@@ -64,7 +64,7 @@ export default async function ({ page, assert, screenshot, log }) {
     for (let attempt = 0; attempt < 5; attempt++) {
       const open = await page.evaluate("!!document.querySelector('.fixed.inset-0')");
       if (!open) {
-        await page.evaluate("[...document.querySelectorAll('button')].find(b => b.textContent.includes('🏘️ Town'))?.click()");
+        await page.evaluate("document.querySelector('[data-hud=\"town\"]')?.click()");
         await page.pause(250);
       }
       if (!(await page.text('body')).toUpperCase().includes('BLUEPRINTS')) continue;

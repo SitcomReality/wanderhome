@@ -24,7 +24,7 @@ export default async function ({ page, screenshot }) {
   await screenshot('homeport-prosperity.png');
   await page.press('h');
   await page.pause(250);
-  await page.evaluate("[...document.querySelectorAll('button')].find(b => b.textContent.includes('🏘️ Town'))?.click()");
+  await page.evaluate("document.querySelector('[data-hud=\"town\"]')?.click()");
   await page.pause(500);
   await screenshot('homeport-panel.png');
   // Give someone a reason to be waiting at the gate, for the panel's moving-day card.
@@ -62,7 +62,7 @@ export default async function ({ page, screenshot }) {
   await screenshot('city-prosperity.png');
   await page.press('h');
   await page.pause(250);
-  await page.evaluate("[...document.querySelectorAll('button')].find(b => b.textContent.includes('🏘️ Town'))?.click()");
+  await page.evaluate("document.querySelector('[data-hud=\"town\"]')?.click()");
   await page.pause(500);
   await screenshot('city-panel.png');
   console.log(JSON.stringify({ home, city }));

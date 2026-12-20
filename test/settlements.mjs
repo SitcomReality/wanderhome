@@ -57,7 +57,7 @@ export default async function ({ page, assert, screenshot, log }) {
   await page.pause(700);
   const docked = await page.evaluate('window.__wanderhaus.docked?.key');
   assert.equal(docked, 'home', 'house should dock at Homeport');
-  await page.evaluate("[...document.querySelectorAll('button')].find(b => b.textContent.includes('🏘️ Town'))?.click()");
+  await page.evaluate("document.querySelector('[data-hud=\"town\"]')?.click()");
   await page.pause(500);
   const panel = await page.text('body');
   assert.ok(panel.includes('Around Homeport'), 'town panel should list residents');
@@ -106,7 +106,7 @@ export default async function ({ page, assert, screenshot, log }) {
   log('offer: ' + JSON.stringify(offered));
   assert.ok(offered && offered.offer, 'a resident should ask for a lift');
   await page.pause(250);
-  await page.evaluate("[...document.querySelectorAll('button')].find(b => b.textContent.includes('🏘️ Town'))?.click()");
+  await page.evaluate("document.querySelector('[data-hud=\"town\"]')?.click()");
   await page.pause(250);
   await page.evaluate("[...document.querySelectorAll('button')].find(b => b.textContent.includes('Take them aboard'))?.click()");
   await page.pause(250);
