@@ -5,21 +5,25 @@ import { Mob } from '../core/types';
 import { onDiscover } from '../family/index';
 import { sfx } from '../sfx';
 import { onTownKill } from './residents';
+import { partFactor } from './vehicle/machines';
 
 export function updateWeapons(g: Game, dt: number) {
   if (g.v.disabledT > 0) return;
   for (const w of g.weapons) {
     w.recoil = Math.max(0, w.recoil - dt * (w.def.weapon!.kind === 'lob' ? 1.5 : 10));
-    w.cd -= dt;
+    const factor = partFactor(g, w.idx, 'power');
+    w.cd -= dt * factor;
     const lp = g.cellLocal(w.idx);
     const p = g.toWorld(lp.x, lp.y);
     const wd = w.def.weapon!;
     let best: Mob | null = null, bd = w.range;
     for (const m of g.mobs) { const d = Math.hypot(m.x - p.x, m.y - p.y); if (d < bd) { bd = d; best = m; } }
+    w.active = !!best;
     if (!best) { w.angle += angDiff(g.v.angle, w.angle) * Math.min(1, dt * 2); continue; }
     const want = Math.atan2(best.y - p.y, best.x - p.x);
     w.angle += angDiff(want, w.angle) * Math.min(1, dt * 12);
     if (w.cd > 0 || Math.abs(angDiff(want, w.angle)) > 0.4) continue;
+    if (factor <= 0.001) continue; // active demand stays visible to the network, but it cannot fire
     if (wd.ammo) {
       if (g.res[wd.ammo.res] < wd.ammo.per) { w.dry = true; w.cd = 1; continue; }
       g.res[wd.ammo.res] -= wd.ammo.per;

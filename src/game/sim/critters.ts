@@ -77,8 +77,9 @@ export function updateMobs(g: Game, dt: number) {
       m.vx = Math.cos(ang) * 90; m.vy = Math.sin(ang) * 90;
       if (g.st.spikes) { g.burst(m.x, m.y, 4, ['#ccc', '#fff'], 50, 0.3); g.damageMob(m, g.st.spikes); }
       if (v.invulnT <= 0 && v.disabledT <= 0) {
-        if (g.st.shield > 0 && v.shieldT <= 0) {
-          v.shieldT = 7 / g.st.shield;
+        const shield = g.st.shield * g.shieldPower;
+        if (shield > 0 && v.shieldT <= 0) {
+          v.shieldT = 7 / shield;
           g.part(v.x, v.y, 0, 0, 0.5, g.hw + 10, 'rgba(90,209,230,0.9)', 3, 0, 0);
           g.popup(v.x, v.y - g.hh - 6, 'BLOCKED', '#5ad1e6');
           sfx('zap', 1.5);

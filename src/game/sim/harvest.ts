@@ -6,6 +6,8 @@ import { NODE, RES_INFO, Res } from '../../content/index';
 import { sfx } from '../sfx';
 import { ResNode } from '../world/world';
 import { collectionRoom, foragePriority } from './vehicle/plan';
+import { fillComponent, componentBufferTotals } from './vehicle/network';
+import { partFactor, processOutputBlocked } from './vehicle/machines';
 
 export function hitNode(g: Game, n: ResNode, power: number, yieldMul: number, collector: 'v' | 'a', fromX: number, fromY: number, finds?: { res: Res; chance: number }[]) {
   if (n.hp <= 0) return;
@@ -54,8 +56,6 @@ export function updateHarvest(g: Game, dt: number) {
   if (g.v.disabledT > 0) return;
   for (const h of g.harvs) {
     const hv = h.def.harvest!;
-    h.cd -= dt * hv.rate;
-    if (h.cd > 0) continue;
     const p = g.cellLocal(h.idx);
     const w = g.toWorld(p.x, p.y);
     let best: ResNode | null = null, bs = Infinity;
@@ -69,25 +69,54 @@ export function updateHarvest(g: Game, dt: number) {
       const score = d + pref + bias;
       if (score < bs) { bs = score; best = n; }
     }
-    if (best) {
-      h.cd = 1;
-      const bonus = hv.bonus?.includes(best.res) ? hv.bonusMul ?? 1 : 1;
-      g.hitNode(best, hv.power * (bonus > 1 ? 2 : 1), bonus, 'v', w.x, w.y, hv.find);
-    } else h.cd = 0.25;
+    // Active state drives the M5 power demand; keep it current even when starved.
+    h.active = !!best;
+    if (!best) { h.cd = Math.min(h.cd, 0.25); continue; }
+    const factor = partFactor(g, h.idx, 'power'); // 1 for legacy parts, standalone baseline for uncoupled ones
+    h.cd -= dt * hv.rate * factor;
+    if (h.cd > 0) continue;
+    h.cd = 1;
+    const bonus = hv.bonus?.includes(best.res) ? hv.bonusMul ?? 1 : 1;
+    g.hitNode(best, hv.power * (bonus > 1 ? 2 : 1), bonus, 'v', w.x, w.y, hv.find);
   }
 }
 
 export function updateProcess(g: Game, dt: number) {
+  const topo = g.st.network;
   for (const p of g.procs) {
-    p.t += dt * p.rate;
     const pr = p.def.process!;
+    const power = partFactor(g, p.idx, 'power');
+    const heat = partFactor(g, p.idx, 'heat');
+    p.t += dt * p.rate * power * heat;
     if (p.t < pr.every) continue;
-    p.t = 0;
-    if (!g.canAfford(pr.input)) continue;
+    // Do not consume inputs until the cycle can actually finish (including piped fuel room).
+    if (!g.canAfford(pr.input)) { p.t = Math.min(p.t, pr.every); continue; }
+    if (processOutputBlocked(g, p.idx, p.def)) { p.t = Math.min(p.t, pr.every); continue; }
     g.pay(pr.input);
+    p.t = 0;
     const lp = g.cellLocal(p.idx);
     const w = g.toWorld(lp.x, lp.y);
-    for (const k in pr.output) { const r = k as Res; g.addRes(r, pr.output[r]!); g.gainPopup(w.x, w.y - 8, r, pr.output[r]!); }
+    for (const k in pr.output) {
+      const r = k as Res;
+      const amt = pr.output[r]!;
+      let routed = false;
+      // Liquid fuel produced on a connected pipe network fills the network's buffers
+      // instead of the hold. (The title preview is read-only for those buffers.)
+      if (r === 'fuel' && g.legacyOn && topo && topo.connected.fuel.has(p.idx)) {
+        const ci = topo.componentOf.fuel.get(p.idx);
+        const comp = ci !== undefined ? topo.components.fuel[ci] : undefined;
+        if (comp) {
+          const layout = g.layoutCache ?? g.recomputeLayout();
+          const totals = componentBufferTotals('fuel', comp, layout, g.mediaBuffers);
+          if (totals.capacity > 0) {
+            fillComponent('fuel', comp, layout, g.mediaBuffers, amt);
+            routed = true;
+          }
+        }
+      }
+      if (!routed) g.addRes(r, amt);
+      g.gainPopup(w.x, w.y - 8, r, amt);
+    }
     g.burst(w.x, w.y, 5, ['#ffd166', '#fff'], 25, 0.5);
   }
 }

@@ -14,6 +14,7 @@ import { checkAccess, reachableCells, stationCells, computeLayout, localToCell }
 import { meta, saveMeta } from '../game/family/meta';
 import { chunkBakeStats } from '../game/world/world';
 import { forceNarrative } from '../game/sim/inhabitants';
+import { applyOfflineProgress } from '../game/sim/offline';
 
 const RING = 240;
 const workMs = new Float64Array(RING);
@@ -108,6 +109,21 @@ export function installDebugHooks(gameRef: { current: Game | null }): void {
     },
     /** Debug-only: ask the narrative layer for one state-derived line (logs it). */
     narrativeNow: () => { const g = gameRef.current; return g ? forceNarrative(g) : null; },
+    /** M5 network probe: live summary, buffers and one-shot guards. */
+    networkProbe: () => {
+      const g = gameRef.current; if (!g) return null;
+      return {
+        power: g.network.power, heat: g.network.heat, fuel: g.network.fuel,
+        parts: g.network.parts, buffers: g.mediaBuffers, mediaBuffers: g.mediaBuffers,
+        networkSeen: g.networkSeen.slice(), tractionPower: g.tractionPower, totalPower: g.power,
+        flourishT: g.flourishT,
+      };
+    },
+    /** Debug-only: credit away time through the one real offline path with a caller-chosen fromMs. */
+    offlineApply: (fromMs: number, minSeconds = 60) => {
+      const g = gameRef.current; if (!g) return null;
+      return applyOfflineProgress(g, fromMs, { minSeconds });
+    },
     chunkBakeStats,
     /** Snapshot copy of the visual sky model (skyState itself returns a shared object). */
     skyAt: (t: number): SkyState => {

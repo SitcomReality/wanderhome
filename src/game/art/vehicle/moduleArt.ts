@@ -6,6 +6,7 @@ import { MOD, ModuleDef } from '../../../content/index';
 import { PART_ART, PartArtFn, PartOpts } from '../parts';
 import { getSprite, drawSprite } from '../spriteCache';
 import { hearthBody, hearthFire } from '../parts/comfort';
+import { ductBody, ductGlow, pipeBody, pipeDrip, tankBody, tankDrip, wireBody, wireFlow } from '../parts/network';
 import { C, TAU, circ, gear, line, rivets, rr, turretBase, ring } from '../primitives';
 
 export type { PartOpts } from '../parts';
@@ -21,6 +22,8 @@ interface StaticBody {
   draw: (ctx: C) => void;
   /** Cache a silhouette mask (M2 cast shadows): tall physical parts only, never flat ones. */
   mask: boolean;
+  /** Small animated layer stamped over the cached body each frame (e.g. hearth fire, flowing sparks). */
+  over?: (ctx: C, t: number) => void;
 }
 
 /** Static bodies, keyed by resolved art id (`def.art ?? id`). A part not listed here,
@@ -46,7 +49,11 @@ const STATIC_BODIES: Record<string, StaticBody> = {
   scarecrow: { draw: bodyOf(PART_ART['scarecrow']), mask: false },
   totem:     { draw: bodyOf(PART_ART['totem']), mask: false },
   net:       { draw: bodyOf(PART_ART['net']), mask: false },
-  hearth:    { draw: hearthBody, mask: false },
+  wire:      { draw: wireBody, over: wireFlow, mask: false },
+  pipe:      { draw: pipeBody, over: pipeDrip, mask: false },
+  duct:      { draw: ductBody, over: ductGlow, mask: false },
+  tank:      { draw: tankBody, over: tankDrip, mask: true },
+  hearth:    { draw: hearthBody, over: hearthFire, mask: false },
 };
 
 const NO_OPTS: PartOpts = {};
@@ -79,7 +86,7 @@ export function drawPart(ctx: C, id: string, s: number, t: number, o: PartOpts =
   let drew = false;
   if (body) {
     drew = stampBody(ctx, 'body:' + artKey, body.draw, body.mask);
-    if (drew && artKey === 'hearth') hearthFire(ctx, t); // animated fire over the cached body
+    if (drew && body.over) body.over(ctx, t); // animated overlay over the cached body
   }
   if (!drew) {
     if (art) art(ctx, t, o, def);
@@ -100,6 +107,7 @@ function drawGenericPart(ctx: C, t: number, def: ModuleDef) {
     case 'defense': rivets(ctx, 2.8, 'rgba(0,0,0,0.45)'); line(ctx, -3, 0, 3, 0, 'rgba(0,0,0,0.2)', 0.4); break;
     case 'process': gear(ctx, -1, -1, 1.4, 7, t * 2, 'rgba(255,255,255,0.7)'); rr(ctx, 1.2, 0.6, 1.6, 2.4, 0.3, 'rgba(0,0,0,0.4)'); break;
     case 'comfort': circ(ctx, 0, 0, 2.2, 'rgba(255,255,255,0.35)'); circ(ctx, -0.6, -0.6, 0.8, 'rgba(255,255,255,0.5)'); break;
+    case 'network': line(ctx, -3.2, -1.3, 3.2, -1.3, 'rgba(0,0,0,0.35)', 0.8); line(ctx, -1.3, -3.2, -1.3, 3.2, 'rgba(0,0,0,0.35)', 0.8); circ(ctx, -1.3, -1.3, 0.85, 'rgba(255,255,255,0.5)'); circ(ctx, 1.8, 1.8, 0.5, 'rgba(255,255,255,0.35)'); break;
   }
 }
 

@@ -162,7 +162,7 @@ function drawShell(ctx: C, g: Game, t: number, opacity: number) {
       return Math.abs(p.x - c.x) < 2.5 && Math.abs(p.y - c.y) < 3;
     });
     if (hot) {
-      const p = (t * 0.3 + c.x * 0.1) % 1;
+      const p = (((t * 0.3 + c.x * 0.1) % 1) + 1) % 1; // c.x can be negative; keep the phase 0..1
       ctx.fillStyle = `rgba(232,228,220,${0.3 * (1 - p)})`;
       ctx.beginPath(); ctx.arc(c.x + Math.sin(t * 1.2 + c.x) * 0.5, c.y - 4.8 - p * 6, 0.7 + p * 1.4, 0, TAU); ctx.fill();
     }
@@ -312,6 +312,26 @@ export function drawVehicleLocal(g: Game, ctx: C, t: number, opts: { garage?: bo
         }
         if (tall) contactShade(ctx, cs);
         ctx.restore();
+        // M5 status lamp: a small coloured dot above the part (hidden under a closed roof,
+        // just like the machinery itself). Green = running, amber = throttled, red = starved.
+        const net = g.network.parts[a.idx];
+        if (net) {
+          let sev = 0;
+          for (const key of ['power', 'heat', 'fuel'] as const) {
+            const stt = net[key];
+            if (!stt) continue;
+            sev = Math.max(sev, stt.severity === 'bad' ? 3 : stt.severity === 'warn' ? 2 : stt.severity === 'ok' ? 1 : 0);
+          }
+          if (sev > 0) {
+            const lx = cx - (a.fp.w * cs) / 2 + 1.3, ly = cy - (a.fp.h * cs) / 2 + 1.3;
+            ctx.save(); ctx.translate(lx, ly);
+            if (sev === 3) ctx.globalAlpha = 0.7 + 0.3 * Math.sin(t * 7);
+            ctx.fillStyle = 'rgba(10,12,16,0.7)'; ctx.beginPath(); ctx.arc(0, 0, 1.35, 0, TAU); ctx.fill();
+            ctx.fillStyle = sev === 3 ? '#ff6b6b' : sev === 2 ? '#ffd166' : '#58d68d';
+            ctx.beginPath(); ctx.arc(0, 0, 0.85, 0, TAU); ctx.fill();
+            ctx.restore();
+          }
+        }
       },
     });
   }
@@ -361,6 +381,25 @@ export function drawVehicleLocal(g: Game, ctx: C, t: number, opts: { garage?: bo
   // ---- 4. Closed roof / shell (on top of the sorted interior) ----
   drawShell(ctx, g, t, roof);
 
+  // M5 completion flourish: lamps wake in sequence along the deck (additive, ephemeral).
+  if (g.flourishT > 0 && g.flourishCells.length) {
+    const elapsed = 2.6 - g.flourishT;
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    for (let i = 0; i < g.flourishCells.length; i++) {
+      const idx = g.flourishCells[i];
+      const p = g.cellLocal(idx);
+      const dtl = elapsed - i * 0.11;
+      if (dtl <= 0 || dtl >= 0.95) continue;
+      const a = Math.sin(Math.PI * (dtl / 0.95)) * 0.55;
+      ctx.fillStyle = `rgba(255,225,150,${a.toFixed(3)})`;
+      ctx.beginPath(); ctx.arc(p.x, p.y - 2, 3.5 + a * 3, 0, TAU); ctx.fill();
+      ctx.fillStyle = `rgba(127,227,212,${(a * 0.6).toFixed(3)})`;
+      ctx.beginPath(); ctx.arc(p.x, p.y - 2, 1.5 + a * 1.6, 0, TAU); ctx.fill();
+    }
+    ctx.restore();
+  }
+
   // Hull cosmetics (paint, trinket, flag) — exterior, always on top.
   drawHouseExtras(ctx, g, t);
 
@@ -368,7 +407,7 @@ export function drawVehicleLocal(g: Game, ctx: C, t: number, opts: { garage?: bo
   if (!garage) {
     if (v.flash > 0) { ctx.fillStyle = `rgba(255,80,80,${v.flash * 4})`; ctx.fillRect(-hw - 1.5, -hh - 1.5, hw * 2 + 3, hh * 2 + 3); }
     if (v.invulnT > 0 && Math.sin(t * 12) > 0) { ctx.strokeStyle = 'rgba(127,209,232,0.7)'; ctx.lineWidth = 0.8; ctx.strokeRect(-hw - 3, -hh - 3, hw * 2 + 6, hh * 2 + 6); }
-    if (g.st.shield > 0 && v.shieldT <= 0) { ctx.strokeStyle = `rgba(90,209,230,${0.25 + 0.15 * Math.sin(t * 4)})`; ctx.lineWidth = 0.7; ctx.beginPath(); ctx.ellipse(0, 0, hw + 6, hh + 6, 0, 0, TAU); ctx.stroke(); }
+    if (g.st.shield * g.shieldPower > 0 && v.shieldT <= 0) { ctx.strokeStyle = `rgba(90,209,230,${0.25 + 0.15 * Math.sin(t * 4)})`; ctx.lineWidth = 0.7; ctx.beginPath(); ctx.ellipse(0, 0, hw + 6, hh + 6, 0, 0, TAU); ctx.stroke(); }
   }
   ctx.restore();
 

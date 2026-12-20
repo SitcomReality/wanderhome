@@ -10,6 +10,7 @@ import type { Game } from '../../game/engine';
 import { CELL } from '../../game/engine';
 import { cellX, cellY, coveredCells, fpOf } from '../../game/sim/vehicle/layout';
 import { Stats, cellChangeLabel } from '../../game/vehicleStats';
+import { drawNetworkOverlay, type NetOverlayMedia } from './networkOverlay';
 import { activeCell, benchScale } from './util';
 
 export interface WorkbenchProps {
@@ -19,6 +20,8 @@ export interface WorkbenchProps {
   edgePick: string | null; setEdgePick: (id: string | null) => void;
   placeError: string | null; setPlaceError: (msg: string | null) => void;
   siteFocus: number | null; setSiteFocus: (n: number | null) => void;
+  /** M5 network overlay medium ('off' draws nothing). */
+  net: NetOverlayMedia;
   setPick: (id: string | null) => void; setPickLocker: (v: boolean) => void; setSel: (n: number | null) => void; setHover: (n: number | null) => void; refresh: () => void;
 }
 
@@ -26,7 +29,7 @@ const ROT_LABEL: Record<number, string> = { 0: '0°', 1: '90°', 2: '180°', 3: 
 
 export function Workbench({
   game, pick, pickLocker, sel, hover, preview, rot, setRot, edgeMode, setEdgeMode, edgePick, setEdgePick, placeError, setPlaceError,
-  siteFocus, setSiteFocus, setPick, setPickLocker, setSel, setHover, refresh,
+  siteFocus, setSiteFocus, net, setPick, setPickLocker, setSel, setHover, refresh,
 }: WorkbenchProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
@@ -34,6 +37,9 @@ export function Workbench({
   stateRef.current = { pick, sel };
   const previewRef = useRef(preview);
   previewRef.current = preview;
+  // Overlay medium lives in a ref like the preview: the RAF loop reads it every frame.
+  const netRef = useRef(net);
+  netRef.current = net;
   const siteFocusRef = useRef<number | null>(siteFocus);
   siteFocusRef.current = siteFocus;
   const edgeModeRef = useRef(edgeMode);
@@ -102,6 +108,12 @@ export function Workbench({
       const sf = siteFocusRef.current;
       const em = edgeModeRef.current;
       const changes: { idx: number; label: string }[] = [];
+
+      // ---- M5 network overlay: port nubs, connector flow and buffer bars in vehicle-local
+      // coordinates. Uses the preview topology while hovering so new couplings show up as
+      // cyan "predicted" links before anything is placed. Drawn after the vehicle and before
+      // the interaction layers; inert (and invisible) when the medium is 'off'.
+      if (netRef.current !== 'off') drawNetworkOverlay(ctx, game, pv ? pv.st : game.st, netRef.current, t);
 
       // ---- edge layer: draw existing edges + hover boundary target ----
       if (em) {

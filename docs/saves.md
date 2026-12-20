@@ -27,12 +27,12 @@ Backup keys are written before destructive operations:
 Follow this pattern for any new destructive action: copy the old value first, never silently
 discard player data.
 
-## Run save (version 10)
+## Run save (version 11)
 
 - Written by `game/sim/persistence.ts → save()` every 10 s, on tab hide/unload, and at key
   transitions (start, new game, retirement).
 - Shape: `v`, `gen`, `seedStr`, coins/resources/`keep`, `collectCap`, `goal`, `seenRes`, grid
-  dimensions and cells, `gridRot`, `edgeLayer`, `roofMode`, `gridFrom`, locomotion/frame and owned ones, `known`, `locker` and
+  dimensions and cells, `gridRot`, `edgeLayer`, `roofMode`, `gridFrom`, `mediaBuffers` (stored fuel/heat per anchor), `networkSeen` (completion-flourish signatures), locomotion/frame and owned ones, `known`, `locker` and
   `lockerFrom`, `pins`, `rumors`, vehicle position/HP, settings, stats, towns, `townSat`,
   `townWealth`, `townMemory`, `residentBonds`, `townPins`, `townHidden`, `townRep`,
   `uiPrefs`, `journey`, rates, `time`, `lastSave`, `visited`, buffs, run biomes/time,
@@ -57,8 +57,11 @@ discard player data.
   stores a quarter-turn per anchor; `edgeLayer` stores boundary edge items (canonical
   west/north cell + side); footprints and walkability are rebuilt from grid + gridRot, and
   overlapping/out-of-deck saved footprints are returned to the locker instead of crashing.
-  `roofMode` is the panel preference (`auto`/`closed`/`cutaway`). Keep that defensive
-  behaviour: a damaged current save should degrade, not crash.
+  `roofMode` is the panel preference (`auto`/`closed`/`cutaway`). `mediaBuffers` stores
+  network buffer contents by anchor cell index (`{ id, fuel?, heat? }`); the solver clamps
+  each value to the current part's capacity after the layout is repaired. `networkSeen`
+  remembers which connected networks already played their completion flourish. Keep that
+  defensive behaviour: a damaged current save should degrade, not crash.
 - The driver/cat agent state (goals, paths, tool timers, cat position/mode), the fine
   navigation grid and its caches are transient and never saved. On load the driver is
   relocated to a standable spot and the cat (when `meta.cat` exists) picks a valid perch

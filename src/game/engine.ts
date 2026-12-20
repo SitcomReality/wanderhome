@@ -41,6 +41,7 @@ import { buildNav, canStand, nearestStandPoint, type NavGrid } from './sim/vehic
 import type { DriverGoal } from './sim/vehicle/stations';
 import { createCatState, updateCat, type CatState } from './sim/cat';
 import * as Inhabitants from './sim/inhabitants';
+import { emptyNetworkSummary, type BufferTable, type NetworkSummary } from './sim/vehicle/network';
 
 // Re-exported so UI code can keep importing these from the engine entrypoint.
 export { CELL, SAVE_KEY, nominalSpeed } from './core/constants';
@@ -88,6 +89,19 @@ export class Game {
   driverGoal: DriverGoal | null = null;
   /** Bumped when the driver's route is blocked, so an open Workshop can surface the warning. */
   navWarnSeq = 0;
+  /** M5 live network summary (transient; recomputed each tick). */
+  network: NetworkSummary = emptyNetworkSummary();
+  /** Stored fuel/heat buffers keyed by anchor idx (persists in the run save). */
+  mediaBuffers: BufferTable = {};
+  /** Component signatures whose completion flourish already played this run (persisted). */
+  networkSeen: string[] = [];
+  /** Transient completion-flourish timer and the cells whose lamps wake in sequence. */
+  flourishT = 0;
+  flourishCells: number[] = [];
+  /** M5: power delivered to the drivetrain this tick (speed uses this, not total supply). */
+  tractionPower = 0;
+  /** M5: effective share (0..1) of installed shield capacity that is actually powered. */
+  shieldPower = 1;
   /** The deck cat agent. Transient; identity comes from meta.cat and position is not saved. */
   cat: CatState = createCatState();
   /** Transient: last placement/move refusal reason (not saved). */
@@ -338,8 +352,8 @@ export class Game {
     this.harvs = []; this.weapons = []; this.procs = [];
     for (const e of this.st.cells.values()) {
       const d = e.def;
-      if (d.harvest?.rate) this.harvs.push({ idx: e.idx, def: d, cd: Math.random(), range: d.harvest.range * e.range });
-      if (d.weapon) this.weapons.push({ idx: e.idx, def: d, cd: Math.random() * 0.5, angle: oldW.get(e.idx)?.angle ?? this.v.angle, recoil: 0, range: d.weapon.range * e.range, rate: d.weapon.rate * e.rate, dry: false });
+      if (d.harvest?.rate) this.harvs.push({ idx: e.idx, def: d, cd: Math.random(), range: d.harvest.range * e.range, active: false });
+      if (d.weapon) this.weapons.push({ idx: e.idx, def: d, cd: Math.random() * 0.5, angle: oldW.get(e.idx)?.angle ?? this.v.angle, recoil: 0, range: d.weapon.range * e.range, rate: d.weapon.rate * e.rate, dry: false, active: false });
       if (d.process) this.procs.push({ idx: e.idx, def: d, t: 0, rate: e.rate });
     }
     this.st.cargoCap += extraCargo();
@@ -400,13 +414,17 @@ export class Game {
     return true;
   }
 
-  baseSpeed() { return nominalSpeed(this.st, this.loco, this.power, this.cargoUsed()) * this.buffMul('speed'); }
+  baseSpeed() { return nominalSpeed(this.st, this.loco, this.tractionPower, this.cargoUsed()) * this.buffMul('speed'); }
   terrMult(x: number, y: number) { return locoSpeed(this.loco, this.world.terrainAt(x, y)); }
 
   update(dt: number) {
     dt = Math.min(dt, 0.1);
     this.time += dt;
     this.stats.playTime += dt;
+    if (this.flourishT > 0) {
+      this.flourishT = Math.max(0, this.flourishT - dt);
+      if (this.flourishT === 0) this.flourishCells = [];
+    }
     sfxState.enabled = this.settings.sound; sfxState.volume = this.settings.volume;
     this.secT += dt;
     if (this.secT >= 1) {
@@ -453,6 +471,15 @@ export class Game {
   snapshotTotals() {
     const o: Record<string, number> = { coins: this.coins };
     for (const r of RES_LIST) o[r] = this.res[r];
+    // Network-buffered media are sampled alongside the hold so away-time credit can follow
+    // the same throughput (and never sees fuel produced into a tank as "missing").
+    let fuel = 0, heat = 0;
+    for (const k in this.mediaBuffers) {
+      fuel += this.mediaBuffers[k]?.fuel ?? 0;
+      heat += this.mediaBuffers[k]?.heat ?? 0;
+    }
+    o.__buffer_fuel = fuel;
+    o.__buffer_heat = heat;
     return o;
   }
 

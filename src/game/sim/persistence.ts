@@ -10,7 +10,8 @@ import type { JourneyEntry, PanelPrefs } from '../core/types';
 export function save(g: Game) {
   if ((globalThis as any).__wanderhausNoSave) return;
   const data = {
-    v: 10, gen: meta.generation, seedStr: g.seedStr, coins: g.coins, res: g.res, keep: g.keep, collectCap: g.collectCap, goal: g.goal, seenRes: g.seenRes, gridW: g.gridW, gridH: g.gridH, grid: g.grid, gridRot: g.gridRot ?? {}, edgeLayer: g.edgeLayer ?? [], roofMode: g.roofMode ?? 'auto',
+    v: 11, gen: meta.generation, seedStr: g.seedStr, coins: g.coins, res: g.res, keep: g.keep, collectCap: g.collectCap, goal: g.goal, seenRes: g.seenRes, gridW: g.gridW, gridH: g.gridH, grid: g.grid, gridRot: g.gridRot ?? {}, edgeLayer: g.edgeLayer ?? [], roofMode: g.roofMode ?? 'auto',
+    mediaBuffers: g.mediaBuffers ?? {}, networkSeen: g.networkSeen ?? [],
     loco: g.loco, ownedLocos: g.ownedLocos, frame: g.frame, ownedFrames: g.ownedFrames, known: g.known, locker: g.locker, lockerFrom: g.lockerFrom, gridFrom: g.gridFrom, pins: g.pins, rumors: g.rumors,
     vx: g.v.x, vy: g.v.y, angle: g.v.angle, hp: g.v.hp,
     settings: g.settings, stats: g.stats, towns: g.towns, townSat: g.townSat, autoSellRes: g.autoSellRes, residentMemory: g.residentMemory,
@@ -65,6 +66,24 @@ export function applySave(g: Game, s: any) {
     }
   }
   g.roofMode = s.roofMode === 'closed' || s.roofMode === 'cutaway' ? s.roofMode : 'auto';
+  // v11 machine-network buffers (stored fuel/heat). Validate shape here; the solver clamps
+  // each value to its part's current buffer capacity once the layout is rebuilt.
+  g.mediaBuffers = {};
+  if (s.mediaBuffers && typeof s.mediaBuffers === 'object') {
+    for (const key of Object.keys(s.mediaBuffers).slice(0, 200)) {
+      const idx = Number(key);
+      const e = s.mediaBuffers[key];
+      if (!Number.isInteger(idx) || idx < 0 || idx >= GRID_MAX_W * GRID_MAX_H || !e || typeof e !== 'object') continue;
+      if (typeof e.id !== 'string' || !MOD[e.id]) continue;
+      const entry: { id: string; fuel?: number; heat?: number } = { id: e.id };
+      for (const media of ['fuel', 'heat'] as const) {
+        const v = e[media];
+        if (typeof v === 'number' && Number.isFinite(v) && v >= 0) entry[media] = v;
+      }
+      g.mediaBuffers[idx] = entry;
+    }
+  }
+  g.networkSeen = Array.isArray(s.networkSeen) ? s.networkSeen.filter((x: unknown) => typeof x === 'string').slice(0, 64) : [];
   if (!g.grid.includes('cockpit')) g.grid[g.cellIndex(g.gridW - 1, 0)] = 'cockpit';
   g.goal = validGoal(g, s.goal) ? s.goal : null;
   g.ownedLocos = (s.ownedLocos ?? ['wheels']).filter((l: string) => LOCO[l]);

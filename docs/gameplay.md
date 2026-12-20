@@ -89,6 +89,32 @@ solid part lands on its spot, it hops to a safe cell with a `!`. A line now and 
 journal (and its little bubbles) reports what the two are actually doing — "the cat found the
 sun spot by the window", "napping by the warm boiler" — rather than unrelated flavour.
 
+### Machines that talk to each other
+
+From M5, parts have **ports** on their footprint edges: copper wires carry **power**, tin
+ducts carry **heat**, and copper pipes carry **liquid fuel**. Compatible ports facing each other
+across a cell boundary couple automatically; wire, pipe and duct parts bridge longer runs.
+The Workshop's **Net** overlay shows one medium at a time — port nubs, animated connectors,
+buffer bars and status lamps — and the network panel names supply, demand, storage, throttle
+and the bottleneck part. In the world, each part carries a small green/amber/red status lamp,
+and finishing a real network once plays a short lamp-sweep flourish.
+
+Power is allocated in a ladder: the helm keeps a guaranteed drive reserve first, then active
+shields, weapons, tools, processors and comfort extras share what is left, and any surplus
+returns to speed. Idle consumers draw nothing. A part that is not coupled to anything still
+works at an 80% standalone baseline, so a simple house never needs a network. Heat works the
+same way but splits proportionally: one Steam Boiler's 8 heat feeding two Smelters (6 each)
+runs both at 67%, and the panel names the boiler as the bottleneck until you add a second heat
+source or a ducted hearth. Liquid fuel is the third medium: a Distiller's fuel output fills
+connected tank buffers instead of the hold, a Fuel Tank stores it, and a Combustion Engine
+burns it from the pipe to add its 15 power. Empty tanks starve the engine, a full tank stalls
+the refiller with a clear reason, and freeing room lets it resume.
+
+Network buffers and the once-only completion guards are saved (run format v11). Away time
+credits buffered fuel/heat from the same sampled-rate path as the hold, capped by free tank
+space, so a connected chain cannot double-credit on save/load. The title-screen preview is
+read-only for network buffers and never plays the completion flourish.
+
 The first expansion is a **rear alcove**. Its plan shows a dashed future column attached to the
 rear of the house; building it moves the rear wall back one bay, lights a second window on the
 road and leaves a clear bay for a sleeping nook or a little metalworking corner. The first one
@@ -228,6 +254,7 @@ resources and panels from anywhere, or set a waypoint.
 | Offline | away earnings at the sampled rate | `game/sim/offline.ts` |
 | Family | generations, sparks, perks, inheritance, Scrapbook, postcards, milestones, visitors, coffee, cat | `game/family/` |
 | Avatar and cat | driver collision walking, A* errands, helm/stations, door enter/exit, repair, manual harvest/attack; the owned cat walks/jumps to scored perches and rests | `game/sim/avatar.ts`, `game/sim/vehicle/nav.ts`, `game/sim/vehicle/stations.ts`, `game/sim/cat.ts` |
+| Machine networks | ports and auto-coupling, power priority allocation, heat and fuel flow, buffers, diagnostics, completion flourish | `game/sim/vehicle/network.ts`, `game/sim/vehicle/machines.ts`, `components/workshop/` |
 | Deck life | station/cat state-derived journal lines and mood bubbles; blocked-route feedback | `game/sim/inhabitants.ts` |
 | World life | varied starting prosperity, first-visit celebration, road reputation, journey log | `game/sim/towns.ts`, `game/art/world/townArt.ts` |
 | Catalogue and navigation | workshop search/views/recents, journal filters/sorts/grouping, pin/hide towns, remembered panels, command palette | `components/workshop/`, `components/town/`, `components/command/`, `game/sim/towns.ts` |

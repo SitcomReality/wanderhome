@@ -10,9 +10,11 @@ import { Stats, computeStats } from '../../game/vehicleStats';
 import { ChassisTab } from './ChassisTab';
 import { Inspector } from './Inspector';
 import { LeadsTab } from './LeadsTab';
+import { NetworkPanel } from './NetworkPanel';
 import { PartsTab } from './PartsTab';
 import { SpecSheet } from './SpecSheet';
 import { Workbench } from './Workbench';
+import type { NetOverlayMedia } from './networkOverlay';
 import { activeCell } from './util';
 
 type Tab = 'parts' | 'chassis' | 'leads';
@@ -21,6 +23,14 @@ const ROOF_MODES: { id: 'auto' | 'closed' | 'cutaway'; label: string; hint: stri
   { id: 'auto', label: 'Auto', hint: 'cutaway in the workshop, closed while driving' },
   { id: 'closed', label: 'Closed', hint: 'roof on, interior hidden' },
   { id: 'cutaway', label: 'Cutaway', hint: 'roof off, deck visible' },
+];
+
+// M5 network overlay: one medium at a time on the workbench canvas.
+const NET_MODES: { id: NetOverlayMedia; label: string; hint: string }[] = [
+  { id: 'off', label: 'Off', hint: 'hide the network overlay' },
+  { id: 'power', label: '⚡', hint: 'power network: wires, supply and throttle' },
+  { id: 'heat', label: '♨️', hint: 'heat network: ducts, warmth and throttle' },
+  { id: 'fuel', label: '⛽', hint: 'fuel network: pipes, tanks and flow' },
 ];
 
 function WorkshopComponent({ game, onClose, preselectPart }: { game: Game; onClose: () => void; preselectPart?: string | null }) {
@@ -41,6 +51,9 @@ function WorkshopComponent({ game, onClose, preselectPart }: { game: Game; onClo
   const [edgePick, setEdgePick] = useState<string | null>(null);
   // Transient refusal reason shown after a failed placement / edge fit; cleared on success.
   const [placeError, setPlaceError] = useState<string | null>(null);
+  // M5 network overlay medium ('off' hides it). Session-only: PanelPrefs has no field for it
+  // and core types are off-limits, so this stays component state.
+  const [netMedia, setNetMedia] = useState<NetOverlayMedia>('off');
   const [, force] = useState(0);
   // Stable callback: memo bails on parent re-renders, so this must not change identity.
   const refresh = useCallback(() => force((n) => n + 1), []);
@@ -153,6 +166,14 @@ function WorkshopComponent({ game, onClose, preselectPart }: { game: Game; onClo
               ))}
             </div>
             <div className="h-4 bg-white/10 w-px mx-2" />
+            <div className="flex items-center gap-1 text-[10px]">
+              <span className="text-stone-500">Net:</span>
+              {NET_MODES.map((m) => (
+                <button key={m.id} onClick={() => setNetMedia(netMedia === m.id ? 'off' : m.id)} title={m.hint}
+                  className={`rounded-lg px-2 py-1 text-xs transition ${netMedia === m.id ? 'bg-amber-400 text-stone-900' : 'text-stone-300 hover:bg-white/10'}`}>{m.label}</button>
+              ))}
+            </div>
+            <div className="h-4 bg-white/10 w-px mx-2" />
             <button onClick={() => { setEdgeMode((v) => !v); if (!edgeMode) { setPick(null); setSel(null); } setPlaceError(null); }}
               className={`ml-2 rounded-lg px-2 py-1 text-xs transition ${edgeMode ? 'bg-amber-400 text-stone-900' : 'text-stone-300 hover:bg-white/10'}`} title="Edge mode: walls, partitions, doorways and railings on cell boundaries">
               {edgeMode ? '✕ Edge' : '🧱 Edge'}
@@ -168,7 +189,8 @@ function WorkshopComponent({ game, onClose, preselectPart }: { game: Game; onClo
               rot={rot} setRot={setRot}
               edgeMode={edgeMode} setEdgeMode={setEdgeMode}
               edgePick={edgePick} setEdgePick={setEdgePick}
-              placeError={placeError} setPlaceError={setPlaceError} />
+              placeError={placeError} setPlaceError={setPlaceError}
+              net={netMedia} />
             {/* inspector + spec sheet */}
             <div className="grid gap-3 border-t border-white/10 bg-black/20 p-3 md:grid-cols-2">
               <Inspector game={game} focusEff={focusEff} pick={pick} sel={sel} setSel={setSel} refresh={refresh} />
@@ -178,11 +200,15 @@ function WorkshopComponent({ game, onClose, preselectPart }: { game: Game; onClo
 
           {/* side panel */}
           <div className="min-h-0 overflow-y-auto border-l border-white/10 bg-[#1c1922] p-3">
-            {tab === 'parts' && <PartsTab game={game} pick={pick} setPick={setPick} setPickLocker={setPickLocker} setSel={setSel} refresh={refresh} siteFocus={siteFocus} setSiteFocus={setSiteFocus} edgeMode={edgeMode} />}
+            {/* M5 network diagnostics: compact always-visible section above the tabs. */}
+            <NetworkPanel game={game} media={netMedia} preview={preview} />
+            <div className="mt-2.5">
+              {tab === 'parts' && <PartsTab game={game} pick={pick} setPick={setPick} setPickLocker={setPickLocker} setSel={setSel} refresh={refresh} siteFocus={siteFocus} setSiteFocus={setSiteFocus} edgeMode={edgeMode} />}
 
-            {tab === 'chassis' && <ChassisTab game={game} refresh={refresh} />}
+              {tab === 'chassis' && <ChassisTab game={game} refresh={refresh} />}
 
-            {tab === 'leads' && <LeadsTab game={game} refresh={refresh} onClose={onClose} />}
+              {tab === 'leads' && <LeadsTab game={game} refresh={refresh} onClose={onClose} />}
+            </div>
           </div>
         </div>
 

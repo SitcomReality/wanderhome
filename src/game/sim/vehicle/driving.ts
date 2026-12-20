@@ -9,29 +9,12 @@ import { foragePriority } from './plan';
 import { PARK_SECONDS, WAYPOINT_PARK_SECONDS, park, updatePark } from './rest';
 import { inTownSafeZone } from '../towns';
 import { chooseAngle, giveUp, lineClear, navSteer, pickTradeTown, resetNav } from './navigation';
+import { solveNetworks } from './machines';
 
 export function livePower(g: Game, moving: boolean, dt: number) {
-  let p = 0;
-  const starved: string[] = [];
-  const sun = g.daylight();
-  const wind = g.wind() * g.openness(g.world.terrainAt(g.v.x, g.v.y));
-  for (const e of g.st.cells.values()) {
-    const d = e.def;
-    if (!d.power) continue;
-    if (d.power < 0) { p += d.power; continue; }
-    if (d.solar) { p += d.power * e.power * Math.max(0.1, sun); continue; }
-    if (d.sail) { p += d.power * e.power * wind; continue; }
-    if (d.burns) {
-      const need = d.burns.rate * e.burn * dt * (moving ? 1 : 0.15);
-      if (g.res[d.burns.res] >= need && g.res[d.burns.res] > 0) { g.res[d.burns.res] -= need; p += d.power * e.power; }
-      else starved.push(`${d.name} (${RES_INFO[d.burns.res].name})`);
-      continue;
-    }
-    p += d.power * e.power;
-  }
-  g.starved = starved;
-  g.power = Math.max(0, p);
-  return p;
+  // M5: the machine networks decide traction power, active draws and fuel/heat flow.
+  solveNetworks(g, moving, dt);
+  return g.power;
 }
 
 export function updateVehicle(g: Game, dt: number) {

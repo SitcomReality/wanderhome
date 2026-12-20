@@ -5,15 +5,20 @@ import { HARVEST } from './harvest';
 import { WEAPONS } from './weapons';
 import { DEFENSE } from './defense';
 import { PROCESSING } from './processing';
+import { NETWORK } from './network';
 import { COMFORT } from './comfort';
+
+/** M5 network helper: one port of `media`/`dir` on every footprint cell of all four sides. */
+const onSides = (media: 'power' | 'heat' | 'fuel', dir: 'in' | 'out' | 'bidir') =>
+  (['n', 'e', 's', 'w'] as const).map((side) => ({ media, dir, side }));
 
 /** The cockpit is always present and cannot be removed. */
 export const CORE: ModuleDef[] = [
-  { id: 'cockpit', name: 'Cockpit', cat: 'core', desc: 'The heart of your home. A pedal drive and a trusty pea shooter.', cost: {}, weight: 3, color: '#f4c95d', power: 5, hp: 20, weapon: { kind: 'pea', range: 85, rate: 1.6, dmg: 3 }, stations: [{ id: 'helm', kind: 'helm', x: 0, y: 0, facing: 0 }] },
+  { id: 'cockpit', name: 'Cockpit', cat: 'core', desc: 'The heart of your home. A pedal drive and a trusty pea shooter.', cost: {}, weight: 3, color: '#f4c95d', power: 5, hp: 20, weapon: { kind: 'pea', range: 85, rate: 1.6, dmg: 3 }, stations: [{ id: 'helm', kind: 'helm', x: 0, y: 0, facing: 0 }], ports: onSides('power', 'bidir') },
 ];
 
 /** All vehicle modules. Add a new category file above and spread it in here. */
-export const MODULES: ModuleDef[] = [...CORE, ...POWER, ...CARGO, ...HARVEST, ...WEAPONS, ...DEFENSE, ...PROCESSING, ...COMFORT];
+export const MODULES: ModuleDef[] = [...CORE, ...POWER, ...CARGO, ...HARVEST, ...WEAPONS, ...DEFENSE, ...PROCESSING, ...NETWORK, ...COMFORT];
 
 export const CAT_INFO: Record<ModCat, { name: string; color: string; blurb: string }> = {
   core: { name: 'Core', color: '#f4c95d', blurb: '' },
@@ -24,4 +29,5 @@ export const CAT_INFO: Record<ModCat, { name: string; color: string; blurb: stri
   defense: { name: 'Defense', color: '#5dade2', blurb: 'Hull, healing and deterrents.' },
   process: { name: 'Processing', color: '#1abc9c', blurb: 'Turns raw goods into refined ones while you drive.' },
   comfort: { name: 'Comfort', color: '#ff8fab', blurb: 'More harvest yield & away earnings. Hates noise, loves company.' },
+  network: { name: 'Network', color: '#4fd1c5', blurb: 'Wires, pipes, ducts and tanks. Connect ports to share power, heat and fuel.' },
 };

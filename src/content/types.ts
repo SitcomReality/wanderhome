@@ -112,7 +112,7 @@ export interface LandmarkDef {
 }
 
 // ---------------------------------------------------------------- vehicle parts
-export type ModCat = 'core' | 'power' | 'cargo' | 'harvest' | 'weapon' | 'defense' | 'process' | 'comfort';
+export type ModCat = 'core' | 'power' | 'cargo' | 'harvest' | 'weapon' | 'defense' | 'process' | 'comfort' | 'network';
 export type Tag = 'noisy' | 'hot' | 'cold' | 'edge' | 'quiet';
 export type WeaponKind = 'pea' | 'mg' | 'flame' | 'rocket' | 'tesla' | 'bubble' | 'lob' | 'harpoon' | 'frost';
 export type WeaponEffect = 'burn' | 'slow' | 'poison';
@@ -123,6 +123,17 @@ export const shop = (where: Where, tier: 1 | 2 | 3, price: number): Shop => ({ w
 
 /** Where a part is meant to live on the house: open floor, the hull edge, or a small domestic spot. */
 export type SiteKind = 'floor' | 'exterior' | 'domestic';
+
+// ---------------------------------------------------------------- M5 machine-network annotations
+/** What flows through a machine port: engine power, waste heat, or liquid fuel. */
+export type NetworkMedia = 'power' | 'heat' | 'fuel';
+export type PortDir = 'in' | 'out' | 'bidir';
+export type PortSide = 'n' | 'e' | 's' | 'w';
+/** A machine port on a footprint edge. Omit `cell` to mean every footprint cell on that side. `cell` is footprint-local (unrotated). */
+export interface PortDef { id?: string; media: NetworkMedia; dir: PortDir; side: PortSide; cell?: { x: number; y: number } }
+/** A stored medium buffer; `capacity` is in units of the medium (fuel units / heat units). `initial` is a fill fraction 0..1, default 0. */
+export interface BufferDef { capacity: number; initial?: number }
+export type PowerTier = 'traction' | 'shield' | 'weapon' | 'tool' | 'process' | 'comfort';
 
 export interface ModuleDef {
   id: string; name: string; cat: ModCat; desc: string; cost: Cost; weight: number; color: string;
@@ -150,6 +161,22 @@ export interface ModuleDef {
   stations?: StationDef[];
   /** Visual hints only (roof details, overhang direction, wall material). */
   shell?: ShellHints;
+  // ---- M5 machine-network annotations (all optional; defaults preserve existing content) ----
+  /** Machine ports on the footprint edges (see PortDef). */
+  ports?: PortDef[];
+  buffers?: Partial<Record<'fuel' | 'heat', BufferDef>>;
+  /** Active power draw while doing its job (overrides harvest.power / -power defaults). */
+  powerDraw?: number;
+  /** Power draw while installed but idle (default 0: idle consumers draw nothing). */
+  powerIdle?: number;
+  /** Waste heat output into a heat duct network, heat units per second. */
+  heatOutput?: number;
+  /** Heat-network demand while working, heat units per second. */
+  heatDemand?: number;
+  /** Efficiency 0..1 when network-aware but not coupled to anything (default 0.8). */
+  standalone?: number;
+  /** Optional explicit power priority tier override. */
+  powerTier?: PowerTier;
 }
 
 // ---------------------------------------------------------------- M3 physical annotations (vehicle deck)

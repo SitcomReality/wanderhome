@@ -1,5 +1,6 @@
 import { LOCO, FRAME, ModuleDef, Res } from '../content/index';
-import { cellX, cellY, cellIndex, computeLayout } from './sim/vehicle/layout';
+import { cellX, cellY, computeLayout } from './sim/vehicle/layout';
+import { buildTopology, type NetworkTopology } from './sim/vehicle/network';
 
 export interface Note { text: string; good: boolean }
 export interface CellEff {
@@ -12,6 +13,8 @@ export interface Stats {
   powerMax: number; weight: number; cargoCap: number; maxHp: number; regen: number; comfort: number;
   spikes: number; magnet: number; shield: number; scare: number; solarMul: number; dps: number; light: number; preserve: boolean;
   cells: Map<number, CellEff>; upkeep: Partial<Record<Res, number>>; cellCount: number;
+  /** M5 derived port network topology (pure; also built for Workshop previews). */
+  network: NetworkTopology;
 }
 
 export function computeStats(grid: (string | null)[], gw: number, gh: number, locoId: string, frameId: string, gridRot: Record<number, number> = {}): Stats {
@@ -25,30 +28,33 @@ export function computeStats(grid: (string | null)[], gw: number, gh: number, lo
     // stop the autopilot from gathering anything at all.
     powerMax: 0, weight: frame.wpc * gw * gh + loco.weight, cargoCap: 80, maxHp: 60 + frame.hpc * gw * gh + loco.hp, regen: 0.3 + (frame.rpc ?? 0) * gw * gh,
     comfort: frame.comfort ?? 0, spikes: 0, magnet: 40, shield: 0, scare: 0, solarMul: frame.solarMul ?? 1, dps: 0, light: 0, preserve: false,
-    cells, upkeep: {}, cellCount: gw * gh,
+    cells, upkeep: {}, cellCount: gw * gh, network: buildTopology(layout),
   };
 
   for (const a of layout.anchors) {
     const d = a.def;
     const idx = a.idx, gx = a.x, gy = a.y;
-    // Unique neighbouring parts across the whole footprint (so a 2×1 machine is not
-    // counted as its own neighbour or one neighbour twice).
-    const nbIds = new Set<number>();
-    for (const c of a.cells) {
-      const cx = cellX(c), cy = cellY(c);
-      for (const [nx, ny] of [[cx + 1, cy], [cx - 1, cy], [cx, cy + 1], [cx, cy - 1]] as [number, number][]) {
-        if (nx < 0 || ny < 0 || nx >= gw || ny >= gh) continue;
-        const owner = layout.occupancy.get(cellIndex(nx, ny));
-        if (owner !== undefined && owner !== a.idx) nbIds.add(owner);
+    // M5: the familiar neighbour tags are read as spatial fields with distance decay.
+    // Adjacent anchors still weigh exactly 1 (the M3 baseline); anchors further away
+    // contribute 1 / (1 + 0.75*(gridDistance-1)), so a distant boiler or noisy saw is felt
+    // a little rather than only when touching.
+    const field = { hot: 0, cold: 0, noisy: 0, cozy: 0, plant: 0 };
+    for (const b of layout.anchors) {
+      if (b.idx === a.idx) continue;
+      let best = Infinity;
+      for (const c1 of a.cells) for (const c2 of b.cells) {
+        const d = Math.abs(cellX(c1) - cellX(c2)) + Math.abs(cellY(c1) - cellY(c2));
+        if (d < best) best = d;
       }
+      if (!Number.isFinite(best)) continue;
+      const wgt = best <= 1 ? 1 : 1 / (1 + (best - 1) * 0.75);
+      const t = b.def.tags;
+      if (t?.includes('hot')) field.hot += wgt;
+      if (t?.includes('cold')) field.cold += wgt;
+      if (t?.includes('noisy')) field.noisy += wgt;
+      if ((b.def.comfort ?? 0) > 0) field.cozy += wgt;
+      if (b.def.id === 'plant' || b.def.id === 'hedge') field.plant += wgt;
     }
-    const nb = [...nbIds].map((i) => layout.anchorByIdx.get(i)?.def).filter(Boolean) as ModuleDef[];
-    const count = (fn: (m: ModuleDef) => boolean) => nb.filter(fn).length;
-    const noisyN = count((m) => !!m.tags?.includes('noisy'));
-    const hotN = count((m) => !!m.tags?.includes('hot'));
-    const coldN = count((m) => !!m.tags?.includes('cold'));
-    const cozyN = count((m) => (m.comfort ?? 0) > 0);
-    const plantN = count((m) => m.id === 'plant' || m.id === 'hedge');
     const edge = a.cells.some((c) => {
       const x = cellX(c), y = cellY(c);
       return x === 0 || y === 0 || x === gw - 1 || y === gh - 1;
@@ -65,25 +71,27 @@ export function computeStats(grid: (string | null)[], gw: number, gh: number, lo
     }
     if ((d.comfort ?? 0) > 0) {
       let m = 1;
-      if (cozyN) { m += 0.25 * cozyN; e.notes.push({ text: `Cozy corner: +${25 * cozyN}% (${cozyN} comfy neighbour${cozyN > 1 ? 's' : ''})`, good: true }); }
-      if (hotN && !d.tags?.includes('hot')) { m += 0.2; e.notes.push({ text: 'Toasty warmth: +20%', good: true }); }
-      if (noisyN) { m -= 0.4 * noisyN; e.notes.push({ text: `Racket next door: −${40 * noisyN}%`, good: false }); }
-      if (d.id === 'library' && noisyN) { m = 0; e.notes.push({ text: "Too noisy to read! (no comfort)", good: false }); }
+      if (field.cozy > 0.02) { m += 0.25 * field.cozy; e.notes.push({ text: `Cozy corner: +${Math.round(25 * field.cozy)}% (${Math.max(1, Math.round(field.cozy))} comfy neighbour${field.cozy >= 1.5 ? 's' : ''})`, good: true }); }
+      if (field.hot > 0.02 && !d.tags?.includes('hot')) { const gain = Math.min(1, field.hot); m += 0.2 * gain; e.notes.push({ text: `Toasty warmth: +${Math.round(20 * gain)}%`, good: true }); }
+      if (field.noisy > 0.02) { m -= 0.4 * field.noisy; e.notes.push({ text: `Racket next door: −${Math.round(40 * field.noisy)}%`, good: false }); }
+      if (d.id === 'library' && field.noisy > 0.15) { m *= Math.max(0, 1 - Math.min(1, field.noisy)); e.notes.push({ text: "Too noisy to read! (no comfort)", good: false }); }
       e.mul = d.id === 'library' ? Math.max(0, m) : Math.max(0.2, m);
     }
-    if (d.process?.heatLoving && hotN) { e.rate = Math.min(2, 1 + 0.5 * hotN); e.notes.push({ text: `Shared heat: ${Math.round(e.rate * 100)}% speed`, good: true }); }
-    if (d.weapon && coldN) { e.rate *= 1.25; e.notes.push({ text: 'Coolant nearby: +25% fire rate', good: true }); }
-    if (d.burns && d.tags?.includes('hot') && coldN) { e.burn = 0.7; e.notes.push({ text: 'Cooled: burns 30% less fuel', good: true }); }
-    if (d.id === 'frost' && hotN) { e.power = 1.3; e.notes.push({ text: 'Heat exchange: +30% power', good: true }); }
-    if (d.id === 'hamster' && plantN) { e.power = 1.4; e.notes.push({ text: 'Happy hamster (plants!): +40% power', good: true }); }
+    if (d.process?.heatLoving && field.hot > 0.02) { e.rate = Math.min(2, 1 + 0.5 * field.hot); e.notes.push({ text: `Shared heat: ${Math.round(e.rate * 100)}% speed`, good: true }); }
+    if (d.weapon && field.cold > 0.02) { const gain = Math.min(1, field.cold); e.rate *= 1 + 0.25 * gain; e.notes.push({ text: `Coolant nearby: +${Math.round(25 * gain)}% fire rate`, good: true }); }
+    if (d.burns && d.tags?.includes('hot') && field.cold > 0.02) { const gain = Math.min(1, field.cold); e.burn *= 1 - 0.3 * gain; e.notes.push({ text: `Cooled: burns ${Math.round(30 * gain)}% less fuel`, good: true }); }
+    if (d.id === 'frost' && field.hot > 0.02) { const gain = Math.min(1, field.hot); e.power *= 1 + 0.3 * gain; e.notes.push({ text: `Heat exchange: +${Math.round(30 * gain)}% power`, good: true }); }
+    if (d.id === 'hamster' && field.plant > 0.02) { const gain = Math.min(1, field.plant); e.power *= 1 + 0.4 * gain; e.notes.push({ text: `Happy hamster (plants!): +${Math.round(40 * gain)}% power`, good: true }); }
     if (d.solar && s.solarMul > 1) { e.power *= s.solarMul; e.notes.push({ text: `Glass dome: ×${s.solarMul} sunlight`, good: true }); }
-    if (d.id === 'balloon' && hotN) { e.mul = 1.6; e.notes.push({ text: 'Hot air! +60% lift', good: true }); }
-    if (d.id === 'balloon' && noisyN === 0 && hotN === 0) e.notes.push({ text: 'Tip: put something hot next to it for more lift', good: true });
-    if (d.tags?.includes('noisy') && cozyN) e.notes.push({ text: 'Noisy: bothering comfy neighbours', good: false });
+    if (d.id === 'balloon' && field.hot > 0.02) { const gain = Math.min(1, field.hot); e.mul *= 1 + 0.6 * gain; e.notes.push({ text: `Hot air! +${Math.round(60 * gain)}% lift`, good: true }); }
+    if (d.id === 'balloon' && field.noisy < 0.05 && field.hot < 0.05) e.notes.push({ text: 'Tip: put something hot next to it for more lift', good: true });
+    if (d.tags?.includes('noisy') && field.cozy > 0.15) e.notes.push({ text: 'Noisy: bothering comfy neighbours', good: false });
 
     cells.set(idx, e);
     s.weight += d.weight < 0 ? d.weight * e.mul : d.weight;
-    if (d.power) s.powerMax += d.power > 0 ? d.power * e.power : d.power;
+    // M5: negative legacy power values are active consumer draws handled by the network
+    // summary; the displayed nominal supply is the sum of producers only.
+    if (d.power && d.power > 0) s.powerMax += d.power * e.power;
     if (d.cargo) s.cargoCap += d.cargo;
     if (d.hp) s.maxHp += d.hp > 0 && d.tags?.includes('edge') ? d.hp * e.mul : d.hp;
     if (d.regen) s.regen += d.regen;

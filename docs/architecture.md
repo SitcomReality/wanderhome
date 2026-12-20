@@ -73,6 +73,23 @@ graph plus jump arcs onto scored perches; its transient position/state is not sa
 blocked driver route sets `lastPlaceError` (shown in the Workshop) and logs a readable line;
 `sim/inhabitants.ts` occasionally narrates real driver/cat state.
 
+Machine parts carry optional `ports` (power/heat/fuel, in/out/bidir, on a footprint side),
+`buffers` (stored fuel/heat), active `powerDraw`/`heatDemand`/`heatOutput` and a standalone
+efficiency. `sim/vehicle/network.ts` builds the pure per-medium topology (auto-coupling of
+compatible facing ports across cell boundaries, and wire/pipe/duct conduits) and is cached in
+`Stats.network`; `sim/vehicle/machines.ts` runs once per tick and fills the transient
+`Game.network` summary: per-component supply/demand, throttling, bottlenecks, storage and
+per-part status/factors. Power keeps a helm reserve first, then allocates shields, weapons,
+tools, processors and comfort in priority order, returning surplus to traction; heat and
+fuel throttle proportionally. Fuel buffers live in `Game.mediaBuffers` and persist in the
+run save (v11); topology and throttle state re-derive on load. Stored fuel can be built by a
+connected distiller, held by a tank, and burned by a connected combustion engine; an
+unconnected network-aware consumer keeps working at its standalone baseline. A once-only
+completion flourish is guarded by `Game.networkSeen` (persisted) and never runs on the title
+preview. The old `hot`/`cold`/`noisy` adjacency tags are now also spatial fields with distance
+decay in `computeStats` (adjacent anchors still weigh 1, so the familiar Workshop notes and
+values remain the baseline while a distant boiler or saw is felt more softly).
+
 Lighting is driven by the visual `skyState`: a flat ambient `multiply` fill
 (skipped near noon when there are no lights), additive cached glow pools from a bounded
 light list, additive dual headlight cones built on the reusable beam mask and cut by
@@ -141,6 +158,8 @@ src/
         edges.ts                boundary edge placement/removal and access checks
         nav.ts                  derived fine navigation grid, cached A*, circle collision/sliding
         stations.ts             station spots derived from part content + driver goal shape
+        network.ts              pure machine-port topology (auto-coupling, components, buffers)
+        machines.ts             per-tick power/heat/fuel solve, allocation, summaries, flourish
         workshop.ts             place/move/rotate/unfit/salvage parts, edge checks, relocation
         workOrder.ts            town work orders: quote missing materials, atomic buy-and-fit
       cat.ts                    the deck cat agent: walking, jumps, perch scoring, rest modes
@@ -229,6 +248,7 @@ test/                       browser scenarios; see docs/testing.md
   home-life.mjs             cutaway driver vignettes
   home-physics.mjs          footprints, walls/door, driver path, cat perch/jump (M3/M4 notes)
   inhabitants.mjs           M4 driver collision/helm/door, cat walk+jump/perch loss, narrative
+  factory-network.mjs       M5 auto-coupling/conduits, power priority, heat/fuel chains, offline, save
   parts.mjs                 workshop catalogue search, recents and site-aware fitting
   world-life.mjs            town variety, celebration/reputation and journey strip
   world-health.mjs          terrain/town/road/errand/mover regressions

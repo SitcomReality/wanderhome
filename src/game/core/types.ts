@@ -28,8 +28,8 @@ export interface Beam { x1: number; y1: number; x2: number; y2: number; life: nu
 export interface Bolt { pts: number[]; life: number }
 export interface Cloud { x: number; y: number; parts: { dx: number; dy: number; r: number }[]; speed: number; canvas?: HTMLCanvasElement }
 export interface LogMsg { id: number; t: number; msg: string; color: string }
-export interface WeaponState { idx: number; def: ModuleDef; cd: number; angle: number; recoil: number; range: number; rate: number; dry: boolean }
-export interface HarvState { idx: number; def: ModuleDef; cd: number; range: number }
+export interface WeaponState { idx: number; def: ModuleDef; cd: number; angle: number; recoil: number; range: number; rate: number; dry: boolean; /** M5: has a target this tick (active power draw). */ active: boolean }
+export interface HarvState { idx: number; def: ModuleDef; cd: number; range: number; /** M5: has work this tick (active power draw). */ active: boolean }
 export interface ProcState { idx: number; def: ModuleDef; t: number; rate: number }
 export interface KnownTown { name: string; x: number; y: number; biome: Terrain; sell: Record<Res, number>; t: number; stock: string[]; tier?: 'hamlet' | 'village' | 'town' | 'city'; pop?: number }
 

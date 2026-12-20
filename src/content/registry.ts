@@ -143,6 +143,12 @@ export function validate() {
   const ROOF_DETAILS = ['chimney', 'mast', 'balloon', 'flag', 'vent'];
   const OVERHANGS = ['front', 'rear', 'left', 'right'];
   const WALL_MATERIALS = ['timber', 'weave', 'rivets', 'glass', 'bone', 'leaf', 'iron'];
+  // M5 machine networks
+  const MEDIA = ['power', 'heat', 'fuel'];
+  const PORT_DIRS = ['in', 'out', 'bidir'];
+  const PORT_SIDES = ['n', 'e', 's', 'w'];
+  const POWER_TIERS = ['traction', 'shield', 'weapon', 'tool', 'process', 'comfort'];
+  const BUFFER_KEYS = ['fuel', 'heat'];
   // footprint in cells, with defaults; also used to bounds-check stations/perches
   const footprintOf = (m: ModuleDef) => m.footprint ?? { w: 1, h: 1 };
   const checkFootprint = (m: ModuleDef, at: string) => {
@@ -184,6 +190,38 @@ export function validate() {
       for (const r of m.shell.roofDetails ?? []) if (!ROOF_DETAILS.includes(r)) warn(`part ${m.id}: unknown roofDetail "${r}"`);
       if (m.shell.overhang && !OVERHANGS.includes(m.shell.overhang)) warn(`part ${m.id}: unknown overhang "${m.shell.overhang}"`);
       if (m.shell.wall && !WALL_MATERIALS.includes(m.shell.wall)) warn(`part ${m.id}: unknown wall material "${m.shell.wall}"`);
+    }
+    // M5 machine-network annotations (warn only, never throw)
+    const nonNeg = (v: number | undefined, what: string) => {
+      if (v === undefined) return;
+      if (!Number.isFinite(v) || v < 0) warn(`part ${m.id}: ${what} must be a finite number >= 0 (got ${v})`);
+    };
+    nonNeg(m.powerDraw, 'powerDraw'); nonNeg(m.powerIdle, 'powerIdle');
+    nonNeg(m.heatOutput, 'heatOutput'); nonNeg(m.heatDemand, 'heatDemand');
+    if (m.standalone !== undefined && (!Number.isFinite(m.standalone) || m.standalone < 0 || m.standalone > 1))
+      warn(`part ${m.id}: standalone must be a number 0..1 (got ${m.standalone})`);
+    if (m.powerTier !== undefined && !POWER_TIERS.includes(m.powerTier)) warn(`part ${m.id}: unknown powerTier "${m.powerTier}"`);
+    const seenPorts = new Set<string>();
+    for (const p of m.ports ?? []) {
+      const at = `part ${m.id} port${p.id ? ` "${p.id}"` : ''}`;
+      if (!MEDIA.includes(p.media)) warn(`${at}: unknown media "${p.media}"`);
+      if (!PORT_DIRS.includes(p.dir)) warn(`${at}: unknown dir "${p.dir}"`);
+      if (!PORT_SIDES.includes(p.side)) warn(`${at}: unknown side "${p.side}"`);
+      if (p.id) {
+        if (seenPorts.has(p.id)) warn(`part ${m.id}: duplicate port id "${p.id}"`);
+        seenPorts.add(p.id);
+      }
+      if (p.cell && f) insideFootprint(p.cell.x, p.cell.y, f, at);
+    }
+    for (const key of Object.keys(m.buffers ?? {}) as ('fuel' | 'heat')[]) {
+      if (!BUFFER_KEYS.includes(key)) { warn(`part ${m.id}: unknown buffer "${key}"`); continue; }
+      const b = m.buffers![key];
+      if (!b || typeof b.capacity !== 'number' || !Number.isFinite(b.capacity) || b.capacity <= 0) {
+        warn(`part ${m.id}: buffer "${key}" capacity must be a finite positive number`);
+        continue;
+      }
+      if (b.initial !== undefined && (!Number.isFinite(b.initial) || b.initial < 0 || b.initial > 1))
+        warn(`part ${m.id}: buffer "${key}" initial must be a number 0..1 (got ${b.initial})`);
     }
   }
   // edge items

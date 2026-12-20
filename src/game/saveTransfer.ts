@@ -3,7 +3,7 @@
 import { Game, SAVE_KEY } from './engine';
 import { meta, normalizeMeta, saveMeta, META_KEY } from './family/meta';
 
-export const SAVE_VERSION = 10;
+export const SAVE_VERSION = 11;
 const BACKUP_KEY = 'wanderhaus-backup-before-import';
 
 /** Bring an old run save up to the current version. Unknown fields are preserved. */
@@ -37,6 +37,10 @@ export function migrateRunSave(s: any): any {
   if (v < 9) {
     out.townRep = out.townRep ?? {};
     out.journey = out.journey ?? [];
+  }
+  if (v < 11) {
+    out.mediaBuffers = out.mediaBuffers ?? {};
+    out.networkSeen = out.networkSeen ?? [];
   }
   out.v = SAVE_VERSION;
   return out;

@@ -8,6 +8,7 @@ import { WEAPON_ART } from './weapons';
 import { DEFENSE_ART } from './defense';
 import { PROCESSING_ART } from './processing';
 import { COMFORT_ART } from './comfort';
+import { NETWORK_ART } from './network';
 
 export type { PartArtFn, PartOpts } from './types';
-export const PART_ART: Record<string, PartArtFn> = { ...CORE_ART, ...POWER_ART, ...CARGO_ART, ...HARVEST_ART, ...WEAPON_ART, ...DEFENSE_ART, ...PROCESSING_ART, ...COMFORT_ART };
+export const PART_ART: Record<string, PartArtFn> = { ...CORE_ART, ...POWER_ART, ...CARGO_ART, ...HARVEST_ART, ...WEAPON_ART, ...DEFENSE_ART, ...PROCESSING_ART, ...COMFORT_ART, ...NETWORK_ART };

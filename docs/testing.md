@@ -81,7 +81,7 @@ export default async function ({ page, assert, screenshot, log }) {
 See `test/firsts.mjs`, `test/planner.mjs`, `test/park.mjs`, `test/settlements.mjs`,
 `test/settlement-save.mjs`, `test/settlements-visual.mjs`, `test/workorder.mjs`,
 `test/palette.mjs`, `test/locker.mjs`, `test/journal.mjs`, `test/home.mjs`,
-`test/home-life.mjs`, `test/home-physics.mjs`, `test/inhabitants.mjs`, `test/parts.mjs`, `test/world-life.mjs`, `test/world-health.mjs`,
+`test/home-life.mjs`, `test/home-physics.mjs`, `test/inhabitants.mjs`, `test/factory-network.mjs`, `test/parts.mjs`, `test/world-life.mjs`, `test/world-health.mjs`,
 `test/visual-lighting.mjs` (M1 windows, clouds and lighting mood captures) and
 `test/visual-shadows.mjs` (M2 shadows, Y-sort and headlight captures) for
 working versions:
@@ -102,6 +102,7 @@ $V run --scenario test/home.mjs
 $V run --scenario test/home-life.mjs
 $V run --scenario test/home-physics.mjs
 $V run --scenario test/inhabitants.mjs
+$V run --scenario test/factory-network.mjs
 $V run --scenario test/parts.mjs
 $V run --scenario test/world-life.mjs
 $V run --scenario test/world-health.mjs
@@ -142,12 +143,18 @@ journal filters/sort/grouping/pin/hide, remembered panel state and Supplies chip
 `test/home-life.mjs` covers the cutaway driver vignette (now parked, since the driver keeps
 the helm while autopilot is steering). `test/home-physics.mjs` covers M3
 footprint/rotation/occupancy, edge blocking and doorways, reachability and last-door guards,
-driver relocation, the closed-roof/cutaway caravan prototype and a v10 save round-trip.
+driver relocation, the closed-roof/cutaway caravan prototype and a v11 save round-trip.
 `test/inhabitants.mjs` is the M4 acceptance scenario: direct-control sliding against a vault,
 the driver walking around it to the helm under autopilot, door-only exit/entry, a blocked
 route's readable journal line and Workshop warning, the cat walking then jumping onto a
 perch without teleporting, its `!` hop when the perch is removed, state-derived narrative
-lines and a cutaway occlusion screenshot. `test/parts.mjs` covers catalogue
+lines and a cutaway occlusion screenshot. `test/factory-network.mjs` is the M5 acceptance
+scenario: auto-coupled and wire-bridged power, the helm/shield/processor priority ladder and
+throttle, an 80% standalone processor, a boiler serving two smelters throttled to 8/12 with
+the boiler named as bottleneck and fixed by a hearth, a distiller → tank → combustion-engine
+chain that names its starved/full-tank bottlenecks and raises power/travel, sampled-rate
+offline buffer credit with no double credit, the read-only title preview, and a v11 save
+round-trip of stored fuel and flourish guards. `test/parts.mjs` covers catalogue
 search, recents and site-aware fitting. `test/world-life.mjs` covers varied starting
 prosperity, the first-visit celebration/road reputation and the journey strip.
 
