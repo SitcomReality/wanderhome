@@ -197,7 +197,8 @@ export function installPart(g: Game, idx: number, id: string, rot: number = 0) {
 /** Free removal of a fitted part back to the locker. Never auto-sold, no refund. */
 export function unfitModule(g: Game, idx: number) {
   const id = g.grid[idx];
-  if (!id || id === 'cockpit') return false;
+  if (!id) { g.lastPlaceError = 'Nothing is fitted there.'; return false; }
+  if (id === 'cockpit') { g.lastPlaceError = 'The cockpit is the heart of the home and cannot be removed.'; return false; }
   if (id === 'door' && doorCount(g) <= 1) {
     g.lastPlaceError = 'Every home needs a door. Fit another door before removing this one.';
     return false;
@@ -224,7 +225,8 @@ export function salvageYield(id: string): Cost {
 /** Deliberate salvage of a fitted part: refunds half its build cost to the hold. */
 export function salvageModule(g: Game, idx: number) {
   const id = g.grid[idx];
-  if (!id || id === 'cockpit') return false;
+  if (!id) { g.lastPlaceError = 'Nothing is fitted there to salvage.'; return false; }
+  if (id === 'cockpit') { g.lastPlaceError = 'The cockpit cannot be salvaged; it is the heart of the home.'; return false; }
   if (id === 'door' && doorCount(g) <= 1) {
     g.lastPlaceError = 'Every home needs a door. Fit another door before salvaging this one.';
     return false;
@@ -240,9 +242,9 @@ export function salvageModule(g: Game, idx: number) {
 
 /** Salvage one copy of a part straight from the locker for half its build cost. */
 export function salvageLockerPart(g: Game, id: string) {
-  if ((g.locker[id] ?? 0) <= 0) return false;
+  if ((g.locker[id] ?? 0) <= 0) { g.lastPlaceError = 'That part is not in the locker.'; return false; }
   const d = MOD[id];
-  if (!d) return false;
+  if (!d) { g.lastPlaceError = 'Unknown part.'; return false; }
   g.refund(MOD[id].cost, 0.5);
   g.locker[id]--;
   if (g.locker[id] <= 0) {
@@ -384,6 +386,7 @@ export function expand(g: Game, dir: 'w' | 'h') {
     completeGoal(g, 'alcove');
   } else g.gridH++;
   g.computeStats();
+  g.relocateDriver();
   sfx('buy');
   g.addLog(`Chassis expanded to ${g.gridW}×${g.gridH}!`, '#2ecc71');
   completeGoal(g, 'expand');
@@ -410,6 +413,7 @@ export function expandAlcove(g: Game) {
   g.grid[g.cellIndex(0, 0)] = 'window';
   g.gridFrom[g.cellIndex(0, 0)] = 'crafted';
   g.computeStats();
+  g.relocateDriver();
   sfx('buy');
   g.addLog(`🪟 The rear wall moves back — a cozy ${g.gridW}×${g.gridH} alcove, and a second window lights the road.`, '#ffd166');
   // The alcove completes both the alcove plan and any generic chassis-expansion plan.

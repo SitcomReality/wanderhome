@@ -176,22 +176,32 @@ export function nearestWalkable(layout: Layout, from: number): number | null {
   return best;
 }
 
+/**
+ * Map a footprint-local cell (or fractional point in a cell) to its active cell after the
+ * part's quarter-turn rotation about the footprint centre. Shared by stations, perches and
+ * anything else authored in the part's unrotated frame.
+ */
+export function anchorLocalCell(a: PartAnchor, lx: number, ly: number): number {
+  const base = a.def.footprint ?? { w: 1, h: 1 };
+  const u0 = lx + 0.5 - base.w / 2;
+  const v0 = ly + 0.5 - base.h / 2;
+  let u = u0, v = v0;
+  for (let i = 0; i < a.rot; i++) { const nu = -v; v = u; u = nu; }
+  const rx = Math.floor(a.fp.w / 2 + u);
+  const ry = Math.floor(a.fp.h / 2 + v);
+  const x = a.x + Math.max(0, Math.min(a.fp.w - 1, rx));
+  const y = a.y + Math.max(0, Math.min(a.fp.h - 1, ry));
+  return cellIndex(x, y);
+}
+
 /** Active cells where a part-specific station kind sits. Handles rotation around the footprint centre. */
 export function stationCells(layout: Layout, kind: string): number[] {
   const out: number[] = [];
   for (const a of layout.anchors) {
-    const base = a.def.footprint ?? { w: 1, h: 1 };
-    for (const s of a.def.stations ?? []) {
+    for (let i = 0; i < (a.def.stations ?? []).length; i++) {
+      const s = a.def.stations![i];
       if (s.kind !== kind) continue;
-      const u0 = s.x + 0.5 - base.w / 2;
-      const v0 = s.y + 0.5 - base.h / 2;
-      let u = u0, v = v0;
-      for (let i = 0; i < a.rot; i++) { const nu = -v; v = u; u = nu; }
-      const rx = Math.floor(a.fp.w / 2 + u);
-      const ry = Math.floor(a.fp.h / 2 + v);
-      const x = a.x + Math.max(0, Math.min(a.fp.w - 1, rx));
-      const y = a.y + Math.max(0, Math.min(a.fp.h - 1, ry));
-      out.push(cellIndex(x, y));
+      out.push(anchorLocalCell(a, s.x, s.y));
     }
   }
   return Array.from(new Set(out));

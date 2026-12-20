@@ -3,6 +3,7 @@ import type { Game } from '../../engine';
 import { sfx } from '../../sfx';
 import { ResNode } from '../../world/world';
 import { resetNav, walkableNear } from './navigation';
+import { doorExteriorWorld } from '../avatar';
 
 export function keyDown(g: Game, k: string) {
   k = k.toLowerCase();
@@ -26,6 +27,9 @@ export function toggleManual(g: Game) {
   g.parked = false; g.parkUntil = 0;
   g.manual = !g.manual;
   g.waypoint = null; g.tradeRun = null;
+  g.av.exitReq = false;
+  // On release, let the driver linger at the helm a moment before wandering off to a station.
+  if (!g.manual) g.av.idleT = 2.5 + Math.random() * 2;
   g.addLog(g.manual ? '🕹️ You took the wheel. (WASD to drive, +25% speed, T to release)' : 'Autopilot engaged.', '#7fd1e8');
 }
 
@@ -65,8 +69,15 @@ export function click(g: Game, sx: number, sy: number, W: number, H: number) {
     // action; waypoints use the right mouse button so a focus click cannot redirect the house.
     if (Math.abs(lp.x) < g.hw + 2 && Math.abs(lp.y) < g.hh + 2) g.exitVehicle();
   } else {
+    // Clicking the house means "go in": walk to the door and use it, never slip through the hull.
+    const gate = Math.abs(lp.x) < g.hw + 4 && Math.abs(lp.y) < g.hh + 4 ? doorExteriorWorld(g) : null;
+    if (gate) {
+      g.av.tx = gate.x; g.av.ty = gate.y; g.av.hasTarget = true; g.av.enterOnArrive = true; g.av.returning = false;
+      g.burst(gate.x, gate.y, 4, ['#fff'], 20, 0.3, 1);
+      return;
+    }
     g.av.tx = wx; g.av.ty = wy; g.av.hasTarget = true; g.av.returning = false;
-    g.av.enterOnArrive = Math.abs(lp.x) < g.hw + 4 && Math.abs(lp.y) < g.hh + 4;
+    g.av.enterOnArrive = false;
     g.burst(wx, wy, 4, ['#fff'], 20, 0.3, 1);
   }
 }

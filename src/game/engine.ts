@@ -37,6 +37,10 @@ import * as Persistence from './sim/persistence';
 import * as Minimap from './render/minimap';
 import * as VehicleRender from './render/vehicleRender';
 import * as WorldRender from './render/worldRender';
+import { buildNav, canStand, nearestStandPoint, type NavGrid } from './sim/vehicle/nav';
+import type { DriverGoal } from './sim/vehicle/stations';
+import { createCatState, updateCat, type CatState } from './sim/cat';
+import * as Inhabitants from './sim/inhabitants';
 
 // Re-exported so UI code can keep importing these from the engine entrypoint.
 export { CELL, SAVE_KEY, nominalSpeed } from './core/constants';
@@ -75,6 +79,17 @@ export class Game {
   edgeLayer: EdgePlacement[] = [];
   /** Transient layout cache (derived; never trusted from the save). */
   layoutCache: Layout | null = null;
+  /** Monotonic counter bumped whenever the derived layout is rebuilt (nav/path caches key off it). */
+  layoutRev = 0;
+  /** Cached fine driver-navigation grid (transient, keyed by navRev = layoutRev). */
+  navCache: NavGrid | null = null;
+  navRev = -1;
+  /** Current transient driver objective; null while wandering/direct-controlled. */
+  driverGoal: DriverGoal | null = null;
+  /** Bumped when the driver's route is blocked, so an open Workshop can surface the warning. */
+  navWarnSeq = 0;
+  /** The deck cat agent. Transient; identity comes from meta.cat and position is not saved. */
+  cat: CatState = createCatState();
   /** Transient: last placement/move refusal reason (not saved). */
   lastPlaceError: string | null = null;
   /** Roof mode preference: 'auto' | 'closed' | 'cutaway'. */
@@ -86,7 +101,14 @@ export class Game {
   towns: Record<string, KnownTown> = {};
   unreachable: Record<string, number> = {};
   v = { x: 0, y: 0, angle: 0, speed: 0, hp: 80, flash: 0, disabledT: 0, invulnT: 0, shieldT: 0 };
-  av = { inside: true, lx: 0, ly: 0, x: 0, y: 0, hp: 30, maxHp: 30, tx: 0, ty: 0, hasTarget: false, enterOnArrive: false, facing: 0, walk: 0, flash: 0, stunT: 0, exitCd: 0, idleT: 0, swingCd: 0, slingCd: 0, harvCd: 0, returning: false, sitting: false, vignette: '', idleSit: false, idleMood: '' };
+  av = {
+    inside: true, lx: 0, ly: 0, x: 0, y: 0, hp: 30, maxHp: 30, tx: 0, ty: 0, hasTarget: false, enterOnArrive: false,
+    facing: 0, walk: 0, flash: 0, stunT: 0, exitCd: 0, idleT: 0, swingCd: 0, slingCd: 0, harvCd: 0,
+    returning: false, sitting: false, vignette: '', idleSit: false, idleMood: '',
+    // M4 driver agent state (transient; not saved)
+    path: null as { x: number; y: number }[] | null, pathI: 0, pathRev: -1, exitReq: false,
+    blockLogT: -99, badGoalKey: '', badGoalRev: -1,
+  };
   mobs: Mob[] = []; pickups: Pickup[] = []; particles: Particle[] = []; projectiles: Projectile[] = [];
   popups: Popup[] = []; beams: Beam[] = []; bolts: Bolt[] = []; clouds: Cloud[] = [];
   cam = { x: 0, y: 0, zoom: 3 };
@@ -330,9 +352,19 @@ export class Game {
   /** Recompute (and cache) the derived layout from grid + gridRot + edgeLayer. */
   recomputeLayout() {
     this.layoutCache = computeLayout(this.grid, this.gridRot, this.gridW, this.gridH, this.edgeLayer);
+    this.layoutRev++;
     return this.layoutCache;
   }
   get layout(): Layout | null { return this.layoutCache; }
+
+  /** Cached fine nav grid for the driver; rebuilt only when the layout revision changes. */
+  getNav(): NavGrid {
+    if (!this.navCache || this.navRev !== this.layoutRev) {
+      this.navCache = buildNav(this.layoutCache ?? this.recomputeLayout(), this.edgeLayer);
+      this.navRev = this.layoutRev;
+    }
+    return this.navCache;
+  }
 
   /** Current grid cell of the driver while inside, or null. */
   driverCell(): number | null {
@@ -345,13 +377,26 @@ export class Game {
     if (!this.av.inside) return false;
     const layout = this.layoutCache ?? this.recomputeLayout();
     const cell = this.driverCell();
-    if (cell !== null && walkableCell(layout, cell)) return false;
-    const target = nearestWalkable(layout, cell ?? cellIndex(0, 0));
-    if (target === null) return false;
-    const p = this.cellLocal(target);
-    this.av.lx = p.x; this.av.ly = p.y;
-    this.av.tx = p.x; this.av.ty = p.y;
+    const onWalkableCell = cell !== null && walkableCell(layout, cell);
+    // Coarse cell alone is not enough once walls/solids are near: the collision body is a
+    // disc, so a newly fitted wall on the driver's boundary can overlap them mid-stride.
+    if (onWalkableCell && canStand(this.getNav(), this.av.lx, this.av.ly)) return false;
+    let nx: number, ny: number;
+    const stand = nearestStandPoint(this.getNav(), this.av.lx, this.av.ly);
+    if (stand) { nx = stand.x; ny = stand.y; }
+    else {
+      const target = nearestWalkable(layout, cell ?? cellIndex(0, 0));
+      if (target === null) return false;
+      const p = this.cellLocal(target);
+      nx = p.x; ny = p.y;
+    }
+    this.av.lx = nx; this.av.ly = ny;
+    this.av.tx = nx; this.av.ty = ny;
     this.av.sitting = false; this.av.vignette = ''; this.av.idleSit = false; this.av.idleMood = '';
+    // The old objective/path may now be invalid; let the driver re-plan from the new spot.
+    this.driverGoal = null;
+    this.av.path = null; this.av.pathI = 0; this.av.pathRev = -1; this.av.exitReq = false;
+    this.addLog('🧍 The driver steps aside as the deck shifts.', '#7fd1e8');
     return true;
   }
 
@@ -388,6 +433,7 @@ export class Game {
 
     Driving.updateVehicle(this, dt);
     Avatar.updateAvatar(this, dt);
+    updateCat(this, this.cat, dt);
     Harvest.updateHarvest(this, dt);
     Weapons.updateWeapons(this, dt);
     Critters.updateMobs(this, dt);
@@ -400,6 +446,7 @@ export class Game {
     Towns.updateDock(this, dt);
     Effects.updateFx(this, dt);
     Effects.updateCamera(this, dt);
+    Inhabitants.updateInhabitants(this, dt);
     if (this.legacyOn) legacyTick(this, dt);
   }
 

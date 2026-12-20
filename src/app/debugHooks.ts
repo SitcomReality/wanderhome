@@ -10,9 +10,10 @@ import { spriteCacheStats } from '../game/art/spriteCache';
 import { lightingLayerInfo, lightingDebug, lightingLightList, lightingTiming, resetLightingTiming } from '../game/render/lighting';
 import { shadowTiming, resetShadowTiming } from '../game/render/shadows';
 import { setHeadlightDebug, headlightDebugState } from '../game/render/headlights';
-import { checkAccess, reachableCells, stationCells, computeLayout } from '../game/sim/vehicle/layout';
+import { checkAccess, reachableCells, stationCells, computeLayout, localToCell } from '../game/sim/vehicle/layout';
 import { meta, saveMeta } from '../game/family/meta';
 import { chunkBakeStats } from '../game/world/world';
+import { forceNarrative } from '../game/sim/inhabitants';
 
 const RING = 240;
 const workMs = new Float64Array(RING);
@@ -80,6 +81,33 @@ export function installDebugHooks(gameRef: { current: Game | null }): void {
     /** M3 layout/reachability probe. */
     layoutProbe: () => { const g = gameRef.current; if (!g) return null; const l = g.layoutCache ?? g.recomputeLayout(); const dc = g.driverCell(); return { driverCell: dc, reach: dc === null ? [] : [...reachableCells(l, dc)], doors: stationCells(l, 'door'), helms: stationCells(l, 'helm'), access: checkAccess(l, dc, g.av.inside), blockedEdges: [...l.blockedEdges], overlaps: l.overlaps }; },
     layoutProbeEdge: (id: string, cell: number, side: 'e' | 's') => { const g = gameRef.current; if (!g) return null; const l = computeLayout(g.grid, g.gridRot, g.gridW, g.gridH, [...g.edgeLayer, { id, cell, side }]); const dc = g.driverCell(); return { access: checkAccess(l, dc, g.av.inside), blockedEdges: [...l.blockedEdges], reach: dc === null ? [] : [...reachableCells(l, dc)] }; },
+    /** M4 driver probe: position, current goal, path and pose. */
+    driverProbe: () => {
+      const g = gameRef.current; if (!g) return null;
+      const a = g.av;
+      return {
+        inside: a.inside, cell: g.driverCell(), lx: a.lx, ly: a.ly, x: a.x, y: a.y,
+        sitting: a.sitting, vignette: a.vignette, exitReq: a.exitReq, walk: a.walk,
+        goal: g.driverGoal ? { ...g.driverGoal } : null,
+        pathLen: a.path ? a.path.length : 0, pathI: a.pathI, pathRev: a.pathRev,
+        parked: g.parked, manual: g.manual, layoutRev: g.layoutRev,
+      };
+    },
+    /** M4 cat probe: position, pose, perch and jump state. */
+    catProbe: () => {
+      const g = gameRef.current; if (!g) return null;
+      const c = g.cat;
+      return {
+        ready: c.ready, x: c.x, y: c.y, z: c.z, facing: c.facing, mode: c.mode, modeT: c.modeT,
+        onPerch: c.onPerch, perchAnchor: c.perchAnchor, perchCell: c.perchCell,
+        alertT: c.alertT, bubble: c.bubble, bubbleT: c.bubbleT, layoutRev: c.layoutRev,
+        pathLen: c.path ? c.path.length : 0, pathI: c.pathI,
+        pending: c.pendingPerch ? { anchor: c.pendingPerch.anchor, cell: c.pendingPerch.cell } : null,
+        jumping: !!c.jump, cell: localToCell(c.x, c.y, g.gridW, g.gridH),
+      };
+    },
+    /** Debug-only: ask the narrative layer for one state-derived line (logs it). */
+    narrativeNow: () => { const g = gameRef.current; return g ? forceNarrative(g) : null; },
     chunkBakeStats,
     /** Snapshot copy of the visual sky model (skyState itself returns a shared object). */
     skyAt: (t: number): SkyState => {

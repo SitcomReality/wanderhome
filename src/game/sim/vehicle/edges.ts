@@ -72,6 +72,7 @@ export function placeEdge(g: Game, id: string, cell: number, side: 'e' | 's'): b
   if (Object.keys(cost).length) g.pay(cost);
   g.edgeLayer = proposed;
   g.recomputeLayout();
+  g.relocateDriver();
   g.lastPlaceError = null;
   return true;
 }

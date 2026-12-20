@@ -65,7 +65,13 @@ footprints/coverage/occupancy/walkability are derived in `sim/vehicle/layout.ts`
 boundary items live in `edgeLayer` and can block crossing while leaving the cell usable.
 Placement validates that the driver, helm and at least one door stay connected, returns
 conflicting saved footprints to the locker on load, and relocates a driver whose cell
-becomes solid.
+becomes solid. The driver and cat are stateful agents: `layoutRev` invalidates the fine
+`nav.ts` grid and driver A* paths; the driver walks to content-defined stations
+(`sim/vehicle/stations.ts`) and to the helm whenever the house is steering, and enters/exits
+only through the door. The cat (`sim/cat.ts`, identity from `meta.cat`) uses the coarse deck
+graph plus jump arcs onto scored perches; its transient position/state is not saved. A
+blocked driver route sets `lastPlaceError` (shown in the Workshop) and logs a readable line;
+`sim/inhabitants.ts` occasionally narrates real driver/cat state.
 
 Lighting is driven by the visual `skyState`: a flat ambient `multiply` fill
 (skipped near noon when there are no lights), additive cached glow pools from a bounded
@@ -133,8 +139,12 @@ src/
         input.ts                keys, clicks, waypoints, zoom
         layout.ts               footprints, rotations, coverage/occupancy, walk/reachability and edge blocking
         edges.ts                boundary edge placement/removal and access checks
+        nav.ts                  derived fine navigation grid, cached A*, circle collision/sliding
+        stations.ts             station spots derived from part content + driver goal shape
         workshop.ts             place/move/rotate/unfit/salvage parts, edge checks, relocation
         workOrder.ts            town work orders: quote missing materials, atomic buy-and-fit
+      cat.ts                    the deck cat agent: walking, jumps, perch scoring, rest modes
+      inhabitants.ts            occasional journal lines drawn from real driver/cat state
       residents/                settlement life, split by capability
         roster.ts               town rosters, spawning and resident creation
         routines.ts             daily schedules, errands and trait reactions
@@ -146,7 +156,7 @@ src/
         memory.ts               day phase, town memory and bonds
         constants.ts            speeds, ranges, role patterns and activity lines
         index.ts                public resident API
-      avatar.ts                 walking inside/outside the house, authored idle vignettes
+      avatar.ts                 driver agent: collision walking, A* errands, stations, helm, door enter/exit
       harvest.ts                hitting nodes, pickups, processing
       weapons.ts                firing, damage, explosions
       critters.ts               mob spawning and AI
@@ -217,6 +227,8 @@ test/                       browser scenarios; see docs/testing.md
   journal.mjs               journal filters/sort/group/pin-hide, intel and panel prefs
   home.mjs                  site kinds, furnished starter and rear alcove
   home-life.mjs             cutaway driver vignettes
+  home-physics.mjs          footprints, walls/door, driver path, cat perch/jump (M3/M4 notes)
+  inhabitants.mjs           M4 driver collision/helm/door, cat walk+jump/perch loss, narrative
   parts.mjs                 workshop catalogue search, recents and site-aware fitting
   world-life.mjs            town variety, celebration/reputation and journey strip
   world-health.mjs          terrain/town/road/errand/mover regressions

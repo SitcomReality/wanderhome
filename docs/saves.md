@@ -59,6 +59,10 @@ discard player data.
   overlapping/out-of-deck saved footprints are returned to the locker instead of crashing.
   `roofMode` is the panel preference (`auto`/`closed`/`cutaway`). Keep that defensive
   behaviour: a damaged current save should degrade, not crash.
+- The driver/cat agent state (goals, paths, tool timers, cat position/mode), the fine
+  navigation grid and its caches are transient and never saved. On load the driver is
+  relocated to a standable spot and the cat (when `meta.cat` exists) picks a valid perch
+  from the current layout, so old saves need no new occupancy fields.
 - `game.save()` also calls `saveMeta()`.
 
 ### Changing the run format

@@ -2,7 +2,7 @@
 // Memoised: the 200 ms session tick re-renders App and every overlay, but the workshop is expensive
 // (every known part is drawn with a canvas icon), so it should only re-render when the player
 // actually interacts with it. All mutations that change what it shows call `refresh()`.
-import { memo, useCallback, useEffect, useMemo, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useState, useRef } from 'react';
 import { MOD, EDGE_ITEMS } from '../../content/index';
 import type { Game } from '../../game/engine';
 import type { PanelPrefs } from '../../game/core/types';
@@ -44,6 +44,17 @@ function WorkshopComponent({ game, onClose, preselectPart }: { game: Game; onClo
   const [, force] = useState(0);
   // Stable callback: memo bails on parent re-renders, so this must not change identity.
   const refresh = useCallback(() => force((n) => n + 1), []);
+  // An open Workshop surfaces a driver's blocked-route warning as soon as it happens,
+  // even though the panel itself (deliberately) does not re-render on every tick.
+  const navWarnRef = useRef(game.navWarnSeq);
+  useEffect(() => {
+    const id = window.setInterval(() => {
+      if (game.navWarnSeq === navWarnRef.current) return;
+      navWarnRef.current = game.navWarnSeq;
+      if (game.lastPlaceError) setPlaceError(game.lastPlaceError);
+    }, 250);
+    return () => window.clearInterval(id);
+  }, [game]);
   const active = (idx: number) => activeCell(game, idx);
   const savePref = (patch: Partial<PanelPrefs>) => { game.uiPrefs.workshop = { ...(game.uiPrefs.workshop ?? {}), ...patch }; };
   const setTab = (t: Tab) => { setTabState(t); savePref({ tab: t }); };

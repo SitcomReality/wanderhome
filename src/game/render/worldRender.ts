@@ -170,7 +170,7 @@ export function render(g: Game, ctx: CanvasRenderingContext2D, W: number, H: num
     sorted.push({
       y: a.y + 2,
       draw: () => {
-        drawAvatar(ctx, a.x, a.y, a.facing, a.walk, a.flash > 0);
+        drawAvatar(ctx, a.x, a.y, a.facing, a.walk, a.flash > 0, 1, false, t);
         if (a.hp < a.maxHp) { ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.fillRect(a.x - 5, a.y - 14, 10, 1.4); ctx.fillStyle = '#2ecc71'; ctx.fillRect(a.x - 5, a.y - 14, (10 * a.hp) / a.maxHp, 1.4); }
         if (a.returning) { ctx.fillStyle = '#fff'; ctx.font = '5px sans-serif'; ctx.textAlign = 'center'; ctx.fillText('💤', a.x + 5, a.y - 13 - Math.sin(t * 3) * 1.5); }
       },

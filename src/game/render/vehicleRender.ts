@@ -14,9 +14,10 @@ import { drawLoco } from '../art/vehicle/locoArt';
 import { drawHouseExtras } from '../art/vehicle/houseArt';
 import { drawFrame, drawCutawayWalls, drawFrameOverlay } from '../art/vehicle/frameArt';
 import { drawPart, drawMultiPart, partSeed } from '../art/vehicle/moduleArt';
+import { drawCat } from '../art/vehicle/catArt';
 import { skyState } from '../art/palette';
 import { meta } from '../family/meta';
-import { EDGE_ITEMS, GRID_MAX_W } from '../../content/index';
+import { EDGE_ITEMS } from '../../content/index';
 import { C } from '../art/primitives';
 
 export type { PartOpts } from '../art/parts';
@@ -69,36 +70,6 @@ function contactShade(ctx: C, w: number) {
   const rx = Math.max(0.5, w * 0.5), ry = Math.max(0.5, 1.0);
   ctx.fillStyle = 'rgba(0,0,0,0.17)';
   ctx.beginPath(); ctx.ellipse(0, w * 0.42, rx, ry, 0, 0, TAU); ctx.fill();
-}
-
-/** A safe (free, walkable) cell for the cat to rest on; deterministic by time. */
-function catSpot(g: Game): { x: number; y: number } | null {
-  const layout = g.layout;
-  const cells: number[] = [];
-  for (let y = 0; y < g.gridH; y++) for (let x = 0; x < g.gridW; x++) {
-    const idx = y * GRID_MAX_W + x;
-    if (layout && !layout.isFree(idx)) continue;
-    cells.push(idx);
-  }
-  if (!cells.length) return null;
-  cells.sort((a, b) => a - b);
-  const spot = cells[Math.floor(g.time / 150) % cells.length];
-  return g.cellLocal(spot);
-}
-
-/** Draw the meta cat at a local position (moved out of houseArt into the Y-sort). */
-function drawMetaCat(ctx: C, t: number, p: { x: number; y: number }) {
-  const c = meta.cat?.color;
-  if (!c) return;
-  const br = 1 + Math.sin(t * 2) * 0.06;
-  ctx.save(); ctx.translate(p.x + 1.5, p.y + 1.5);
-  ctx.fillStyle = 'rgba(0,0,0,0.25)'; ctx.beginPath(); ctx.ellipse(0.3, 0.5, 2.6, 1.6, 0, 0, Math.PI * 2); ctx.fill();
-  ctx.fillStyle = c; ctx.beginPath(); ctx.ellipse(0, 0, 2.4 * br, 1.6 * br, 0, 0, Math.PI * 2); ctx.fill();
-  ctx.beginPath(); ctx.arc(1.9, -0.5, 1.1, 0, Math.PI * 2); ctx.fill();
-  ctx.beginPath(); ctx.moveTo(1.3, -1.2); ctx.lineTo(1.6, -2.2); ctx.lineTo(2.1, -1.4); ctx.moveTo(2.2, -1.3); ctx.lineTo(2.8, -2.1); ctx.lineTo(2.9, -1); ctx.fill();
-  ctx.strokeStyle = c; ctx.lineWidth = 0.7; ctx.beginPath(); ctx.arc(-1.4, 0.6, 1.4, Math.PI * 0.4, Math.PI * 1.3); ctx.stroke();
-  if (Math.sin(t * 0.7) > 0.3) { ctx.fillStyle = 'rgba(255,255,255,0.8)'; ctx.font = '2.4px sans-serif'; ctx.fillText('z', 3 + Math.sin(t) * 0.3, -2.5 - (t % 2)); }
-  ctx.restore();
 }
 
 /** Draw one edge-layer segment on a cell boundary, in vehicle-local space. */
@@ -362,7 +333,7 @@ export function drawVehicleLocal(g: Game, ctx: C, t: number, opts: { garage?: bo
     items.push({
       worldY: world.y,
       draw: () => {
-        drawAvatar(ctx, g.av.lx, g.av.ly + 2.5, g.av.facing - g.v.angle, g.av.walk, g.av.flash > 0, 0.72, g.av.sitting || g.manual);
+        drawAvatar(ctx, g.av.lx, g.av.ly + 2.5, g.av.facing, g.av.walk, g.av.flash > 0, 0.72, g.av.sitting, t, g.driverGoal?.pose ?? '');
         if (g.av.vignette) {
           ctx.save(); ctx.font = '4px ui-rounded, system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
           ctx.fillStyle = 'rgba(20,16,24,0.55)'; ctx.beginPath(); ctx.arc(g.av.lx + 5.5, g.av.ly - 6.5, 3.4, 0, TAU); ctx.fill();
@@ -373,13 +344,13 @@ export function drawVehicleLocal(g: Game, ctx: C, t: number, opts: { garage?: bo
     });
   }
 
-  // Meta cat — sorted by world base Y, kept on a safe cell.
-  const spot = catSpot(g);
-  if (spot && meta.cat) {
-    const world = g.toWorld(spot.x + 1.5, spot.y + 1.5);
+  // Owned cat agent — same Y-sort as the parts and driver; a cat on a perch sorts at its top.
+  if (g.cat.ready && meta.cat) {
+    const cat = g.cat;
+    const world = g.toWorld(cat.x, cat.y + (cat.onPerch ? 2.4 : 1.5));
     items.push({
       worldY: world.y,
-      draw: () => drawMetaCat(ctx, t, spot),
+      draw: () => drawCat(ctx, cat, t, meta.cat!.color),
     });
   }
 

@@ -67,10 +67,27 @@ aside.
 
 Hovering or moving a part previews short labels at each affected neighbour ("Smelter: faster
 cycles", "Bunk: noisier here") and the Inspector keeps the exact notes. The committed layout
-still animates: the smelter glows, the boiler puffs, the chimney smokes. The driver takes
-authored idle spots — coffee by a window, a nap in the bunk, checking a smelter or the step when
-docked — with a small mood bubble, and falls back to ordinary wandering when the furniture is
-absent. No needs, chores or attention meters.
+still animates: the smelter glows, the boiler puffs, the chimney smokes. No needs, chores or
+attention meters.
+
+The deck is **inhabited**. The driver has a collision body: WASD outside Manual mode walks them
+around solid footprints and interior walls with sliding collision (Manual driving keeps WASD on
+the vehicle), while errands and the walk to the helm use A* routes on a derived fine navigation
+grid. While the house is steering (manual or autopilot) the driver operates the helm; when it is
+parked or docked they take authored station spots defined by parts — coffee by a window, a nap
+in the bunk, checking a smelter or the boiler, watering a plant, petting the cat, the step when
+docked — with a small mood bubble, falling back to ordinary wandering when the furniture is
+absent. Stepping in and out goes through the door: an exit request walks the driver there first.
+If the way to a chosen spot is cut, the journal says so and the Workshop warning bar explains
+it, and a driver standing where a part arrives steps aside with a line.
+
+The owned cat is a real agent too. It walks the deck, makes visible jump arcs onto and off
+climbable perches (vaults, the boiler, bunks, crates), and loafs, grooms, sleeps and pounces
+between trips. Perches are scored by warmth/coolness fields, sun and quiet, elevation and
+closeness to the driver; the cat never teleports. When a part moves out from under it, or a
+solid part lands on its spot, it hops to a safe cell with a `!`. A line now and then in the
+journal (and its little bubbles) reports what the two are actually doing — "the cat found the
+sun spot by the window", "napping by the warm boiler" — rather than unrelated flavour.
 
 The first expansion is a **rear alcove**. Its plan shows a dashed future column attached to the
 rear of the house; building it moves the rear wall back one bay, lights a second window on the
@@ -210,7 +227,8 @@ resources and panels from anywhere, or set a waypoint.
 | Exploration | landmarks, buffs, rumours, map reveals | `game/sim/exploration.ts` |
 | Offline | away earnings at the sampled rate | `game/sim/offline.ts` |
 | Family | generations, sparks, perks, inheritance, Scrapbook, postcards, milestones, visitors, coffee, cat | `game/family/` |
-| Avatar | walk inside/outside, repair, manual harvest/attack, authored home vignettes | `game/sim/avatar.ts` |
+| Avatar and cat | driver collision walking, A* errands, helm/stations, door enter/exit, repair, manual harvest/attack; the owned cat walks/jumps to scored perches and rests | `game/sim/avatar.ts`, `game/sim/vehicle/nav.ts`, `game/sim/vehicle/stations.ts`, `game/sim/cat.ts` |
+| Deck life | station/cat state-derived journal lines and mood bubbles; blocked-route feedback | `game/sim/inhabitants.ts` |
 | World life | varied starting prosperity, first-visit celebration, road reputation, journey log | `game/sim/towns.ts`, `game/art/world/townArt.ts` |
 | Catalogue and navigation | workshop search/views/recents, journal filters/sorts/grouping, pin/hide towns, remembered panels, command palette | `components/workshop/`, `components/town/`, `components/command/`, `game/sim/towns.ts` |
 

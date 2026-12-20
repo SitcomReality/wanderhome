@@ -22,12 +22,14 @@ export default async function ({ page, assert, screenshot, log }) {
   await page.press('Escape');
   await page.pause(200);
 
-  // Authored idle spot: with Math.random pinned to 0, the window seat is chosen first.
+  // Authored idle spot: parked, with Math.random pinned to 0, the window seat is chosen first.
+  // (While autopilot is steering the driver stays at the helm; the routines run when parked.)
   const vignette = await page.evaluate(`(() => {
     const g = window.__wanderhaus;
     const orig = Math.random;
     try {
       Math.random = () => 0;
+      g.park(600);
       g.av.inside = true; g.manual = false;
       g.av.idleT = 0; g.av.lx = 0; g.av.ly = 0;
       g.update(0.2); // picks the window (first authored spot) and starts walking there
@@ -62,16 +64,20 @@ export default async function ({ page, assert, screenshot, log }) {
   assert.equal(manual.vignette, '', 'manual input clears the vignette');
   assert.equal(manual.idleSit, false, 'manual input clears the idle pose');
 
-  // Stepping outside and back in also clears it, without error.
+  // Stepping outside goes through the door: request it, then let the driver walk there.
   const outside = await page.evaluate(`(() => {
     const g = window.__wanderhaus;
     g.av.inside = true;
+    g.av.lx = 0; g.av.ly = 0;
+    const doorBefore = g.av.inside;
     g.exitVehicle();
+    for (let i = 0; i < 400 && g.av.inside; i++) g.update(0.05);
     const away = { inside: g.av.inside, sitting: g.av.sitting, vignette: g.av.vignette };
     g.enterVehicle();
-    return { away, backInside: g.av.inside, vignette: g.av.vignette };
+    return { away, backInside: g.av.inside, vignette: g.av.vignette, doorBefore };
   })()`);
-  assert.equal(outside.away.inside, false, 'step outside works');
+  assert.equal(outside.doorBefore, true, 'the driver starts inside');
+  assert.equal(outside.away.inside, false, 'step outside works after walking to the door');
   assert.equal(outside.away.sitting, false, 'stepping outside clears sitting');
   assert.equal(outside.backInside, true, 'climb back in works');
 
@@ -82,6 +88,7 @@ export default async function ({ page, assert, screenshot, log }) {
     const orig = Math.random;
     try {
       Math.random = () => 0;
+      g.park(600);
       g.av.inside = true; g.av.idleT = 0; g.av.lx = 0; g.av.ly = 0;
       g.update(0.2);
       g.av.lx = g.av.tx; g.av.ly = g.av.ty;
