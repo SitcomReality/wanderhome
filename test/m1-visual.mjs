@@ -333,7 +333,7 @@ export default async function ({ page, assert, screenshot, log }) {
   await page.evaluate("document.querySelector('[data-tab=\"chassis\"]')?.click()");
   await page.pause(200);
   await page.evaluate("document.querySelector('[data-tab=\"parts\"]')?.click()");
-  await page.pause(800);
+  await page.pause(1900); // let the expansion staging effect (1.6 s) finish before the capture
   const p10 = await probe();
   assert.ok(p10 && p10.gridW === 10 && p10.gridH === 6, 'grid grew to 10×6');
   assert.ok(p10.scale < p6.scale, 'camera pulls back as the home grows (' + p6.scale.toFixed(2) + ' → ' + p10.scale.toFixed(2) + ')');
@@ -350,7 +350,7 @@ export default async function ({ page, assert, screenshot, log }) {
   await page.evaluate("document.querySelector('[data-tab=\"chassis\"]')?.click()");
   await page.pause(200);
   await page.evaluate("document.querySelector('[data-tab=\"parts\"]')?.click()");
-  await page.pause(900);
+  await page.pause(1900); // let the expansion staging effect (1.6 s) finish before the capture
   const p14 = await probe();
   assert.ok(p14 && p14.gridW === 14 && p14.gridH === 10, 'grid grew to the 14×10 envelope');
   assert.ok(p14.scale < p10.scale, 'camera pulls back again at 14×10 (' + p10.scale.toFixed(2) + ' → ' + p14.scale.toFixed(2) + ')');
