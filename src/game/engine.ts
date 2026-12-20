@@ -29,7 +29,7 @@ import * as Workshop from './sim/vehicle/workshop';
 import * as Dressing from './sim/vehicle/dressing';
 import * as Plan from './sim/vehicle/plan';
 import { fitWorkOrder, workOrderFor, validSite, siteFits, siteName, validSiteFor } from './sim/vehicle/workOrder';
-import { placeEdge as placeEdgeItem, removeEdge as removeEdgeItem } from './sim/vehicle/edges';
+import { placeEdge as placeEdgeItem, removeEdge as removeEdgeItem, moveEdge as moveEdgeItem } from './sim/vehicle/edges';
 import { computeLayout, cellIndex, walkableCell, nearestWalkable, localToCell, type Layout } from './sim/vehicle/layout';
 import type { EdgePlacement } from './sim/vehicle/layout';
 import * as Rest from './sim/vehicle/rest';
@@ -113,7 +113,8 @@ export class Game {
   cat: CatState = createCatState();
   /** Transient: last placement/move refusal reason (not saved). */
   lastPlaceError: string | null = null;
-  /** Roof mode preference: 'auto' | 'closed' | 'cutaway'. */
+  /** Roof mode preference: 'auto' | 'closed' | 'cutaway' — internal `cutaway` is the
+   *  player-facing "Roof: Open". */
   roofMode: 'auto' | 'closed' | 'cutaway' = 'auto';
   /** Transient: most-recently built/fit/stored/salvaged part ids, most-recent-first, cap 8. Not saved. */
   recentParts: string[] = [];
@@ -519,10 +520,11 @@ export class Game {
   exitVehicle() { return Avatar.exitVehicle(this); }
   enterVehicle() { return Avatar.enterVehicle(this); }
 
-  // ---- M6 ---- (dressing layer and crafting)
-  placeDressing(id: string, cell: number, slot: number) { return Dressing.placeDressing(this, id, cell, slot); }
-  removeDressing(cell: number, slot: number) { return Dressing.removeDressing(this, cell, slot); }
-  dressingAt(cell: number, slot: number) { return Dressing.dressingAt(this, cell, slot); }
+  // ---- M2/M6 ---- (dressing layer and crafting)
+  placeDressing(id: string, cell: number, x: number, y: number) { return Dressing.placeDressing(this, id, cell, x, y); }
+  moveDressing(index: number, cell: number, x: number, y: number) { return Dressing.moveDressing(this, index, cell, x, y); }
+  removeDressing(index: number) { return Dressing.removeDressing(this, index); }
+  dressingAt(cell: number, x: number, y: number) { return Dressing.dressingAt(this, cell, x, y); }
   craftCost(id: string) { return Workshop.craftCostFor(this, id); }
   craftPart(id: string) { return Workshop.craftPart(this, id); }
 
@@ -609,6 +611,7 @@ export class Game {
   siteName(idx: number) { return siteName(this, idx); }
   placeEdge(id: string, cell: number, side: EdgeSide) { return placeEdgeItem(this, id, cell, side); }
   removeEdge(idOrCell: string | number, side?: EdgeSide) { return removeEdgeItem(this, idOrCell, side); }
+  moveEdge(from: { cell: number; side: EdgeSide }, to: { cell: number; side: EdgeSide }) { return moveEdgeItem(this, from, to); }
 
   // ---- sim/plan ----
   planGoal(kind: BuildGoal['kind'], id: string, site?: number) { return Plan.setGoal(this, kind, id, site); }

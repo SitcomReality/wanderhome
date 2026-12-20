@@ -201,14 +201,17 @@ export function installDebugHooks(gameRef: { current: Game | null }): void {
         net: root?.querySelector('[data-net].is-active')?.getAttribute('data-net') ?? 'off',
       };
     },
-    /** Page client coordinates for a grid cell on the Workshop canvas (uses benchScale). */
-    workbenchPoint: (gx: number, gy: number) => {
+    /** Page client coordinates for a grid cell on the Workshop canvas (uses benchScale).
+     *  `fx`/`fy` are optional cell-local normalized offsets (0..1, default 0.5 = centre),
+     *  so free-position dressing probes can target a spot inside the tile. */
+    workbenchPoint: (gx: number, gy: number, fx = 0.5, fy = 0.5) => {
       const g = gameRef.current; if (!g) return null;
       const cv = document.querySelector('canvas.cursor-pointer') as HTMLCanvasElement | null;
       if (!cv) return null;
       const r = cv.getBoundingClientRect();
       const S = benchScale(g, r.width, r.height);
-      const lx = (gx - (g.gridW - 1) / 2) * CELL, ly = (gy - (g.gridH - 1) / 2) * CELL;
+      const lx = (gx - (g.gridW - 1) / 2) * CELL + (fx - 0.5) * CELL;
+      const ly = (gy - (g.gridH - 1) / 2) * CELL + (fy - 0.5) * CELL;
       return { clientX: r.left + r.width / 2 + lx * S, clientY: r.top + r.height / 2 + ly * S, inside: gx >= 0 && gy >= 0 && gx < g.gridW && gy < g.gridH };
     },
     /** M1 shell-layer probe: cache keys, world roof state and motion state. */

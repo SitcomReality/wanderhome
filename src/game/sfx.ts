@@ -3,6 +3,19 @@ let master: GainNode | null = null;
 const last: Record<string, number> = {};
 export const sfxState = { enabled: false, volume: 0.35 };
 
+/** Suppression depth for previews: while > 0, every sfx() call is a silent no-op. */
+let suppressCount = 0;
+
+/** Run `fn` with every sound suppressed. Used by design previews, which must never play. */
+export function withoutSfx<T>(fn: () => T): T {
+  suppressCount++;
+  try {
+    return fn();
+  } finally {
+    suppressCount--;
+  }
+}
+
 function ac() {
   if (!ctx) {
     ctx = new AudioContext();
@@ -14,6 +27,7 @@ function ac() {
 }
 
 export function sfx(kind: 'pick' | 'coin' | 'shot' | 'boom' | 'hit' | 'zap' | 'buy' | 'chop' | 'pop' | 'hurt', pitch = 1) {
+  if (suppressCount > 0) return;
   if (!sfxState.enabled) return;
   const now = performance.now();
   const gap = kind === 'shot' ? 70 : kind === 'pick' || kind === 'coin' ? 45 : 60;

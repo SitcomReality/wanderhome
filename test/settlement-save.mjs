@@ -1,5 +1,5 @@
 // Save policy + settlement memory round-trip.
-// 1) A current v13 save keeps town wealth, memory, bonds, docked passengers and offers.
+// 1) A current v14 save keeps town wealth, memory, bonds, docked passengers and offers.
 // 2) A pre-rework v12 save is not reinterpreted (the tile stride changed): boot backs it
 //    up to `wanderhaus-save-unreadable-backup` and starts a clean 6×4 home.
 export default async function ({ page, assert, log }) {
@@ -11,12 +11,12 @@ export default async function ({ page, assert, log }) {
   await page.pause(500);
   await page.evaluate('window.__wanderhaus.save()');
 
-  // ---- (a) current v13 save round-trips settlement memory ----
+  // ---- (a) current v14 save round-trips settlement memory ----
   const prepared = await page.evaluate(`(() => {
     const g = window.__wanderhaus;
     const raw = JSON.parse(localStorage.getItem('wanderhaus-save-v1'));
     const def = g.residents.find((r) => r.townKey === 'home').def;
-    raw.v = 13;
+    raw.v = 14;
     raw.townWealth = { home: 42 };
     raw.townMemory = { ...(raw.townMemory || {}), home: { visits: 9, honks: 5, trades: 12, firstDay: 1, lastDay: 4, lastVisit: 3, lastHonk: 2 } };
     raw.residentBonds = { mira: { met: 3, honks: 2, rides: 1, lastDay: 4 } };
@@ -29,7 +29,7 @@ export default async function ({ page, assert, log }) {
     localStorage.setItem('wanderhaus-save-v1', JSON.stringify(raw));
     return { v: raw.v };
   })()`);
-  assert.equal(prepared.v, 13, 'prepared a current v13 save');
+  assert.equal(prepared.v, 14, 'prepared a current v14 save');
   await page.reload();
   await page.waitFor('window.__APP_READY__ === true');
   await page.pause(500);
@@ -44,8 +44,8 @@ export default async function ({ page, assert, log }) {
     };
   })()`);
   log('restored: ' + JSON.stringify({ w: restored.w, h: restored.h, wealth: restored.wealth, visits: restored.visits, trades: restored.trades, mover: restored.mover }));
-  assert.equal(restored.w, 6, 'v13 keeps the 6-wide starter');
-  assert.equal(restored.h, 4, 'v13 keeps the 4-tall starter');
+  assert.equal(restored.w, 6, 'v14 keeps the 6-wide starter');
+  assert.equal(restored.h, 4, 'v14 keeps the 4-tall starter');
   assert.equal(restored.wealth, 42, 'town wealth should load');
   assert.equal(restored.visits, 9, 'town memory should load');
   assert.equal(restored.trades, 12, 'trade memory should load');
@@ -95,5 +95,5 @@ export default async function ({ page, assert, log }) {
   assert.equal(fresh.backupHasMarker, true, 'the pre-rework save is copied to the unreadable-save backup');
   assert.equal(fresh.backupHasSeed, true, 'the backup keeps the old run data');
   assert.equal(fresh.access.ok, true, 'the fresh starter is accessible');
-  log('old-save backup + current v13 settlement round-trip verified');
+  log('old-save backup + current v14 settlement round-trip verified');
 }

@@ -10,7 +10,7 @@ import { setSpriteDeviceScale } from '../../game/art/spriteCache';
 import { drawTurret } from '../../game/art/vehicle/turretArt';
 import type { Game } from '../../game/engine';
 import { CELL } from '../../game/engine';
-import { dressingSlotPoint } from '../../game/sim/vehicle/dressing';
+import { dressingOffsetPoint, dressingPoint, propSpacingOk, snapDressingPos } from '../../game/sim/vehicle/dressing';
 import { cellX, cellY, coveredCells, fpOf } from '../../game/sim/vehicle/layout';
 import { Stats, cellChangeLabel } from '../../game/vehicleStats';
 import { drawNetworkOverlay, type NetOverlayMedia } from './networkOverlay';
@@ -190,7 +190,7 @@ export function Workbench({
         }
       }
 
-      // ---- dress mode: quarter guide on the hovered cell + ghost of the chosen prop ----
+      // ---- dress mode: ghost of the chosen prop at the snapped free position ----
       if (dm) {
         const dhv = hoverRef.current;
         if (dhv !== null && active(dhv)) {
@@ -198,35 +198,34 @@ export function Workbench({
           const fx = (hoverPtRef.current.x - cp.x) / CELL + 0.5; // 0..1 across the cell
           const fy = (hoverPtRef.current.y - cp.y) / CELL + 0.5;
           if (fx >= 0 && fx < 1 && fy >= 0 && fy < 1) {
-            const slot = (fx < 0.5 ? 0 : 1) + (fy < 0.5 ? 0 : 2); // 0=NW 1=NE 2=SW 3=SE
-            // faint quarter grid so the four slots read as separate targets
-            ctx.strokeStyle = 'rgba(46,36,24,0.24)'; ctx.lineWidth = 0.25;
-            ctx.beginPath();
-            ctx.moveTo(cp.x, cp.y - CELL / 2); ctx.lineTo(cp.x, cp.y + CELL / 2);
-            ctx.moveTo(cp.x - CELL / 2, cp.y); ctx.lineTo(cp.x + CELL / 2, cp.y);
-            ctx.stroke();
-            const q = dressingSlotPoint(game, dhv, slot);
-            const occupied = !!game.dressingAt(dhv, slot);
+            // M2 free positions: the pointer maps to a tile-local offset from the cell centre.
+            const off = snapDressingPos(fx - 0.5, fy - 0.5);
+            const q = dressingOffsetPoint(game, dhv, off.x, off.y);
+            const hit = game.dressingAt(dhv, off.x, off.y);
+            const hitPt = hit ? dressingPoint(game, hit) : null;
             const ddef = dressPickRef.current ? DRESSING_DEF[dressPickRef.current] : null;
+            const fits = !hit && !!ddef && propSpacingOk(game, dhv, off.x, off.y);
             ctx.save();
-            if (occupied) {
-              // removal target: soft rose ring + cross, gently pulsing
+            if (hitPt) {
+              // removal target: soft rose ring + cross over the prop itself, gently pulsing
               ctx.strokeStyle = `rgba(199,91,63,${0.65 + 0.25 * Math.sin(t * 5)})`; ctx.lineWidth = 0.5;
-              ctx.beginPath(); ctx.arc(q.x, q.y, CELL / 5, 0, Math.PI * 2); ctx.stroke();
+              ctx.beginPath(); ctx.arc(hitPt.x, hitPt.y, CELL / 5, 0, Math.PI * 2); ctx.stroke();
               ctx.beginPath();
-              ctx.moveTo(q.x - 1.2, q.y - 1.2); ctx.lineTo(q.x + 1.2, q.y + 1.2);
-              ctx.moveTo(q.x + 1.2, q.y - 1.2); ctx.lineTo(q.x - 1.2, q.y + 1.2);
+              ctx.moveTo(hitPt.x - 1.2, hitPt.y - 1.2); ctx.lineTo(hitPt.x + 1.2, hitPt.y + 1.2);
+              ctx.moveTo(hitPt.x + 1.2, hitPt.y - 1.2); ctx.lineTo(hitPt.x - 1.2, hitPt.y + 1.2);
               ctx.stroke();
             } else if (ddef) {
               // ghost of the real prop art about to be placed, pulsing softly inside a colour ring
-              ctx.strokeStyle = ddef.color; ctx.lineWidth = 0.4;
+              ctx.strokeStyle = fits ? ddef.color : '#c75b3f'; ctx.lineWidth = 0.4;
               ctx.globalAlpha = 0.55 + 0.25 * Math.sin(t * 5);
               ctx.beginPath(); ctx.arc(q.x, q.y, CELL / 4, 0, Math.PI * 2); ctx.stroke();
-              ctx.globalAlpha = 0.55 + 0.15 * Math.sin(t * 5);
-              ctx.translate(q.x, q.y);
-              drawDressing(ctx, ddef.id, t, ddef.color);
+              if (fits) {
+                ctx.globalAlpha = 0.55 + 0.15 * Math.sin(t * 5);
+                ctx.translate(q.x, q.y);
+                drawDressing(ctx, ddef.id, t, ddef.color);
+              }
             } else {
-              // nothing picked: a faint dot keeps the slot visible as clickable
+              // nothing picked: a faint dot keeps the spot visible as clickable
               ctx.fillStyle = 'rgba(46,36,24,0.4)';
               ctx.beginPath(); ctx.arc(q.x, q.y, 0.6, 0, Math.PI * 2); ctx.fill();
             }
@@ -394,7 +393,7 @@ export function Workbench({
   };
 
   const onClick = (e: React.MouseEvent<HTMLCanvasElement>) => {
-    // ---- dress mode: place / remove a quarter-cell prop ----
+    // ---- dress mode: place / remove a prop at a free tile-local position ----
     if (dressMode) {
       const r = e.currentTarget.getBoundingClientRect();
       const W = r.width, H = r.height;
@@ -407,12 +406,14 @@ export function Workbench({
       const p = game.cellLocal(idx);
       const fx = (lx - p.x) / CELL + 0.5; // 0..1 across the cell
       const fy = (ly - p.y) / CELL + 0.5;
-      const slot = (fx < 0.5 ? 0 : 1) + (fy < 0.5 ? 0 : 2); // 0=NW 1=NE 2=SW 3=SE
-      if (game.dressingAt(idx, slot)) {
-        const ok = game.removeDressing(idx, slot);
+      // M2 free positions: the click is a tile-local offset from the cell centre, gently snapped.
+      const off = snapDressingPos(fx - 0.5, fy - 0.5);
+      const hit = game.dressingAt(idx, off.x, off.y);
+      if (hit) {
+        const ok = game.removeDressing(game.dressing.indexOf(hit));
         setPlaceError(ok ? null : 'Could not remove that prop.');
       } else if (dressPick) {
-        const ok = game.placeDressing(dressPick, idx, slot);
+        const ok = game.placeDressing(dressPick, idx, off.x, off.y);
         setPlaceError(ok ? null : game.lastPlaceError ?? 'That prop cannot go there.');
       } else {
         setPlaceError('Pick a prop from the dressing list first.');

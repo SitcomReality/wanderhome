@@ -20,7 +20,7 @@ import { drawDressing } from '../art/vehicle/dressingArt';
 import { SCALE, skyState } from '../art/palette';
 import { meta } from '../family/meta';
 import { EDGE, DRESSING_DEF } from '../../content/index';
-import { dressingSlotPoint } from '../sim/vehicle/dressing';
+import { dressingPoint } from '../sim/vehicle/dressing';
 import { angDiff } from '../core/math';
 import { C } from '../art/primitives';
 
@@ -291,11 +291,11 @@ export function drawVehicleLocal(g: Game, ctx: C, t: number, opts: { garage?: bo
     });
   }
 
-  // Quarter-cell dressing props (stat-free, independent of the functional grid).
+  // Dressing props at free tile-local positions (stat-free, independent of the functional grid).
   for (const d of g.dressing) {
     const def = DRESSING_DEF[d.id];
     if (!def) continue;
-    const p = dressingSlotPoint(g, d.cell, d.slot);
+    const p = dressingPoint(g, d);
     const w = g.toWorld(p.x, p.y + 1.4);
     items.push({
       worldY: w.y,

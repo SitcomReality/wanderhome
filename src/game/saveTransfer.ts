@@ -3,14 +3,15 @@
 import { Game, SAVE_KEY } from './engine';
 import { meta, normalizeMeta, saveMeta, META_KEY } from './family/meta';
 
-export const SAVE_VERSION = 13;
+export const SAVE_VERSION = 14;
 const BACKUP_KEY = 'wanderhaus-backup-before-import';
 
 /**
- * M0 save policy (D15): pre-rework run saves are disposable. The tile stride changed
- * (7 -> 14) and doors/windows moved to the edge layer, so an old deck must not be
- * reinterpreted. Current v13 saves pass through; older ones fail cleanly so bootGame
- * backs them up and starts a fresh starter instead of silently mis-mapping cells.
+ * Home-rework save policy (D15): pre-rework run saves are disposable. The tile stride
+ * changed (7 -> 14), doors/windows moved to the edge layer, and v14 stores free
+ * tile-local dressing positions, so an old deck must not be reinterpreted. Current
+ * v14 saves pass through; older ones fail cleanly so bootGame backs them up and starts
+ * a fresh starter instead of silently mis-mapping cells.
  */
 export function migrateRunSave(s: any): any {
   if (!s || typeof s !== 'object') return null;
@@ -50,7 +51,7 @@ export function parseImport(text: string): { ok: true; bundle: ExportBundle; sum
   if (obj.save && (typeof obj.save.seedStr !== 'string' || !Array.isArray(obj.save.grid))) return { ok: false, error: 'The save inside looks damaged (missing world or house).' };
   if (obj.version > SAVE_VERSION) return { ok: false, error: 'This save is from a newer version of the game.' };
   if (obj.version < SAVE_VERSION || (obj.save && typeof obj.save.v === 'number' && obj.save.v < SAVE_VERSION)) {
-    return { ok: false, error: 'This save is from before the Home Rework and cannot be loaded. Start a fresh home instead.' };
+    return { ok: false, error: 'This save is from an older version of the game and cannot be loaded. Start a fresh home instead.' };
   }
   const m = obj.meta ? normalizeMeta(obj.meta) : null;
   const summary = [

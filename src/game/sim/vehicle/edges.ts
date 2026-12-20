@@ -8,7 +8,7 @@ import { EDGE, GRID_MAX_H, GRID_MAX_W } from '../../../content/index';
 import type { EdgeSide } from '../../../content/types';
 import type { Game } from '../../engine';
 import type { EdgePlacement } from './layout';
-import { edgeMountOf, edgePlacementValid, edgeStationOf, walkableCell } from './layout';
+import { cellX, cellY, edgeMountOf, edgePlacementValid, edgeStationOf, walkableCell } from './layout';
 import { checkAccess, computeLayout, type Layout } from './layout';
 
 /**
@@ -36,11 +36,38 @@ function activeCell(g: Game, idx: number): boolean {
   return x >= 0 && y >= 0 && x < g.gridW && y < g.gridH;
 }
 
+/** Is this boundary on the hull rim of the active deck (vs. between two active cells)? */
+export function isHullBoundary(g: { gridW: number; gridH: number }, cell: number, side: EdgeSide): boolean {
+  const x = cellX(cell), y = cellY(cell);
+  return (side === 'n' && y === 0) || (side === 's' && y === g.gridH - 1)
+    || (side === 'w' && x === 0) || (side === 'e' && x === g.gridW - 1);
+}
+
 /** Does this cell|side pair sit on a boundary the item's mount allows, inside the deck? */
 function validBoundary(g: Game, cell: number, side: EdgeSide, mount: 'interior' | 'hull'): boolean {
   if (cell < 0 || cell >= GRID_MAX_W * GRID_MAX_H) return false;
   if (!activeCell(g, cell)) return false;
   return edgePlacementValid({ cell, side }, mount, g.gridW, g.gridH);
+}
+
+/**
+ * Site-readable refusal when an item's mount does not suit the kind of boundary under the
+ * pointer: hull openings (doors/windows) want the rim, interior walls/railings want a
+ * boundary between two floor tiles. Null when the mount is fine (or the cell is inactive,
+ * which has its own message).
+ */
+function wrongMountReason(g: Game, cell: number, side: EdgeSide, mount: 'interior' | 'hull'): string | null {
+  if (!activeCell(g, cell)) return null;
+  const hull = isHullBoundary(g, cell, side);
+  if (mount === 'hull' && !hull) return 'Doors and windows sit on the hull rim, not between two floor tiles.';
+  if (mount === 'interior' && hull) return 'Walls and railings sit between two floor tiles; that boundary is the hull rim.';
+  return null;
+}
+
+/** Shared refusal for a boundary that does not suit the item (used by place and move). */
+function boundaryRefusal(g: Game, cell: number, side: EdgeSide, mount: 'interior' | 'hull'): string {
+  if (!activeCell(g, cell)) return 'That boundary is outside the active deck.';
+  return wrongMountReason(g, cell, side, mount) ?? 'That boundary does not suit that fitting.';
 }
 
 /** Drop edges that no longer sit on a valid boundary for their mount, or duplicate one. */
@@ -81,9 +108,7 @@ export function placeEdge(g: Game, id: string, cell: number, side: EdgeSide): bo
   if (!def) { g.lastPlaceError = `Unknown edge item "${id}".`; return false; }
   const mount = edgeMountOf(def);
   if (!validBoundary(g, cell, side, mount)) {
-    g.lastPlaceError = mount === 'hull'
-      ? 'That opening has to sit on the hull rim.'
-      : 'That boundary is outside the active deck.';
+    g.lastPlaceError = boundaryRefusal(g, cell, side, mount);
     return false;
   }
   if (edgeTaken(g, cell, side)) { g.lastPlaceError = 'An edge item already sits on that boundary.'; return false; }
@@ -98,6 +123,40 @@ export function placeEdge(g: Game, id: string, cell: number, side: EdgeSide): bo
   const access = checkAccess(layout, g.driverCell(), g.av.inside);
   if (!access.ok) { g.lastPlaceError = access.reason ?? 'That would cut off the driver.'; return false; }
   if (Object.keys(cost).length) g.pay(cost);
+  g.edgeLayer = proposed;
+  g.computeStats();
+  g.relocateDriver();
+  g.lastPlaceError = null;
+  return true;
+}
+
+/**
+ * Move an edge item to another boundary (free; no cost, no refund). The item keeps its
+ * provenance. Validates the target boundary's mount and occupancy, the door-inside
+ * walkability and driver/helm/door access before committing.
+ */
+export function moveEdge(g: Game, from: { cell: number; side: EdgeSide }, to: { cell: number; side: EdgeSide }): boolean {
+  const i = g.edgeLayer.findIndex((e) => e.cell === from.cell && e.side === from.side);
+  if (i < 0) { g.lastPlaceError = 'There is no fitting on that boundary to move.'; return false; }
+  if (to.cell === from.cell && to.side === from.side) return false;
+  const item = g.edgeLayer[i];
+  const def = EDGE[item.id];
+  if (!def) { g.lastPlaceError = `Unknown edge item "${item.id}".`; return false; }
+  const mount = edgeMountOf(def);
+  if (!validBoundary(g, to.cell, to.side, mount)) {
+    g.lastPlaceError = boundaryRefusal(g, to.cell, to.side, mount);
+    return false;
+  }
+  if (edgeTaken(g, to.cell, to.side)) { g.lastPlaceError = 'An edge item already sits on that boundary.'; return false; }
+  // Provenance (`from`) is preserved; only the boundary changes.
+  const proposed: EdgePlacement[] = g.edgeLayer.map((e, j) => (j === i ? { ...e, cell: to.cell, side: to.side } : e));
+  const layout: Layout = computeLayout(g.grid, g.gridRot, g.gridW, g.gridH, proposed);
+  if (edgeStationOf(def) === 'door' && !walkableCell(layout, to.cell)) {
+    g.lastPlaceError = 'A door needs a walkable tile on its inside.';
+    return false;
+  }
+  const access = checkAccess(layout, g.driverCell(), g.av.inside);
+  if (!access.ok) { g.lastPlaceError = access.reason ?? 'That would cut off the driver.'; return false; }
   g.edgeLayer = proposed;
   g.computeStats();
   g.relocateDriver();

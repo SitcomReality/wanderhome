@@ -1,9 +1,10 @@
-// M6 acceptance: fabrication, expansion as a project, the dressing layer and save v13.
+// M6 acceptance: fabrication, expansion as a project, the dressing layer and save v14.
 // (M0 revision: stride 14 grids, 6×4 starter growing through explicit footprints, growth
-// costs rebased to the 24-tile starter, hull-edge doors/windows, dressing still quarter-cell.)
+// costs rebased to the 24-tile starter, hull-edge doors/windows; M2: free tile-local
+// dressing positions.)
 // Covers crafting from recipes/fallbacks without learning the blueprint, refined-material
-// growth costs and staging, the stat-free quarter-cell dressing layer, a Workshop UI check,
-// a dressed-caravan capture, and a v13 save round-trip that repairs invalid dressing data.
+// growth costs and staging, the stat-free free-position dressing layer, a Workshop UI check,
+// a dressed-caravan capture, and a v14 save round-trip that repairs invalid dressing data.
 export default async function ({ page, assert, screenshot, log }) {
   await page.waitFor("!!document.querySelector('h1')");
   await page.evaluate('globalThis.__wanderhausNoSave = true');
@@ -112,15 +113,26 @@ export default async function ({ page, assert, screenshot, log }) {
     const g = window.__wanderhaus;
     const c = (x, y) => g.cellIndex(x, y);
     const cell = c(1, 1);
+    const other = c(3, 1);
+    const other2 = c(4, 1);
     const before = { weight: g.st.weight, cargoCap: g.st.cargoCap, powerMax: g.st.powerMax, joints: g.st.network.joints.length };
-    const placed = ['mug', 'books', 'lamp', 'plant'].map((id, i) => g.placeDressing(id, cell, i));
-    const dup = g.placeDressing('bowl', cell, 0);
-    const badId = g.placeDressing('nope', cell, 1);
-    const badSlot = g.placeDressing('mug', cell, 7);
-    const badCell = g.placeDressing('mug', c(6, 4), 0);
+    // Free tile-local positions: four props share one tile at the old quarter slots.
+    const quarters = [[-0.25, -0.25], [0.25, -0.25], [-0.25, 0.25], [0.25, 0.25]];
+    const placed = ['mug', 'books', 'lamp', 'plant'].map((id, i) => g.placeDressing(id, cell, quarters[i][0], quarters[i][1]));
+    const dup = g.placeDressing('bowl', cell, -0.25, -0.25);
+    const crowd = g.placeDressing('bowl', cell, 0, 0);
+    const badId = g.placeDressing('nope', other, 0, 0);
+    const badCell = g.placeDressing('mug', c(6, 4), 0, 0);
+    // Gentle snapping pulls a near-centre click onto the tile centre.
+    g.placeDressing('bowl', other, 0.04, -0.07);
+    const snapped = g.dressing.find((d) => d.id === 'bowl');
+    // A free offset away from the snap grid keeps its position (in its own tile here:
+    // the snapped bowl already claims the centre of that tile).
+    const freeSpot = g.placeDressing('pot', other2, 0.35, 0.15);
+    const pot = g.dressing.find((d) => d.id === 'pot');
     const countAfterPlace = g.dressing.length;
-    const removed = g.removeDressing(cell, 1);
-    const removedAgain = g.removeDressing(cell, 1);
+    const removed = g.removeDressing(g.dressing.findIndex((d) => d.id === 'books'));
+    const removedAgain = g.removeDressing(g.dressing.findIndex((d) => d.id === 'books'));
     const countAfterRemove = g.dressing.length;
     g.computeStats();
     const after = { weight: g.st.weight, cargoCap: g.st.cargoCap, powerMax: g.st.powerMax, joints: g.st.network.joints.length };
@@ -156,20 +168,26 @@ export default async function ({ page, assert, screenshot, log }) {
       fx: g.expandFxT, goal: g.goal,
     };
     return {
-      before, placed, dup, badId, badSlot, badCell, countAfterPlace, removed, removedAgain, countAfterRemove,
+      before, placed, dup, crowd, badId, badCell, snapped: { x: snapped.x, y: snapped.y },
+      freeSpot, pot: { x: pot.x, y: pot.y }, countAfterPlace, removed, removedAgain, countAfterRemove,
       after, oldCell, expand1, cost1, after1, goalCost1, planned, expand2, after2, goalCost2, expand3, after3, dressing: g.dressing,
     };
   })()`);
   log('expansion: ' + JSON.stringify(expansion));
-  assert.deepEqual(expansion.placed, [true, true, true, true], 'four quarter-cell props fit in one cell');
-  assert.equal(expansion.dup, false, 'a quarter-cell slot takes only one prop');
+  assert.deepEqual(expansion.placed, [true, true, true, true], 'four props fit one tile at the old quarter offsets');
+  assert.equal(expansion.dup, false, 'a tile-local spot takes only one prop');
+  assert.equal(expansion.crowd, false, 'props keep their ~0.42-tile spacing inside a tile');
   assert.equal(expansion.badId, false, 'unknown dressing props are refused');
-  assert.equal(expansion.badSlot, false, 'invalid quarter slots are refused');
   assert.equal(expansion.badCell, false, 'dressing outside the active deck is refused');
-  assert.equal(expansion.countAfterPlace, 4, 'the dressing layer holds four props');
-  assert.equal(expansion.removed, true, 'a dressing prop can be removed');
-  assert.equal(expansion.removedAgain, false, 'removing an empty quarter slot is a no-op');
-  assert.equal(expansion.countAfterRemove, 3, 'the dressing layer shrinks on removal');
+  assert.equal(expansion.snapped.x, 0, 'gentle snapping pulls a near-centre x onto the centre');
+  assert.equal(expansion.snapped.y, 0, 'gentle snapping pulls a near-centre y onto the centre');
+  assert.equal(expansion.freeSpot, true, 'a free offset away from the snap grid is accepted');
+  assert.equal(expansion.pot.x, 0.35, 'the free x offset keeps its position');
+  assert.equal(expansion.pot.y, 0.15, 'the free y offset keeps its position');
+  assert.equal(expansion.countAfterPlace, 6, 'the dressing layer holds six props');
+  assert.equal(expansion.removed, true, 'a dressing prop can be removed by index');
+  assert.equal(expansion.removedAgain, false, 'removing a stale prop index is a no-op');
+  assert.equal(expansion.countAfterRemove, 5, 'the dressing layer shrinks on removal');
   assert.deepEqual(expansion.before, expansion.after, 'dressing is stat-free: weight, cargo, power and topology are unchanged');
   assert.equal(expansion.expand1, true, 'the first width expansion succeeds');
   assert.equal(expansion.after1.gridW, 7, 'the deck grows to 7 wide');
@@ -269,26 +287,26 @@ export default async function ({ page, assert, screenshot, log }) {
   await page.pause(450);
   await screenshot('factory-progression.png');
 
-  // ---------------------------------------------------------------- (d) save v13 round-trip with dressing repair
+  // ---------------------------------------------------------------- (d) save v14 round-trip with dressing repair
   const saved = await page.evaluate(`(() => {
     const g = window.__wanderhaus;
     const c = (x, y) => g.cellIndex(x, y);
-    g.placeDressing('bowl', c(1, 0), 1);
+    g.placeDressing('bowl', c(1, 0), 0.35, 0.15); // a free tile-local position
     const valid = g.dressing.map((d) => ({ ...d }));
     const mugCell = g.dressing.find((d) => d.id === 'mug').cell;
-    // Corrupt entries must be dropped on load, not crash or duplicate a quarter slot.
-    g.dressing.push({ id: 'not-a-prop', cell: c(1, 0), slot: 0 });
-    g.dressing.push({ id: 'mug', cell: c(12, 4), slot: 0 }); // outside the 9×4 active deck
-    g.dressing.push({ id: 'mug', cell: c(1, 0), slot: 9 });
-    g.dressing.push({ id: 'books', cell: mugCell, slot: 0 }); // duplicates the mug's slot
+    // Corrupt entries must be repaired or dropped on load, not crash.
+    g.dressing.push({ id: 'not-a-prop', cell: c(1, 0), x: 0, y: 0 }); // unknown id
+    g.dressing.push({ id: 'mug', cell: c(12, 4), x: 0, y: 0 }); // outside the 9×4 active deck
+    g.dressing.push({ id: 'lamp', cell: c(2, 2), x: NaN, y: 0.5 }); // repairs to the centre, y clamps inside
+    g.dressing.push({ id: 'plant', cell: mugCell, x: -0.25, y: -0.25 }); // sits on the mug → dropped
     g.networkSeen = ['heat:0-2-3-7-8'];
     globalThis.__wanderhausNoSave = false;
     g.save();
     globalThis.__wanderhausNoSave = true;
-    return { v: JSON.parse(localStorage.getItem('wanderhaus-save-v1')).v, valid, rawDressing: g.dressing.length };
+    return { v: JSON.parse(localStorage.getItem('wanderhaus-save-v1')).v, valid, repairedLamp: c(2, 2), rawDressing: g.dressing.length };
   })()`);
   log('saved: ' + JSON.stringify({ v: saved.v, valid: saved.valid.length, rawDressing: saved.rawDressing }));
-  assert.equal(saved.v, 13, 'the run save is version 13');
+  assert.equal(saved.v, 14, 'the run save is version 14');
   await page.reload();
   await page.waitFor('window.__APP_READY__ === true');
   await page.pause(500);
@@ -303,17 +321,20 @@ export default async function ({ page, assert, screenshot, log }) {
     };
   })()`);
   log('round-trip: ' + JSON.stringify({ gridW: round.gridW, gridH: round.gridH, anchors: round.anchors, edges: round.edges, dressing: round.dressing, networkSeen: round.networkSeen }));
-  assert.equal(round.gridW, 9, 'save v13 keeps the expanded deck width');
-  assert.equal(round.gridH, 4, 'save v13 keeps the deck height');
-  assert.deepEqual(round.anchors, ['cockpit', 'bunk', 'crate', 'claw'], 'save v13 keeps the shifted stride-14 anchors');
-  assert.deepEqual(round.edges.map(([id, , side]) => [id, side]), [['door', 's'], ['window', 'n']], 'save v13 keeps the hull door and window, shifted with the deck');
-  const expect = saved.valid.map((d) => `${d.id}@${d.cell}:${d.slot}`).sort();
-  const got = round.dressing.map((d) => `${d.id}@${d.cell}:${d.slot}`).sort();
-  assert.deepEqual(got, expect, 'eligible dressing props survive save/load in their quarter slots');
-  assert.equal(round.dressing.length, saved.valid.length, 'invalid or duplicate dressing entries are dropped on load');
+  assert.equal(round.gridW, 9, 'save v14 keeps the expanded deck width');
+  assert.equal(round.gridH, 4, 'save v14 keeps the deck height');
+  assert.deepEqual(round.anchors, ['cockpit', 'bunk', 'crate', 'claw'], 'save v14 keeps the shifted stride-14 anchors');
+  assert.deepEqual(round.edges.map(([id, , side]) => [id, side]), [['door', 's'], ['window', 'n']], 'save v14 keeps the hull door and window, shifted with the deck');
+  const key = (d) => `${d.id}@${d.cell}:${d.x}:${d.y}`;
+  const expect = [...saved.valid.map(key), `lamp@${saved.repairedLamp}:0:0.4`].sort();
+  const got = round.dressing.map(key).sort();
+  assert.deepEqual(got, expect, 'eligible dressing props survive save/load at their free positions, damaged offsets repaired');
+  assert.equal(round.dressing.length, saved.valid.length + 1, 'invalid or crowding dressing entries are dropped on load');
+  assert.equal(round.dressing.every((d) => typeof d.x === 'number' && typeof d.y === 'number' && Math.abs(d.x) <= 0.4 && Math.abs(d.y) <= 0.4), true, 'every restored prop keeps free offsets inside its tile');
+  assert.ok(round.dressing.some((d) => d.id === 'mug' && d.x === -0.25 && d.y === -0.25), 'the old quarter offsets round-trip as free x/y');
   assert.equal(round.dressing.every((d) => ['mug', 'books', 'lamp', 'pot', 'plant', 'bowl'].includes(d.id)), true, 'every restored dressing prop is a known content id');
   assert.equal(round.dressing.some((d) => d.id === 'not-a-prop'), false, 'unknown dressing ids are repaired away');
-  assert.ok(round.networkSeen.includes('heat:0-2-3-7-8'), 'network completion guards still round-trip at v13');
+  assert.ok(round.networkSeen.includes('heat:0-2-3-7-8'), 'network completion guards still round-trip at v14');
 
   console.log(JSON.stringify({ craft, expansion, ui, round }));
 }

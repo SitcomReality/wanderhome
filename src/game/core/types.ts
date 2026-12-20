@@ -31,8 +31,10 @@ export interface LogMsg { id: number; t: number; msg: string; color: string }
 export interface WeaponState { idx: number; def: ModuleDef; cd: number; angle: number; recoil: number; range: number; rate: number; dry: boolean; /** M5: has a target this tick (active power draw). */ active: boolean }
 export interface HarvState { idx: number; def: ModuleDef; cd: number; range: number; /** M5: has work this tick (active power draw). */ active: boolean }
 
-/** A stat-free quarter-cell dressing prop (M6). `slot` is 0=NW, 1=NE, 2=SW, 3=SE inside the cell. */
-export interface DressingPlacement { id: string; cell: number; slot: number }
+/** A stat-free dressing prop (M2 free placement). `x`/`y` are the tile-local offset from
+ *  the cell centre in CELL units, clamped to about ±0.40 so the art stays inside its tile
+ *  (0 = centred; the old quarter-cell slots sit at x,y ∈ {−0.25, +0.25}). */
+export interface DressingPlacement { id: string; cell: number; x: number; y: number }
 export interface ProcState { idx: number; def: ModuleDef; t: number; rate: number }
 export interface KnownTown { name: string; x: number; y: number; biome: Terrain; sell: Record<Res, number>; t: number; stock: string[]; tier?: 'hamlet' | 'village' | 'town' | 'city'; pop?: number }
 

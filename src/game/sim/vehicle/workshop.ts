@@ -15,7 +15,7 @@ import { shiftDressingForWidth } from './dressing';
  * Repair a loaded layout. Unknown/overlapping/out-of-deck footprints are returned to
  * the locker (cockpit keeps priority), and orphan/duplicate edge items are dropped. A
  * damaged save with no door edge gets a free replacement on a walkable hull cell.
- * Current v13 saves that fit round-trip untouched.
+ * Current v14 saves that fit round-trip untouched.
  */
 export function repairLayout(g: Game): number {
   const candidates: { idx: number; id: string; rot: number; cells: number[]; from: PartSource | undefined }[] = [];
@@ -219,6 +219,8 @@ export function installPart(g: Game, idx: number, id: string, rot: number = 0) {
   g.lastPlaceError = null;
   noteRecent(g, id);
   sfx('pick');
+  // Installing a locker copy completes a matching plan exactly like a direct place would.
+  completeGoal(g, 'module', id);
   return true;
 }
 
