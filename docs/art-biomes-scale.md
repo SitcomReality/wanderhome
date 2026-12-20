@@ -147,7 +147,7 @@ Right now, several subtle systems in the code actively pull the player *backward
 2. **Moving Day forces backtracking** ([movers.ts](<src/game/sim/residents/movers.ts>)): `offerMove` only picks destinations from `g.towns`—towns you have *already visited*! Taking a passenger literally requires turning around.
 3. **Prosperity & Town Memory only reward repeat visits** ([towns.ts:38–51](<src/game/sim/towns.ts#L38-L51>), [interactions.ts](<src/game/sim/residents/interactions.ts>)): If you keep rolling forward into new lands, every town stays `humble (0)` and `visits: 1`, so you never see flourishing towns or familiar faces.
 4. **Autopilot drifts in circles around spawn** ([driving.ts:123](<src/game/sim/vehicle/driving.ts#L123>), [navigation.ts:115](<src/game/sim/vehicle/navigation.ts#L115>)): `wanderA` is an unbiased random walk, and `pickTradeTown` always returns to the **nearest** town (often the one you just left!).
-5. **The Trade Journal encourages back-and-forth arbitrage** ([TownPanel.tsx:206–210](<src/components/town/TownPanel.tsx#L206-L210>)): `"Best elsewhere: @ OldTown [go]"` pulls you back to old towns to sell cargo.
+5. **The Trade Journal encourages back-and-forth arbitrage** ([TownMarket.tsx:43–50](<src/components/town/TownMarket.tsx#L43-L50>)): `"Best elsewhere: @ OldTown [go]"` pulls you back to old towns to sell cargo.
 6. **Difficulty & blueprint tiers are purely radial from `(homeX, homeY)`** ([engine.ts:220](<src/game/engine.ts#L220>), [towns.ts:80](<src/game/sim/towns.ts#L80>)): Even the copy says *"far from home"* when it means *far from the spawn coordinates*.
 
 ### How to flip the entire loop into a true nomadic journey

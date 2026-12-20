@@ -240,7 +240,8 @@ src/
     workshop/                 Workshop.tsx, Workbench.tsx, ChassisTab.tsx, PartsTab.tsx,
                               LeadsTab.tsx, Inspector.tsx, SpecSheet.tsx, StatRow.tsx,
                               PinCard.tsx, WorkOrder.tsx, util.ts
-    town/                     TownPanel.tsx, Stores.tsx (Supplies & Plans)
+    town/                     TownPanel.tsx (modal shell + tabs), TownBlueprints.tsx,
+                              TownMarket.tsx, TownJournal.tsx, Stores.tsx (Supplies & Plans)
     family/                   FamilyPanel.tsx, FamilyShelf.tsx, FamilyUpgrades.tsx,
                               HouseStyle.tsx, InheritancePick.tsx, Memories.tsx,
                               RunSummary.tsx, Toasts.tsx, VisitorCard.tsx
