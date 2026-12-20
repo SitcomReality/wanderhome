@@ -281,7 +281,7 @@ resources and panels from anywhere, or set a waypoint.
 | Offline | away earnings at the sampled rate | `game/sim/offline.ts` |
 | Family | generations, sparks, perks, inheritance, Scrapbook, postcards, milestones, visitors, coffee, cat | `game/family/` |
 | Avatar and cat | driver collision walking, A* errands, helm/stations, door enter/exit, repair, manual harvest/attack; the owned cat walks/jumps to scored perches and rests | `game/sim/avatar.ts`, `game/sim/vehicle/nav.ts`, `game/sim/vehicle/stations.ts`, `game/sim/cat.ts` |
-| Machine networks | ports and auto-coupling, power priority allocation, heat and fuel flow, buffers, diagnostics, completion flourish | `game/sim/vehicle/network.ts`, `game/sim/vehicle/machines.ts`, `components/workshop/` |
+| Machine networks | ports and auto-coupling, power priority allocation, heat and fuel flow, buffers, diagnostics, completion flourish | `game/sim/vehicle/network/`, `game/sim/vehicle/machines.ts`, `components/workshop/` |
 | Deck life | station/cat state-derived journal lines and mood bubbles; blocked-route feedback | `game/sim/inhabitants.ts` |
 | World life | varied starting prosperity, first-visit celebration, road reputation, journey log | `game/sim/towns.ts`, `game/art/world/townArt.ts` |
 | Catalogue and navigation | workshop search/views/recents, journal filters/sorts/grouping, pin/hide towns, remembered panels, command palette | `components/workshop/`, `components/town/`, `components/command/`, `game/sim/towns.ts` |

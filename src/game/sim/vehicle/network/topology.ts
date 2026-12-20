@@ -1,9 +1,9 @@
 // M5 machine-network topology: parts expose ports on their footprint sides; compatible
 // facing ports across a cell boundary auto-couple into a per-medium graph. This module is
 // pure over the derived layout so previews can build the same topology with no side effects.
-import { CELL } from '../../core/constants';
-import type { BufferDef, ModuleDef, NetworkMedia, PortDir, PortSide } from '../../../content/types';
-import { anchorLocalCell, cellIndex, cellX, cellY, type Layout, type PartAnchor } from './layout';
+import { CELL } from '../../../core/constants';
+import type { BufferDef, ModuleDef, NetworkMedia, PortDir, PortSide } from '../../../../content/types';
+import { anchorLocalCell, cellIndex, cellX, cellY, type Layout, type PartAnchor } from '../layout';
 
 export const NET_MEDIA: NetMedia[] = ['power', 'heat', 'fuel'];
 export type NetMedia = NetworkMedia;

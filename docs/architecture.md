@@ -75,9 +75,10 @@ blocked driver route sets `lastPlaceError` (shown in the Workshop) and logs a re
 
 Machine parts carry optional `ports` (power/heat/fuel, in/out/bidir, on a footprint side),
 `buffers` (stored fuel/heat), active `powerDraw`/`heatDemand`/`heatOutput` and a standalone
-efficiency. `sim/vehicle/network.ts` builds the pure per-medium topology (auto-coupling of
+efficiency. `sim/vehicle/network/topology.ts` builds the pure per-medium topology (auto-coupling of
 compatible facing ports across cell boundaries, and wire/pipe/duct conduits) and is cached in
-`Stats.network`; `sim/vehicle/machines.ts` runs once per tick and fills the transient
+`Stats.network`; the `sim/vehicle/network/` package runs the per-tick solve through
+`sim/vehicle/machines.ts` and fills the transient
 `Game.network` summary: per-component supply/demand, throttling, bottlenecks, storage and
 per-part status/factors. Power keeps a helm reserve first, then allocates shields, weapons,
 tools, processors and comfort in priority order, returning surplus to traction; heat and
@@ -171,8 +172,16 @@ src/
         edges.ts                boundary edge placement/removal and access checks
         nav.ts                  derived fine navigation grid, cached A*, circle collision/sliding
         stations.ts             station spots derived from part content + driver goal shape
-        network.ts              pure machine-port topology (auto-coupling, components, buffers)
-        machines.ts             per-tick power/heat/fuel solve, allocation, summaries, flourish
+        network/                machine-network package
+          topology.ts           pure machine-port topology (auto-coupling, components, buffers)
+          partState.ts          shared demand/status/processor helpers and constants
+          power.ts              power supply and priority allocation
+          fuel.ts               fuel summary and part statuses
+          heat.ts               heat allocation and part statuses
+          flourish.ts           one-shot completion celebration
+          solve.ts              per-tick orchestration
+          index.ts              topology barrel for the historical './network' import
+        machines.ts             public machine-network facade (solve + helpers)
         workshop.ts             place/move/rotate/unfit/salvage parts, craft-to-locker, edge checks, relocation
         dressing.ts             stat-free quarter-cell dressing layer (placement, repairs, growth shift)
         workOrder.ts            town work orders: quote missing materials, atomic buy-and-fit
