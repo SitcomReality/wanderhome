@@ -1,7 +1,7 @@
 # Roadmap
 
-**Status:** implementation order. G0 is approved (2026-12-20) and M0 is implemented and
-verified (2026-12-21); M1–M7 are pending, and the M0–M3 human review is still ahead.
+**Status:** implementation order. G0 is approved (2026-12-20); M0 and M1 are implemented
+and verified (2026-12-21); M2–M7 are pending, and the M0–M3 human review is still ahead.
 **Use:** follow this order. A milestone ends with its exit checks; the next one does not
 start until they pass. M0–M3 are the vertical slice. M4 onward wait for a human review of
 that slice.
@@ -16,7 +16,7 @@ constraints are in [engineering.md](engineering.md).
 | --- | --- | --- | --- |
 | G0 | Scale lineup | The new human, home, building, tree, and vehicle scale read as one world. | Approved (2026-12-20) — [lineup](reference/scale-lineup-g0.png) |
 | M0 | Scale and tile foundation | The game is at its final scale: H = 8, 6×4/14×10 tile home, new footprints and building proportions. | Implemented (2026-12-21) — [m0-grid](../../test/m0-grid.mjs), [m0-scale](../../test/m0-scale.mjs), full scenario suite |
-| M1 | Visual language and stage | The home looks like a home and the workshop starts looking like its drawing table. | Pending |
+| M1 | Visual language and stage | The home looks like a home and the workshop starts looking like its drawing table. | Implemented (2026-12-21) — [m1-visual](../../test/m1-visual.mjs) |
 | M2 | One hand | Building is direct, mode-free, and safely undoable. | Pending |
 | M3 | Imagine and build | Planning is free, one project commits it, Run explains it, and the crew builds it. | Pending |
 | — | **Vertical-slice gate** | Human review of G0 + M0–M3 before depth work begins. | Pending |
@@ -139,6 +139,50 @@ Work:
 closed roof, open roof, shell, parts, and icons belong to one world; the Workshop and HUD
 use the tokens, type scale, and icons; existing interactions still work; tests and
 performance hold.
+
+**Implemented (2026-12-21), with the user's scope decisions:**
+
+- **Tokens, icons, components:** `src/index.css` now carries the paper/ink palette, type,
+  spacing, radius, shadow and motion tokens, `.surface-paper` / `.surface-ink`, and the
+  `.ui-*` utilities; `components/common/ui-kit.tsx` is the shared primitive kit; `icons.tsx`
+  is a 62-name 24×24/2px-stroke family; `resourceIcons.tsx` draws all 26 resources plus the
+  coin; `cost.tsx` is the `CostChip`. The legacy `common/ui.tsx` stays for the town/family/
+  stores screens until M7. Structural emoji are gone from the Workshop and world HUD;
+  resource emoji remain in the not-yet-restyled screens.
+- **Shell and roof:** `game/art/vehicle/shellArt.ts` replaces the flat brown box and tan
+  lid: front/rear bumpers, lamps and hitch, pitched terracotta/tin/copper roof with ridge
+  and gable ends, eave shadow, chimney (smoke), skylight, roof garden, luggage, vent and
+  gable windows, a porch/door and dormer/window at each hull-edge opening, thick cutaway
+  walls, corner posts, baseboard and recessed floor; improved wheels/suspension and a new
+  `frameArt` chassis rim/floor; family cosmetics moved onto the roof. Static layers are
+  cached in `layerCache.ts` (roof body, walls, frame, underbody, resting wheels, trim, and
+  one combined parked cutaway shell), keeping the DPR-2 night budget; part icons still use
+  the same `drawPart` art as the world.
+- **Night:** headlight reach 150 → 126 px, half-angle 0.38 → 0.33 rad, softer cone falloff
+  and lower additive strength; a warm home halo (`cabin` pool), door ground spill and
+  roof-edge window/door cores aligned to the shell openings when the roof is closed; a
+  post-lighting roof wash, skylight/front-gable cores and world-space chimney smoke; a
+  slightly lifted night ambient. No new light pools were added beyond the existing parked set
+  (15 in cutaway, 12 with the roof closed), well inside the 64-light cap; the DPR-2 pool
+  scale is 0.72 to stay inside the frame budget.
+- **Workshop:** full-window `.surface-paper` workspace with a top bar (back/Done, title,
+  home summary), a compact stage toolbar for roof/network/Edge/Dress (kept out of the canvas
+  so the home is unobstructed), the home as the centre stage, a 380 px right panel and a
+  bottom strip. `benchScale` fits the hull plus `BENCH_PAD` (roof overhang + margin) at
+  6×4 → 14×10 (max 16 px/world px); the workbench has a cached paper/spotlight/construction-
+  mark background, hides the grid unless a part is in hand or Edge/Dress is active, and
+  removes the old prose, port clutter and six-bar wall. `ProjectCard` reuses the existing
+  `plan.ts` goal UI (no second planner); the Inspector moves to the right panel; the
+  persistent strip has exactly Speed, Comfort, Cargo and Power with the full spec on demand
+  under Details; one bottom status line carries the current action/warning. `Edge`, `Dress`,
+  tabs and the net overlay remain as old mechanics for M2.
+- **World HUD:** warm dark ink panels, token type, drawn icons/resource glyphs and
+  `data-hud` hooks; the existing layout, help box and event log are unchanged (M7).
+- **Camera:** Workshop stage only; the world's parked/controlling camera is unchanged.
+- **No save change:** the run format remains v13; M1 is visual and UI state only.
+- **Evidence:** `test/m1-visual.mjs`; fixed captures under `.artifacts/m1/evidence/`; full
+  scenario suite green, including `test/visual-lighting.mjs` (night DPR-2 pacing) and
+  `test/visual-shadows.mjs`.
 
 ## M2 — One hand
 

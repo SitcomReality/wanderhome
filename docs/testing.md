@@ -82,15 +82,20 @@ See `test/m0-grid.mjs` and `test/m0-scale.mjs` (the M0 acceptance scenarios), pl
 `test/firsts.mjs`, `test/planner.mjs`, `test/park.mjs`, `test/settlements.mjs`,
 `test/settlement-save.mjs`, `test/settlements-visual.mjs`, `test/workorder.mjs`,
 `test/palette.mjs`, `test/locker.mjs`, `test/journal.mjs`, `test/home.mjs`,
-`test/home-life.mjs`, `test/home-physics.mjs`, `test/inhabitants.mjs`, `test/factory-network.mjs`, `test/factory-progression.mjs`, `test/parts.mjs`, `test/world-life.mjs`, `test/world-health.mjs`,
-`test/visual-lighting.mjs` (M1 windows, clouds and lighting mood captures) and
-`test/visual-shadows.mjs` (M2 shadows, Y-sort and headlight captures) for
-working versions:
+`test/home-life.mjs`, `test/home-physics.mjs`, `test/inhabitants.mjs`, `test/factory-network.mjs`, `test/factory-progression.mjs`, `test/parts.mjs`, `test/world-life.mjs`, `test/world-health.mjs`, `test/m1-visual.mjs` (the
+rework M1 acceptance scenario), `test/visual-lighting.mjs` (the pre-rework lighting
+workstream: windows, clouds and mood captures — still the lighting regression) and
+`test/visual-shadows.mjs` (the pre-rework shadows workstream: shadows, Y-sort and headlight
+captures) for working versions. The pre-rework workstream labels (old M1 lighting, old M2
+shadows, old M3 physical vehicle, old M4 residents, old M5 networks, old M6
+crafting/dressing) are not the home-rework milestones; the rework M1 is
+`test/m1-visual.mjs`.
 
 ```bash
 V="node ../webgame-tools/bin/webgame-harness.mjs"
 $V run --scenario test/m0-grid.mjs
 $V run --scenario test/m0-scale.mjs
+$V run --scenario test/m1-visual.mjs
 $V run --scenario test/firsts.mjs
 $V run --scenario test/planner.mjs
 $V run --scenario test/park.mjs
@@ -124,12 +129,13 @@ re-checks seams, cache scale and light budgets. Run it after visual changes to c
 timing baseline. Pre-change captures from the M0 baseline pass live in
 `.artifacts/m0-baseline-before/`.
 
-`test/visual-lighting.mjs` is the M1 acceptance scenario. It captures dawn, noon, golden
-hour, night, a lit night town, the workshop cutaway and a clouds-on view; checks the mood
-luminance ordering and light/emissive counters; and samples night frame pacing at the
-simulated 2x DPR. It also logs per-phase lighting timings for the debug handle.
+`test/visual-lighting.mjs` is the pre-rework lighting-workstream scenario and remains the
+lighting/night regression. It captures dawn, noon, golden hour, night, a lit night town, the
+workshop cutaway and a clouds-on view; checks the mood luminance ordering and light/emissive
+counters; and samples night frame pacing at the simulated 2x DPR. It also logs per-phase
+lighting timings for the debug handle.
 
-`test/visual-shadows.mjs` is the M2 acceptance scenario. It captures a sunset
+`test/visual-shadows.mjs` is the pre-rework shadows-workstream scenario. It captures a sunset
 sequence (16:00, 17:00, 17:45, 18:15) and asserts via `skyAt(t)` that `shadowLenFactor`
 grows across it; captures the vehicle just behind and just in front of a Homeport
 house (Y-sort/occluder fade); captures a night headlight view through a deterministic
@@ -151,6 +157,18 @@ civic buildings against those ranges, door/window opening sizes, the ~52 px watc
 measured normal/hero tree heights, and captures of the 6×4 starter (54×36 world px) and the
 14×10 envelope (126×90) at the reference zoom, plus a day and night town view.
 
+`test/m1-visual.mjs` is the rework M1 acceptance scenario. It checks the root token contract;
+captures fixed-seed, UI-hidden day and night homes with the roof closed and open, asserting
+closed-roof colour detail, night home-vs-ground luminance, warm chroma, cabin/headlight
+light-list values, noon lights-off, and roof state via `layerDebug()`; checks the HUD's
+`.surface-ink` card colour, drawn icons, `data-hud` hooks and retained help/log; opens the
+Workshop and checks the `.surface-paper` full-window layout, exactly four persistent stats,
+on-demand Details, the Project card, the quiet grid, the staged placing/inspector/roof/net/
+edge/dress interactions, and the auto-fit camera at 6×4 → 10×6 → 14×10 through
+`workbenchProbe()`/`workbenchPoint()`. Passing captures are copied to
+`.artifacts/m1/evidence/` (day/night home closed+open, HUD day/night, Workshop default/
+details/placing/selected/closed and the 6×4/10×6/14×10 fits).
+
 `test/workorder.mjs` covers a docked work order: a stale/failed fit changes nothing, plan
 replacement waits for confirmation, "Buy what's here" buys only what coins/cargo allow, and
 "Gather instead" leaves a site ghost. `test/palette.mjs` covers the `K` search palette.
@@ -162,21 +180,22 @@ hull-edge door/window, 16 free floor tiles), site rules, the rear alcove at 6×4
 {coins 30, wood 20, stone 20}, anchors shifted one column, a rear-hull window edge and no
 floor window — and generic expansion clearing the alcove plan; `test/home-life.mjs` covers
 the cutaway driver vignette (now parked, since the driver keeps
-the helm while autopilot is steering). `test/home-physics.mjs` covers M3
-footprint/rotation/occupancy, edge blocking and doorways, reachability and last-door guards,
-driver relocation, the closed-roof/cutaway caravan prototype and a v13 save round-trip.
-`test/inhabitants.mjs` is the M4 acceptance scenario: direct-control sliding against a vault,
+the helm while autopilot is steering). `test/home-physics.mjs` covers the pre-rework
+physical-vehicle workstream: footprint/rotation/occupancy, edge blocking and doorways,
+reachability and last-door guards, driver relocation, the closed-roof/cutaway caravan
+prototype and a v13 save round-trip. `test/inhabitants.mjs` is the pre-rework residents
+workstream scenario: direct-control sliding against a vault,
 the driver walking around it to the helm under autopilot, door-only exit/entry, a blocked
 route's readable journal line and Workshop warning, the cat walking then jumping onto a
 perch without teleporting, its `!` hop when the perch is removed, state-derived narrative
-lines and a cutaway occlusion screenshot. `test/factory-network.mjs` is the M5 acceptance
-scenario: auto-coupled and wire-bridged power, the helm/shield/processor priority ladder and
+lines and a cutaway occlusion screenshot. `test/factory-network.mjs` is the pre-rework
+networks workstream scenario: auto-coupled and wire-bridged power, the helm/shield/processor priority ladder and
 throttle, an 80% standalone processor, a boiler serving two smelters throttled to 8/12 with
 the boiler named as bottleneck and fixed by a hearth, a distiller → tank → combustion-engine
 chain that names its starved/full-tank bottlenecks and raises power/travel, sampled-rate
 offline buffer credit with no double credit, the read-only title preview, and a v13 save
-round-trip of stored fuel and flourish guards. `test/factory-progression.mjs` is the M6
-acceptance scenario: improvised and efficient crafting into the locker without teaching a
+round-trip of stored fuel and flourish guards. `test/factory-progression.mjs` is the
+pre-rework crafting/dressing workstream scenario: improvised and efficient crafting into the locker without teaching a
 blueprint, fallback recipes for critical machines, refined-material growth at 8×4 (credit at 9×4), quarter-cell
 dressing (placement, removal, stat-free, growth shift), the Workshop Craft/Dress UI, a dressed
 cutaway capture, and a v13 save round-trip that repairs invalid and duplicate dressing
@@ -208,9 +227,20 @@ footprint/station/port checks and the edge-item list with mount/station/weight/c
 `scaleProbe()` (the `SCALE` contract values plus measured Homeport house/watchtower/tree
 geometry), `layoutProbe()` (driver cell, reach, `doors`/`windows` station cells,
 `doorEdges`/`windowEdges` with their hull sides, `edges`, access, blocked edges, overlaps)
-and `layoutProbeEdge(id, cell, side)` for what-if edge placements. The debug launch also
+and `layoutProbeEdge(id, cell, side)` for what-if edge placements — and the M1 probes:
+`workbenchProbe()` (stage rect, auto-fit scale, hull and roof-overhang frame bounds, grid
+visibility, surface, roof mode and active net overlay), `workbenchPoint(gx, gy)` (page
+client coordinates for a grid cell using the live `benchScale`) and `layerDebug()` (static
+shell-layer cache keys, world roof-closed amount and motion state). The debug launch also
 accepts `&seed=NAME` to pin a fresh world's seed. These handles are absent
 in normal play and are only used by tests; no debug UI is drawn.
+
+M1 tests select controls through stable data attributes rather than emoji or layout:
+`data-hud` (workshop, town, park, drive, step, action, help-close, ...), `data-workshop-close`,
+`data-shelf`, `data-cat`, `data-part`/`data-recent`, `data-plan`, `data-craft`, `data-mode`,
+`data-roof`, `data-net`, `data-edge`, `data-dressing`, `data-stat`/`data-stat-details`,
+`data-project-card`/`data-project-toggle` and `data-tab`. Keep these attributes when
+restyling or moving a control; update the scenario if an interaction genuinely changes.
 `test/visual-baselines.mjs` is the reference for a clean, fixed-seed capture.
 
 Useful harness commands:

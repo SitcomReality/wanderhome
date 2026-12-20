@@ -29,6 +29,12 @@ discard player data.
 
 ## Run save (version 13)
 
+M0 introduced v13. **M1 made no save-shape change**: the visual-language and stage pass is
+UI/art/lighting only, `SAVE_VERSION` stays 13, and the current v13 round-trips still cover
+the grid, edges, dressing, media buffers, goal and provenance. The M1 scenarios and suite
+verify the same v13 round-trips; do not add fields or migrations for M1 presentation state
+(selection, project-card collapse, overlay medium and workbench view are transient).
+
 - Written by `game/sim/persistence.ts → save()` every 10 s, on tab hide/unload, and at key
   transitions (start, new game, retirement).
 - **Pre-v13 saves are not migrated.** `migrateRunSave()` returns `null` for `v < 13`, so

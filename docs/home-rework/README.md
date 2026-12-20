@@ -1,9 +1,9 @@
 # The Home Rework
 
-**Status:** approved and under way. G0 (scale lineup) is approved (2026-12-20) and M0 — the
-scale and tile foundation — is implemented and verified (2026-12-21). M1–M7 are pending, and
-the M0–M3 vertical-slice review is still ahead. This remains the source of truth for the
-rest of the pass.
+**Status:** approved and under way. G0 (scale lineup) is approved (2026-12-20), and M0 — the
+scale and tile foundation — and M1 — visual language and stage — are implemented and verified
+(2026-12-21). M2–M7 are pending, and the M0–M3 vertical-slice review is still ahead. This
+remains the source of truth for the rest of the pass.
 **Use:** read this file, then [decisions.md](decisions.md), before changing the game's scale,
 vehicle, Workshop, or interface.
 
@@ -120,11 +120,26 @@ M4 (shaped hull and roof) until the slice passes the gate in
 the home grid is 6×4 → 14×10 with frame support caps, all part footprints are explicit,
 doors/windows are hull-edge items, town houses and trees follow the scale contract, and the
 save format is v13. Evidence: [test/m0-grid.mjs](../../test/m0-grid.mjs),
-[test/m0-scale.mjs](../../test/m0-scale.mjs), and the full scenario suite. M1–M7 are
-pending, and the M0–M3 human review is still ahead. The roadmap's table is the progress
-tracker. When a milestone is approved, update its row and link the evidence (fixed captures,
-scenario names, or a short verification note). Do not mark a milestone done because code
-compiles.
+[test/m0-scale.mjs](../../test/m0-scale.mjs), and the full scenario suite.
+
+**M1 is implemented and verified** (2026-12-21): the Workshop and world HUD now use one
+storybook-engineering language — paper/ink tokens, type/spacing/motion scale, a drawn icon
+family and resource glyphs, and shared primitives — over a new shell and roof (pitched
+shingled roof, chimney/smoke, skylight, roof garden/luggage/vent, porch/dormer openings,
+bumpers and lamps, wheels/suspension, thick cutaway walls and a recessed floor). Night is
+rebalanced around the warm home rather than the headlights. The Workshop is a full-window
+paper drafting-table workspace with an auto-fit camera (6×4 → 14×10), the existing plan UI
+as a pinned Project card, the four persistent stats (Speed, Comfort, Cargo, Power) with
+details on demand, and the inspector in the right panel; the world HUD is warm dark ink with
+drawn icons and `data-hud` hooks. Old interaction mechanics (tabs, Edge/Dress, net picker)
+remain until M2, the world camera is unchanged, and the save format is still v13. Evidence:
+[test/m1-visual.mjs](../../test/m1-visual.mjs), fixed captures under
+`.artifacts/m1/evidence/`, and the full scenario suite including
+`test/visual-lighting.mjs`. M2–M7 are pending, and the M0–M3 human review is still ahead.
+
+The roadmap's table is the progress tracker. When a milestone is approved, update its row and
+link the evidence (fixed captures, scenario names, or a short verification note). Do not mark
+a milestone done because code compiles.
 
 ## Definition of done
 

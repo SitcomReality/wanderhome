@@ -1,6 +1,8 @@
 # Visual language
 
-**Status:** decided direction (D3, D13); not implemented.
+**Status:** decided direction (D3, D13); M1 implemented the tokens, icons, shared components,
+shell/roof, night balance, paper Workshop and warm-ink world HUD (2026-12-21). The town,
+family, stores and other screens follow in M7.
 **Use:** this is the art and interface direction for the Home Rework. The precise scale is
 in [scale.md](scale.md); interaction and layout are in [workshop.md](workshop.md).
 
@@ -151,6 +153,30 @@ bed is required for this rework, and no audio files are added.
   claw, town lights. The home should be readable while simply being watched.
 - Quiet the HUD: an intent line with a cancel, at most three fading event items, contextual
   controls, and one-time hints. Move routine messages into the journal.
+
+## Implemented in M1
+
+The token layer is in `src/index.css` (`--paper`, `--paper-2`, `--ink`, `--ink-muted`,
+`--amber`, `--clay`, `--slate`, `--sage`; the `--ink-*` warm dark scale; `--type-*`,
+`--space-*`, `--radius-*`, `--shadow-*`, `--dur-*`, `--ease-out`), with `.surface-paper` and
+`.surface-ink` setting semantic variables (`--bg`, `--fg`, `--fg-muted`, `--line`, `--card`,
+`--accent`, `--good`, `--warn`, `--bad`, `--hot`, `--cold`, `--info`) plus the `.ui-*`
+component utilities.
+
+- **Icons:** `components/common/icons.tsx` is one drawn family (24×24, 2px strokes, round
+  caps/joins, currentColor, subtle wobble); `resourceIcons.tsx` adds a glyph for every
+  resource plus the coin, using the resource colour only as a subtle tint.
+- **Components:** `components/common/ui-kit.tsx` provides Button, IconButton, Switch, Chip,
+  Card, Tip, StatBar, ProgressBar, TextInput, KeyCap, SectionLabel, Divider, Row, Scrim and
+  ModalShell; `cost.tsx` provides `CostChip`.
+- **Surfaces:** the Workshop is a full-window paper drafting table (paper, faint
+  construction marks, registration marks, one spotlight on the home); the world HUD is
+  warm dark ink cards. Amber is the only interactive accent; the four persistent Workshop
+  stats are Speed, Comfort, Cargo and Power (details on demand). Structural emoji are gone
+  from these two surfaces; expressive writing/content icons stay where they are not controls.
+- **Not yet:** town, family, stores, settings and title screens still use the legacy
+  `common/ui.tsx` primitives and their emoji, and the world's quiet-HUD layout/help/menu
+  changes wait for M7. No external fonts, images or audio were added.
 
 ## Acceptance
 

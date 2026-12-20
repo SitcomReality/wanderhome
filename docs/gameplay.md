@@ -70,6 +70,16 @@ would cut the driver off from the helm or door (the door edge is the only way in
 last one cannot be removed); a driver on a cell that becomes solid steps
 aside.
 
+From M1 the home's shell and roof are the final storybook form: a pitched shingled roof with
+ridge, eaves, chimney smoke, skylight, roof garden/luggage/vent and porch/dormer openings; a
+front bumper, headlamps, hitch, rear bumper and tail lamps; wheels with suspension, thick
+cutaway walls and a recessed floor. The Workshop is a full-window paper drafting table whose
+auto-fit camera keeps the home as the hero as it grows (6×4 → 14×10); the existing tabs,
+Edge/Dress and net picker remain until M2. The world HUD wears the same warm-ink language and
+drawn icons, with the same help box and event log until M7. At night the warm home halo,
+windows and roof details carry the house while the headlamps stay soft. These are visual
+changes: the run format stays v13 and the simulation rules below are unchanged.
+
 Hovering or moving a part previews short labels at each affected neighbour ("Smelter: faster
 cycles", "Bunk: noisier here") and the Inspector keeps the exact notes. The committed layout
 still animates: the smelter glows, the boiler puffs, the chimney smokes. No needs, chores or

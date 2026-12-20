@@ -1,9 +1,11 @@
 # Architecture
 
 > **Current state vs. planned rework.** This file describes the code as it exists today,
-> including the implemented M0 scale foundation: the person-scale world, the 6×4 starter
-> growing to a 14×10 envelope, explicit footprints, and hull-edge doors and windows. The
-> remaining home rework (rooms, routes, interface; M1–M7) is planned in
+> including the implemented M0 scale foundation (the person-scale world, the 6×4 starter
+> growing to a 14×10 envelope, explicit footprints, and hull-edge doors and windows) and M1
+> (the paper Workshop, warm-ink HUD, drawn icon/token system, the final shell and roof, and
+> the rebalanced night). The remaining home rework (M2–M7: one hand, project/Build/Run, hull
+> shapes, rooms/routes, living home, one language everywhere) is planned in
 > [home-rework/README.md](home-rework/README.md). Where they differ, this file is the
 > current behavior, not the target.
 
@@ -64,9 +66,15 @@ tree/house silhouettes plus simple footprints, anchored at their bases) → one 
 body pass over nodes, town props, landmarks, residents, cats, ground mobs, the vehicle
 and the outside player → pickups and effects. Tall trees/houses covering the focal
 vehicle or player fade for that frame, and the vehicle is no longer forced above the
-world. The vehicle draws a continuous deck, footprint-aware parts, driver/cat and edge
-items in internal world-base-Y order, then a closed exterior shell/roof; `roofMode` and
-parked/moving/zoom state choose the closed caravan or cutaway reading. Vehicle fitting is
+world. The vehicle draws the underbody/wheels, a continuous deck, footprint-aware parts, driver/cat
+and edge items in internal world-base-Y order, then a closed exterior shell/roof; `roofMode`
+and parked/moving/zoom state choose the closed caravan or cutaway reading. M1 moved the
+shell and roof into `art/vehicle/shellArt.ts`: thick cutaway walls/recessed floor, bumpers,
+headlamps/tail lamps/hitch, the pitched shingled roof (ridge, gables, eaves, chimney smoke,
+skylight, roof garden/luggage/vent, gable windows) and porch/dormer roof-edge openings.
+Static shell layers (roof body, walls, deck, underbody, resting wheels, trim metalwork and a
+combined parked cutaway shell) are cached in `art/vehicle/layerCache.ts`; the Workshop and
+world share `drawVehicleLocal`, and part icons share `drawPart` with the world. Vehicle fitting is
 physical: `grid` stores a part only at its anchor, `gridRot` its quarter-turn, and
 footprints/coverage/occupancy/walkability are derived in `sim/vehicle/layout.ts` (every
 module declares an explicit object-derived footprint; the padded grid is 14×10 with stride
@@ -131,9 +139,14 @@ Lighting is driven by the visual `skyState`: a flat ambient `multiply` fill
 light list, additive dual headlight cones built on the reusable beam mask and cut by
 solid occluders while driving in low light, and an emissive pass for lamp/lantern/node
 cores, headlight lenses, town window panes and vehicle windows; cutaway views get their
-own warm interior pools. DPR 2 falls back to shorter beams and fewer shadow casters, and
-drops the ground cloud stamps. Gameplay `daylight()`/`dayPhase()` are intentionally
-untouched.
+own warm interior pools. M1 calmed the lamps (126 px reach, 0.33 rad half-angle, softer
+falloff/strength; emitters at the bumper lamps), widened the home `cabin` halo, and put
+warm window/door cores on the shell's roof-edge openings while the roof is closed (hull
+edges while open). A post-lighting pass adds a soft roof wash, skylight/front-gable cores
+and world-space chimney smoke while the roof is closed; `roofClosedAmount()` shares the
+world roof fade state with the lighting pass. DPR 2 falls back to shorter beams, smaller
+light pools (`poolScale` 0.72), fewer shadow casters, and drops the ground cloud stamps.
+Gameplay `daylight()`/`dayPhase()` are intentionally untouched.
 
 ## File map
 
@@ -144,13 +157,13 @@ Root files: `index.html`, `package.json`, `tsconfig.json`, `vite.config.ts`,
 src/
   main.tsx                  React root
   App.tsx                   owns the live Game, title state, open modal; composes screens
-  index.css                 Tailwind import + global keyframes
+  index.css                 Tailwind import, keyframes + M1 tokens/surfaces/.ui-* utilities
   app/                      session plumbing
     bootGame.ts               load/migrate save or create a preview world; debug seed pin
     useGameLoop.ts            rAF loop, canvas resize, __APP_READY__ hook
     useSessionKeeper.ts       200 ms UI tick, autosave, visibility/offline handling
     useHotkeys.ts             menu keys + movement/action forwarding
-    debugHooks.ts             ?debug=1 probes: frame pacing, sprite cache, lighting layers, chunk bakes, sky state
+    debugHooks.ts             ?debug=1 probes: frame pacing, sprite cache, lighting layers, chunk bakes, sky state, M1 workbench/layer probes
   content/                  ALL game data; plain typed lists (see content/MODDING.md)
     types.ts                  content interfaces
     registry.ts               lookup tables, validation, registerContent()
@@ -242,7 +255,7 @@ src/
       palette.ts                scale calibration, material tokens, visual sky model
       spriteCache.ts            bounded LRU code-drawn sprites and silhouette masks
       world/                    nodeArt.ts, nodeBodies.ts (shared cached bodies/masks), landmarkArt.ts, mobArt.ts, townArt.ts, residentArt.ts, catArt.ts
-      vehicle/                  houseArt.ts, locoArt.ts, frameArt.ts (continuous deck/cutaway walls), turretArt.ts, avatarArt.ts, moduleArt.ts (footprint multi-cell/shell part art)
+      vehicle/                  shellArt.ts (shell, roof, trim, openings, roof anchors), layerCache.ts (static shell layers), houseArt.ts, locoArt.ts, frameArt.ts (continuous deck/cutaway walls), turretArt.ts, avatarArt.ts, moduleArt.ts (footprint multi-cell/shell part art)
       ui/                       partIcon.ts, postcardArt.ts
       parts/<category>.ts       per-part artwork, keyed by part id (cargo, comfort, core,
                                 defense, harvest, power, processing, weapons) + types.ts
@@ -267,11 +280,15 @@ src/
     saveTransfer.ts           export/import + run-save version bump (optional default steps)
     sfx.ts                    WebAudio blips
   components/               React UI (Tailwind classes, no CSS modules)
-    common/                   ui.tsx (kit), PartInfo.tsx (part traits)
+    common/                   ui-kit.tsx (M1 primitives), icons.tsx (drawn family),
+                              resourceIcons.tsx (26 resources + coin), cost.tsx (CostChip),
+                              ui.tsx (legacy kit for M7 screens), PartInfo.tsx (part traits)
     hud/                      HUD.tsx, Minimap.tsx, Toggle.tsx, VehiclePanel.tsx
-    workshop/                 Workshop.tsx, Workbench.tsx, ChassisTab.tsx, PartsTab.tsx,
-                              LeadsTab.tsx, Inspector.tsx, SpecSheet.tsx, StatRow.tsx,
-                              PinCard.tsx, WorkOrder.tsx, util.ts
+                              (warm-ink `.surface-ink`, data-hud hooks)
+    workshop/                 Workshop.tsx, Workbench.tsx, ProjectCard.tsx, ChassisTab.tsx,
+                              PartsTab.tsx, LeadsTab.tsx, Inspector.tsx, SpecSheet.tsx, StatRow.tsx,
+                              PinCard.tsx, WorkOrder.tsx, networkOverlay.ts, util.ts
+                              (full-window `.surface-paper` stage; auto-fit benchScale)
     town/                     TownPanel.tsx (modal shell + tabs), TownBlueprints.tsx,
                               TownMarket.tsx, TownJournal.tsx, Stores.tsx (Supplies & Plans)
     family/                   FamilyPanel.tsx, FamilyShelf.tsx, FamilyUpgrades.tsx,
@@ -285,6 +302,9 @@ test/                       browser scenarios; see docs/testing.md
                             edges, last-door guard, frame support, v13 round-trip, door exit
   m0-scale.mjs              M0 acceptance: SCALE contract, measured houses/watch/trees,
                             6×4 and 14×10 captures
+  m1-visual.mjs             M1 acceptance: tokens/icons, day/night closed+open home captures,
+                            night home fill/calm lamps, HUD ink surface/hooks, paper Workshop,
+                            auto-fit camera 6×4→14×10, stats/Details/Project, interactions
   firsts.mjs                first-postcard toast
   planner.mjs               plans, HUD goal bar, collection limits
   park.mjs                  manual waypoint and park/resume

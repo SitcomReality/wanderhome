@@ -1,11 +1,13 @@
 # Implementation guide
 
-**Status:** implementation constraints. The M0 set is implemented and verified
-(2026-12-21): the `SCALE` contract, the 6×4 → 14×10 tile grid with frame support caps,
+**Status:** implementation constraints. M0 (2026-12-21) and M1 (2026-12-21) are implemented
+and verified: the `SCALE` contract, the 6×4 → 14×10 tile grid with frame support caps,
 explicit part footprints, the hull-edge door/window model, one port per footprint side,
-spawn-clearing world scale, and save v13. The later-milestone constraints below (one
-workshop state, project/Build/Run, hull mask, rooms/routes) still apply to milestones that
-have not started; M0–M3 human review is still ahead.
+spawn-clearing world scale, save v13, and now the M1 visual language — tokens/icons/shared
+components, the shell and roof, the night rebalance, the paper Workshop stage and the warm-ink
+HUD. The later-milestone constraints below (one workshop state, project/Build/Run, hull mask,
+rooms/routes) still apply to milestones that have not started; M0–M3 human review is still
+ahead.
 **Use:** read with the design docs. This file says how to build the rework without
 recreating the old accidental systems.
 
@@ -35,6 +37,60 @@ recreating the old accidental systems.
   project; do not create a parallel planner. Feed the existing network solver from routes;
   do not create a second network model. Derive rooms from walls; do not create a room
   entity with its own placement rules.
+
+## M1 visual language and stage (landed 2026-12-21)
+
+- **Tokens and primitives.** `src/index.css` carries the palette (`--paper`, `--paper-2`,
+  `--ink`, `--ink-muted`, `--amber`, `--clay`, `--slate`, `--sage`, warm `--ink-900…600`),
+  type/spacing/radius/shadow/motion tokens, `.surface-paper` and `.surface-ink` semantic
+  variables and `.ui-*` utilities. `src/components/common/ui-kit.tsx` holds the shared
+  primitives; `icons.tsx` the 62-name drawn icon family; `resourceIcons.tsx` all 26 resource
+  glyphs + coin; `cost.tsx` the `CostChip`. Legacy `components/common/ui.tsx` is unchanged
+  and still serves the screens that wait for M7. `PartInfo.tsx` now uses the new Chip/Icon/
+  ResourceIcon vocabulary in both the Workshop and town blueprints.
+- **Shell and roof.** `src/game/art/vehicle/shellArt.ts` owns the cutaway walls/floor,
+  underbody/contact shadow, exterior trim (bumpers, headlamps, tail lamps, hitch, rear step),
+  the closed pitched roof (shingles/panels, ridge, gables, eave shadow, patches), chimney
+  smoke, skylight, roof garden/luggage/vent, gable windows and the roof-edge porch/dormer
+  openings. `frameArt.ts` draws the rounded chassis rim and recessed deck; `locoArt.ts` the
+  improved default wheels/axles; `houseArt.ts` the paint/trinket/flag on the roof bounds.
+  `shellArt.roofAnchors()` is the single source for roof detail positions (used by the
+  post-lighting glow/smoke pass too); `shellOpeningFrame()` is the shared roof-opening
+  position for the closed-roof cores. Static layers (roof body, cutaway walls, deck,
+  underbody, resting wheels, trim metalwork and one combined parked cutaway shell) are cached
+  in `layerCache.ts`; smoke, lamps, hints, openings and moving wheels stay dynamic. Keep
+  additions within that split so the DPR-2 night budget holds.
+- **Night.** `headlights.ts`: reach 126 px, 0.33 rad half-angle, softer cone falloff
+  (`pow(1-r, 1.65)·0.82`), additive strength 0.52; front emitters moved to the new bumper
+  lamps (`hw+4.5, ±(hh-4.8)`). `lighting.ts`: warm `cabin` halo (`max(26, hw·1.0)+light·20`,
+  `0.36+inside·0.2+parked·0.08`), no separate door/window light pools (the ground fans live in
+  the post-lighting core pass), DPR-2 `poolScale` 0.72, night ambient lifted to `#2c3d64` /
+  dusk `#42507f`. `worldRender.ts`: window/door cores sit on the roof-edge openings while the
+  roof is closed and on hull edges when open; a post-lighting pass adds a soft roof wash,
+  skylight/front-gable cores and world-space warm chimney smoke; roof glow only runs while
+  the roof is closed (`roofClosedAmount`).
+- **Workshop.** Full-window `.surface-paper` workspace: top bar, a compact toolbar above the
+  canvas (roof Auto/Closed/Cutaway, network off/power/heat/fuel, Edge/Dress), centre home
+  stage, 380 px right panel and bottom strip. `benchScale` in `components/workshop/util.ts`
+  fits `gridW·CELL + alcove + 11` by `gridH·CELL + 11` world px (max 16 px/world px) and
+  recomputes each frame; the workbench background (paper, spotlight, construction and
+  registration marks) is cached on resize. The empty-cell grid is drawn only while a part is
+  in hand, moving, or Edge/Dress is active. `ProjectCard.tsx` renders the existing `plan.ts`
+  goal as the pinned, collapsible Project space (no second planner). The right panel shows
+  Project → Inspector (when a part is selected/held) → Networks → Parts/Chassis/Leads.
+  Persistent stats are the four `data-stat` tiles (Speed, Comfort, Cargo, Power); SpecSheet
+  is rendered only when Details is open (`data-stat-details`). One bottom line
+  (`data-status-line`) carries the current action/warning. Edge/Dress, tabs and the net
+  overlay remain until M2. Debug probes `workbenchProbe()` and `workbenchPoint(gx, gy)` live
+  in `app/debugHooks.ts`, alongside `layerDebug()`.
+- **World HUD.** `hud/HUD.tsx`, `VehiclePanel.tsx`, `Minimap.tsx`, `Toggle.tsx` use
+  `.surface-ink`, the shared primitives/icons/resource glyphs, and `data-hud` hooks, while
+  keeping the existing layout, help box and event log. Token/icon styling only; the quiet-HUD
+  redesign is M7.
+- **Camera boundary.** The user chose Workshop-stage-only camera work; the world's
+  parked/controlling camera is unchanged.
+- **Persistence.** No save-shape change in M1: the run format remains v13, and no migration
+  or content remap was added.
 
 ## The unit and coordinate model
 
@@ -182,9 +238,13 @@ order. Avoid per-frame canvases, gradients, or unbounded arrays in hot loops; ca
 sprites and recompute only on layout/appearance changes.
 
 The visual language uses tokens and shared components, not a second art system per screen.
-The Workshop paper surface may be built with CSS variables and typed helpers; the world HUD
-uses the dark ink surfaces. Use inline SVG or canvas for drawn icons, not external files.
-The palette/type/spacing rules are in [visual-language.md](visual-language.md).
+The Workshop paper surface is built with CSS variables (`.surface-paper`) and the shared
+`ui-kit.tsx` primitives; the world HUD uses `.surface-ink`. Drawn icons are inline SVG
+(`common/icons.tsx`, `resourceIcons.tsx`) or canvas; no external files. The palette/type/
+spacing rules are in [visual-language.md](visual-language.md). Keep the vehicle's static
+shell layers in the `layerCache` split described above; the night light list stays at the
+existing parked-home set (15 in cutaway, 12 with the roof closed) and inside the 64-light
+cap (DPR-2 pools use `poolScale` 0.72).
 
 ## Persistence and load behavior
 
@@ -243,6 +303,18 @@ save round-trip, driver exit/enter through the hull door) and `test/m0-scale.mjs
 (fixed-seed, UI-hidden captures plus in-game measurements of people/door/window/tree/house
 ranges against the approved sheet). The full 24-scenario suite passes with re-run
 visual-baseline/lighting/shadow checks.
+
+**Landed in M1:** `test/m1-visual.mjs` (root token contract; day/night closed/open home
+captures with roof colour-count, night home-vs-ground luminance, warm chroma, cabin/headlight
+light-list checks and noon lights-off; HUD warm-ink surface, icon and `data-hud` hooks;
+Workshop paper surface, full-window layout, exactly four persistent stats, on-demand
+six-bar Details, Project card, quiet grid, staged placement/inspector/roof/net/edge/dress
+pass; auto-fit camera at 6×4, 10×6 and 14×10 via `workbenchProbe`). Existing scenarios were
+updated to the stable data hooks (`data-hud`, `data-shelf`, `data-plan`, `data-workshop-close`)
+and `workbenchPoint`; visual captures live under `.artifacts/m1/evidence/`. M1 makes no save
+change: the format is still v13 and the v13 round-trips in `m0-grid`, `home-physics`,
+`factory-network`, `factory-progression`, `locker`, `journal` and `settlement-save` pass
+unchanged.
 
 ## Likely file touch points
 

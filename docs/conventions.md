@@ -79,8 +79,24 @@ hard gate, and the codebase is deliberately compact.
   200 ms signal from `useSessionKeeper`). Do not add a second animation loop for UI.
 - Simulation is read during render and mutated in event handlers or effects. Don't call
   `game.save()`, grant rewards, or mutate `meta` during render.
-- Tailwind v4 utility classes inline; shared primitives live in `components/common/ui.tsx`;
-  merge conditional classes with `cn` from `utils/cn.ts`.
+- Tailwind v4 utility classes inline; merge conditional classes with `cn` from `utils/cn.ts`.
+- **M1 visual language (paper Workshop + warm-ink world HUD).** Use the tokens in
+  `src/index.css` (`--paper`, `--ink`, `--amber`, `--clay`, `--slate`, `--sage`, `--type-*`,
+  `--space-*`, `--radius-*`, `--shadow-*`, `--dur-*`) and the semantic surfaces
+  `.surface-paper` / `.surface-ink`. Build controls from `components/common/ui-kit.tsx`
+  (Button, IconButton, Switch, Chip, Card, StatBar, ProgressBar, TextInput, KeyCap, ...),
+  costs from `cost.tsx`'s `CostChip`, and icons from `icons.tsx` / `resourceIcons.tsx`.
+  Do not hardcode navy/black/stone dashboard colours inside M1 surfaces, and do not add
+  structural emoji to controls — use a drawn icon (a control may keep a word label). Keep
+  one amber primary per context; use clay/slate/sage only as meanings. Legacy
+  `components/common/ui.tsx` (Btn/Chip/CostView/Bar/Modal/PartIcon) is still valid for the
+  town/family/stores/settings screens until M7, and `PartIcon` may be used for canvas part
+  thumbnails anywhere. `PartInfo.tsx` is already on the new Chip/Icon vocabulary.
+- The UI is still direct: React reads simulation during render and mutates it only in event
+  handlers/effects. M1 did not add undo/history or a project model; `ProjectCard` only reads
+  `plan.ts`'s existing goal. The Workshop's old modes (tabs, Edge, Dress, net media) remain
+  until M2, so keep their data hooks (`data-workshop-close`, `data-plan`, `data-shelf`,
+  `data-mode`, `data-net`, ...) when moving them.
 - Canvas components scale by `devicePixelRatio` (capped at 2), size the backing store, and
   cancel any `requestAnimationFrame` in the effect cleanup.
 - Keep the game playable with the UI hidden (`H`) and at narrow widths; avoid fixed pixel
