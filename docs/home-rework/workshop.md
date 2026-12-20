@@ -1,9 +1,12 @@
 # The Workshop and the home
 
-**Status:** decided design (D4–D12); not implemented.
+**Status:** decided design (D4–D12). M2 (2026-12-21) implemented the one-hand half: the
+explicit hand/selection/view/overlay state, the catalogue (Make for locker still primary for
+known unowned parts until M3), undo/redo, free decor, site reasons and the visual feedback
+pass. The project/Build/Run half below is still M3, and routes plus the Space/Comfort
+overlays are M5. Implementation state and invariants are in [engineering.md](engineering.md).
 **Use:** this is the behaviour of the building mode. Visual tokens and art direction are in
-[visual-language.md](visual-language.md); implementation state and invariants are in
-[engineering.md](engineering.md).
+[visual-language.md](visual-language.md).
 
 ## The Workshop is a place
 

@@ -60,10 +60,11 @@ explicit footprint and rotation (some machines and storage
 take 2×1 or 2×2 cells), plus walkability, workmanship and visual hints. A part's **site kind**
 still matters. Exterior fittings — tools, weapons and plating — need the hull edge, so a claw
 visibly hangs over a rail. Floor bays hold furniture and machines; small domestic spots hold
-comfort decor such as plants, lamps and trinkets. Boundary items live in the Workbench's Edge
-mode: walls, partitions, railings and doorways mount interior boundaries and block or open
+comfort decor such as plants, lamps and trinkets. Boundary items are ordinary catalogue
+objects (the Structure category): walls, partitions, railings and doorways mount interior
+boundaries and block or open
 crossings without consuming the cell, while doors and windows mount the hull rim only. The
-Workshop's Roof toggle (Auto / Closed / Cutaway) and
+Workshop's roof toggle (Auto / Open / Closed) and
 the world's closed-roof caravan view show the same house as a roof-off cutaway with low walls,
 sorted interior, driver and cat. Placement previews the whole footprint and refuses layouts that
 would cut the driver off from the helm or door (the door edge is the only way in or out; the
@@ -74,11 +75,45 @@ From M1 the home's shell and roof are the final storybook form: a pitched shingl
 ridge, eaves, chimney smoke, skylight, roof garden/luggage/vent and porch/dormer openings; a
 front bumper, headlamps, hitch, rear bumper and tail lamps; wheels with suspension, thick
 cutaway walls and a recessed floor. The Workshop is a full-window paper drafting table whose
-auto-fit camera keeps the home as the hero as it grows (6×4 → 14×10); the existing tabs,
-Edge/Dress and net picker remain until M2. The world HUD wears the same warm-ink language and
+auto-fit camera keeps the home as the hero as it grows (6×4 → 14×10). From M2 it is also
+one-handed: there are no tabs or authoring modes — the catalogue, the canvas-corner roof and
+overlay toggles, the project card and the inspectors are the whole interface (details
+below). The world HUD wears the same warm-ink language and
 drawn icons, with the same help box and event log until M7. At night the warm home halo,
-windows and roof details carry the house while the headlamps stay soft. These are visual
-changes: the run format stays v13 and the simulation rules below are unchanged.
+windows and roof details carry the house while the headlamps stay soft.
+
+### The one-hand Workshop
+
+The Workshop has no Edge/Dress/Net modes, no tabs and no mode banners. There is one hand:
+pick something up in the catalogue and a full-size ghost follows the cursor; click to place
+it (an owned part keeps the hand while the locker holds more copies); click a placed part,
+fitting or prop to select it, then click an empty spot to move it, `R` to rotate, or drag it
+— dragging a part off the board stores it to the locker, dragging a prop off removes it.
+Holding a wall, railing, door or window and dragging across boundaries paints a run (one
+undo entry for the whole run); holding a prop paints a cluster. `Esc`/right-click cancels
+the gesture, then the hand, then the selection. Undo/redo (top-bar buttons and
+Ctrl/Cmd+Z / Shift+Ctrl/Cmd+Z / Ctrl+Y) covers every Workshop edit in the open session —
+placing, moving, rotating, removing, locker crafting and salvage, growth, frame and
+locomotion — but never rolls back a completed plan, and the history is not saved. M3's
+Build will stay non-undoable by design.
+
+An invalid target shows a short reason at the site, not a banner — "Doors and windows sit
+on the hull rim", "A door needs a walkable tile on its inside", "That would cut off the
+driver" — and a placement that would cut access draws the failing path briefly as a fading
+dashed line. While the ghost is over a target, a receipt strip shows the live stat, cost
+and locker deltas (Speed, Comfort, Weight, Power, Cargo, material cost/returns). Feedback
+is visual only: the held object lifts with a shadow, a valid target magnetises it, placement
+settles with a ring, refusals pulse softly, and undo is quiet.
+
+The catalogue's four views are **My locker**, **Buildable**, **All designs** and
+**Wishlist** (pinned blueprints, designs seen in town, and rumours). Categories include
+Structure (doors, windows, walls, partitions, doorways, railings) and Decor (props). Every
+card has exactly one primary action: **Place** for owned parts, structure and decor; **Make
+for locker** for a known-but-unowned blueprint (the legacy Plan stays a secondary action
+until M3 replaces it with Add to project / Build). Hovering a card shows its traits, ports,
+cost and one teaching line. The top-bar home summary opens the **Home inspector**, which
+holds the frame, locomotion and growth (expand/alcove) actions that used to live in the old
+Chassis tab.
 
 Hovering or moving a part previews short labels at each affected neighbour ("Smelter: faster
 cycles", "Bunk: noisier here") and the Inspector keeps the exact notes. The committed layout
@@ -111,9 +146,12 @@ ducts carry **heat**, and copper pipes carry **liquid fuel**. A port covers one 
 connection per footprint side by default (an explicit `cell` adds more), so ports never
 multiply as a footprint grows. Compatible ports facing each other
 across a cell boundary couple automatically; wire, pipe and duct parts bridge longer runs.
-The Workshop's **Net** overlay shows one medium at a time — port nubs, animated connectors,
-buffer bars and status lamps — and the network panel names supply, demand, storage, throttle
-and the bottleneck part. In the world, each part carries a small green/amber/red status lamp,
+The Workshop's **Overlay** toggle shows one medium at a time — None / Power / Heat / Fuel
+(port nubs, animated connectors,
+buffer bars and status lamps; the Space and Comfort lenses wait for M5) — and the network
+panel names supply, demand, storage, throttle
+and the bottleneck part. Ports stay hidden otherwise: they appear with an overlay or when a
+connected part is selected. In the world, each part carries a small green/amber/red status lamp,
 and finishing a real network once plays a short lamp-sweep flourish.
 
 Power is allocated in a ladder: the helm keeps a guaranteed drive reserve first, then active
@@ -127,7 +165,7 @@ connected tank buffers instead of the hold, a Fuel Tank stores it, and a Combust
 burns it from the pipe to add its 15 power. Empty tanks starve the engine, a full tank stalls
 the refiller with a clear reason, and freeing room lets it resume.
 
-Network buffers and the once-only completion guards are saved (run format v13). Away time
+Network buffers and the once-only completion guards are saved (run format v14). Away time
 credits buffered fuel/heat from the same sampled-rate path as the hold, capped by free tank
 space, so a connected chain cannot double-credit on save/load. The title-screen preview is
 read-only for network buffers and never plays the completion flourish.
@@ -148,13 +186,13 @@ action that returns half the build cost and is confirmed with its yield shown fi
 
 Towns occasionally sell finished parts in their workshop, and the tinker visitor may leave one
 as a gift. A finished part works without its blueprint, and installing it never teaches that
-blueprint. The Workshop catalogue starts on Buildable with a My locker strip, keeps All designs
-for browsing, and offers search, category chips, recently built/used parts, planned markers and
-site-aware ordering, so the question is “what fits here?” rather than “which row was it?”.
+blueprint. The Workshop catalogue's views are My locker, Buildable, All designs and the
+Wishlist, with search, category chips (including Structure and Decor) and fitting context
+when a site is selected, so the question is “what fits here?” rather than “which row was it?”.
 
 ### Making it yourself
 
-From M6, blueprints are not just shopping lists. **Craft to locker** in the Workshop consumes
+From M6, blueprints are not just shopping lists. **Make for locker** in the Workshop consumes
 a part's recipe — advanced machines want refined goods such as metal, gears, rope or glass —
 and places one finished part straight into the locker without spending blueprint knowledge or
 fitting it. Known blueprints use the efficient recipe; the handful of critical progression
@@ -169,17 +207,20 @@ starter, and costs are rebased to that starter: the first expansion costs the fa
 materials, later columns/rows ask for refined goods (rope from the loom, gears from the
 tinker bench, glass from the kiln, then metal). Each frame also carries a **support** limit
 on how many deck tiles it can hold — timber and iron carry the full envelope, lighter frames
-cap growth earlier — and the Chassis tab shows the limit and refuses with a readable reason
+cap growth earlier — and the Home inspector shows the limit and refuses with a readable reason
 when the next tiles would exceed it. Paying completes the expansion immediately
 — no timer and no failure state — and for a moment bolts, plating strips and a little dust pick
 out the new bay. Rear doors and windows stay on the hull when the deck grows, and dressing
 props move with the deck when a column is added.
 
-The domestic layer is a saved, stat-free **dressing** layer of quarter-cell props: a mug,
-stack of books, tea light, copper pot, clay plant or fruit bowl. Each cell offers four
-quarter spots; props never touch occupancy, pathfinding, stats or the network and can be placed
-or removed in the Workshop's **Dress** mode. The title-screen preview, network buffers and
-dressing repairs all follow the same save (run format v13) and idle-safe rules.
+The domestic layer is a saved, stat-free **dressing** layer: a mug,
+stack of books, tea light, copper pot, clay plant or fruit bowl placed anywhere inside a
+tile. A prop stores the tile it sits on plus a free offset from the tile centre (clamped so
+the art stays inside the tile, gently snapped onto the centre and quarter points); several
+props can share a tile as long as they keep a little space between them. Props never touch
+occupancy, pathfinding, stats or the network, and are placed, moved and removed with the
+same one hand as everything else (Decor category). The title-screen preview, network buffers and
+dressing repairs all follow the same save (run format v14) and idle-safe rules.
 
 The vehicle also leans gently into turns and gives a frame-specific suspension wobble at
 speed, purely for feel — handling stays with the driving model.
@@ -301,7 +342,7 @@ resources and panels from anywhere, or set a waypoint.
 | Settlements & residents | procedural towns, path networks, local architecture, schedules, traits, memories, cats and moving day | `game/world/settlement/`, `game/sim/residents/` |
 | Parking | timed stops, waypoint arrivals, town browsing | `game/sim/vehicle/rest.ts` |
 | Supplies & plans | per-resource collection limits, build goals, plan-aware sell protection and foraging | `game/sim/vehicle/plan.ts` |
-| Workshop and locker | site-aware placement, cutaway, synergies, locker/unfit/salvage, craft-to-locker and fallbacks, locomotion/frames, rear alcove with refined growth, dressing layer | `game/sim/vehicle/workshop.ts`, `dressing.ts`, `vehicleStats.ts`, `components/workshop/` |
+| Workshop and locker | one-hand placement/move/rotate/remove with undo, site-aware fitting, cutaway, synergies, locker/unfit/salvage, make-for-locker and fallbacks, locomotion/frames, rear alcove with refined growth, free-position dressing layer | `game/sim/vehicle/workshop.ts`, `design.ts`, `dressing.ts`, `vehicleStats.ts`, `components/workshop/` |
 | Exploration | landmarks, buffs, rumours, map reveals | `game/sim/exploration.ts` |
 | Offline | away earnings at the sampled rate | `game/sim/offline.ts` |
 | Family | generations, sparks, perks, inheritance, Scrapbook, postcards, milestones, visitors, coffee, cat | `game/family/` |

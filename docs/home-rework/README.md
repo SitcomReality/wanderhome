@@ -1,9 +1,9 @@
 # The Home Rework
 
-**Status:** approved and under way. G0 (scale lineup) is approved (2026-12-20), and M0 — the
-scale and tile foundation — and M1 — visual language and stage — are implemented and verified
-(2026-12-21). M2–M7 are pending, and the M0–M3 vertical-slice review is still ahead. This
-remains the source of truth for the rest of the pass.
+**Status:** approved and under way. G0 (scale lineup) is approved (2026-12-20). M0 — the
+scale and tile foundation —, M1 — visual language and stage —, and M2 — the one-hand
+Workshop — are implemented and verified (2026-12-21). M3–M7 are pending, and the M0–M3
+vertical-slice review is still ahead. This remains the source of truth for the rest of the pass.
 **Use:** read this file, then [decisions.md](decisions.md), before changing the game's scale,
 vehicle, Workshop, or interface.
 
@@ -17,8 +17,9 @@ from, not the target look.
 The game's vehicle systems are no longer missing. What is missing is a coherent home:
 
 - the **scale** of people, homes, buildings, trees, and the vehicle was never designed;
-- the **Workshop** exposes tabs, modes, ports, quarter-cells, and statistics instead of a
-  home the player handles;
+- the **Workshop** was tabs, modes, ports, quarter-cells, and statistics instead of a
+  home the player handles (the modes are gone since M2; the home-as-a-place work continues
+  through M3+);
 - **expression** is restricted while **commitment** is weightless;
 - the **visual language** is split between a hand-drawn world and a browser dashboard;
 - the **house** has no room for rooms, the roof is not a place, and the factory is read
@@ -85,8 +86,8 @@ Do not start M0 until the lineup is approved. **Approved (2026-12-20);** see
 approval and is implemented (2026-12-21).
 
 **M0–M3 — The vertical slice.** This is where the scale foundation, the visual stage, the
-one-hand Workshop, and the free-project/Run loop are proven. M0 is implemented
-(2026-12-21); M1–M3 are not started. Stop for a human review when M3 is done. Do not start
+one-hand Workshop, and the free-project/Run loop are proven. M0, M1 and M2 are implemented
+(2026-12-21); M3 is not started. Stop for a human review when M3 is done. Do not start
 M4 (shaped hull and roof) until the slice passes the gate in
 [roadmap.md](roadmap.md#vertical-slice-gate).
 
@@ -119,7 +120,7 @@ M4 (shaped hull and roof) until the slice passes the gate in
 **M0 is implemented and verified** (2026-12-21): the world runs at H = 8 (child 6, cat 4),
 the home grid is 6×4 → 14×10 with frame support caps, all part footprints are explicit,
 doors/windows are hull-edge items, town houses and trees follow the scale contract, and the
-save format is v13. Evidence: [test/m0-grid.mjs](../../test/m0-grid.mjs),
+save format moved to v13 (v14 since M2). Evidence: [test/m0-grid.mjs](../../test/m0-grid.mjs),
 [test/m0-scale.mjs](../../test/m0-scale.mjs), and the full scenario suite.
 
 **M1 is implemented and verified** (2026-12-21): the Workshop and world HUD now use one
@@ -132,10 +133,23 @@ paper drafting-table workspace with an auto-fit camera (6×4 → 14×10), the ex
 as a pinned Project card, the four persistent stats (Speed, Comfort, Cargo, Power) with
 details on demand, and the inspector in the right panel; the world HUD is warm dark ink with
 drawn icons and `data-hud` hooks. Old interaction mechanics (tabs, Edge/Dress, net picker)
-remain until M2, the world camera is unchanged, and the save format is still v13. Evidence:
+still remained at that point — M2 removed them — the world camera was unchanged, and the
+save format was still v13. Evidence:
 [test/m1-visual.mjs](../../test/m1-visual.mjs), fixed captures under
 `.artifacts/m1/evidence/`, and the full scenario suite including
-`test/visual-lighting.mjs`. M2–M7 are pending, and the M0–M3 human review is still ahead.
+`test/visual-lighting.mjs`.
+
+**M2 is implemented** (2026-12-21): the Workshop is one-handed and mode-free. One explicit
+state (hand, selection, roof view, overlay, project) replaces the tabs, Edge/Dress/net
+booleans; roof Auto/Open/Closed and overlay None/Power/Heat/Fuel live in the canvas corner.
+Owned parts place freely, structure and decor are ordinary catalogue objects, props take
+free tile-local positions, and every design edit in the open session is undoable (plan
+completion is deliberately not rolled back). Known-but-unowned parts keep **Make for
+locker** as the catalogue primary with the legacy Plan as a secondary; Add to project /
+ghosts / Build / Run stay in M3. The save format moved to v14 (free dressing positions;
+v13 and older are backed up and replaced, not migrated). Evidence:
+[test/m2-hand.mjs](../../test/m2-hand.mjs), captures under `.artifacts/m2/evidence/`, and
+the full scenario suite. M3–M7 are pending, and the M0–M3 human review is still ahead.
 
 The roadmap's table is the progress tracker. When a milestone is approved, update its row and
 link the evidence (fixed captures, scenario names, or a short verification note). Do not mark

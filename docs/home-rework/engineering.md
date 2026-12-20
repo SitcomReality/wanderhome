@@ -1,13 +1,14 @@
 # Implementation guide
 
-**Status:** implementation constraints. M0 (2026-12-21) and M1 (2026-12-21) are implemented
-and verified: the `SCALE` contract, the 6×4 → 14×10 tile grid with frame support caps,
-explicit part footprints, the hull-edge door/window model, one port per footprint side,
-spawn-clearing world scale, save v13, and now the M1 visual language — tokens/icons/shared
-components, the shell and roof, the night rebalance, the paper Workshop stage and the warm-ink
-HUD. The later-milestone constraints below (one workshop state, project/Build/Run, hull mask,
-rooms/routes) still apply to milestones that have not started; M0–M3 human review is still
-ahead.
+**Status:** implementation constraints. M0 (2026-12-21), M1 (2026-12-21) and M2 (2026-12-21)
+are implemented and verified: the `SCALE` contract, the 6×4 → 14×10 tile grid with frame
+support caps, explicit part footprints, the hull-edge door/window model, one port per
+footprint side, spawn-clearing world scale, the M1 visual language — tokens/icons/shared
+components, the shell and roof, the night rebalance, the paper Workshop stage and the
+warm-ink HUD — and now the M2 one-hand Workshop (one explicit state, controller and session
+undo, free prop positions, save v14). The later-milestone constraints below (project/Build/
+Run, hull mask, rooms/routes) still apply to milestones that have not started; M0–M3 human
+review is still ahead.
 **Use:** read with the design docs. This file says how to build the rework without
 recreating the old accidental systems.
 
@@ -81,7 +82,9 @@ recreating the old accidental systems.
   Persistent stats are the four `data-stat` tiles (Speed, Comfort, Cargo, Power); SpecSheet
   is rendered only when Details is open (`data-stat-details`). One bottom line
   (`data-status-line`) carries the current action/warning. Edge/Dress, tabs and the net
-  overlay remain until M2. Debug probes `workbenchProbe()` and `workbenchPoint(gx, gy)` live
+  overlay still existed at this point — M2 replaced that toolbar and the tabs with the
+  canvas-corner controls and the one-hand state described below. Debug probes
+  `workbenchProbe()` and `workbenchPoint(gx, gy)` live
   in `app/debugHooks.ts`, alongside `layerDebug()`.
 - **World HUD.** `hud/HUD.tsx`, `VehiclePanel.tsx`, `Minimap.tsx`, `Toggle.tsx` use
   `.surface-ink`, the shared primitives/icons/resource glyphs, and `data-hud` hooks, while
@@ -89,8 +92,60 @@ recreating the old accidental systems.
   redesign is M7.
 - **Camera boundary.** The user chose Workshop-stage-only camera work; the world's
   parked/controlling camera is unchanged.
-- **Persistence.** No save-shape change in M1: the run format remains v13, and no migration
+- **Persistence.** No save-shape change in M1: the run format remained v13 (M2 moved it to
+  v14), and no migration
   or content remap was added.
+
+## M2 one-hand Workshop (landed 2026-12-21)
+
+- **One workshop state.** `components/workshop/types.ts` defines `WorkshopState`
+  (`hand`, `selection`, `view`, `overlay`, `project`), `Hand`/`Selection`, the
+  `PointerTarget` the workbench computes (cell, tile-local x/y, nearest boundary, nearest
+  prop) and the `WorkshopController` panels call instead of mutating game state. The shell
+  derives `view` from `game.roofMode` (`'cutaway'` → player-facing **Open**; the internal
+  value is unchanged for save compatibility) and `project` from `game.goal`.
+- **Command layer and preview.** `sim/vehicle/design.ts` is the single surface between the
+  UI and the mutating primitives in `workshop.ts`/`edges.ts`/`dressing.ts`:
+  `DesignAction` is the union of player-editable operations; `applyDesignAction` wraps the
+  primitives and adds site-readable prechecks; `previewDesignAction` runs an action on a
+  silent clone (`Object.create(g)` plus copied mutable fields, `withoutSfx`, no logs or
+  effects) and reports `{ ok, reason, state, stats, cost, refund, lockerDelta }`. The real
+  game is never mutated by a preview.
+- **History.** `components/workshop/useDesignHistory.ts` keeps a session-only stack of
+  `{ before, after, label }` design snapshots (cap 100). `commit()` applies one or more
+  actions as one entry and, on refusal, restores the before-state and pushes nothing;
+  `beginGroup()`/`endGroup()` make a drag-paint run one entry; `commitMutation()` wraps
+  direct mutations (town work-order fits). Undo/redo restore the snapshot, recompute
+  stats/layout and relocate the driver. Snapshots exclude `goal` (plan completion is not
+  rolled back), logs, discovery guards, media buffers, gathering policy and UI prefs, and
+  the stack is never saved.
+- **Interaction.** The Workbench computes the pointer target and runs the hand grammar:
+  click to place/install (hand stays while copies remain), select, move, rotate (`R`),
+  drag-to-move with off-board part → locker and prop → remove; holding an edge/prop and
+  dragging paints a run as one undo entry; Esc/right-click cancels gesture → hand →
+  selection; Ctrl/Cmd+Z and Shift+Ctrl/Cmd+Z / Ctrl+Y undo/redo. Refusals surface as a
+  site-level reason chip (`data-site-reason`), the status line, and — for cut-access
+  refusals — a fading dashed failing path. The receipt strip (`data-receipt`) shows live
+  stat/cost/locker deltas from the preview. All feedback is visual; no audio.
+- **Structure and decor.** `Catalogue.tsx` (replacing `PartsTab`/`LeadsTab`) shows My
+  locker / Buildable / All designs / Wishlist with categories including Structure
+  (`EDGE_ITEMS`) and Decor (`DRESSING`); cards have exactly one primary action — **Place**
+  for owned parts, structure and decor; **Make for locker** for known unowned parts; the
+  legacy Plan stays secondary — and hover shows traits, ports, cost and a generated
+  teaching line. `HomeInspector.tsx` (replacing `ChassisTab`) holds frame, locomotion and
+  growth, opened from the top-bar home summary (`data-home`). `Inspector.tsx` shows the
+  held item or the selected part/edge/prop; `edges.moveEdge` relocates an edge item freely
+  (no cost, validated mount/occupancy/door/access).
+- **Free dressing.** `sim/vehicle/dressing.ts` stores `{ id, cell, x, y }` tile-local
+  offsets (see below), rendered by `vehicleRender.ts` at the free position.
+- **Save.** The run format is **v14**: the only shape change is the free dressing layer.
+  v13 and older saves are backed up at boot and replaced with a fresh starter; no
+  migration. History, selection, overlay and hover state stay transient.
+- **Evidence.** `test/m2-hand.mjs` (mode-free shell, ghost/receipt/site reasons,
+  place/move/rotate/remove/undo/redo, failed-action neutrality, edge drag-paint and wall
+  move, free prop positions and v14 round-trip, catalogue primary actions and Wishlist,
+  home inspector/growth, shortcuts) with captures under `.artifacts/m2/evidence/`;
+  existing scenarios updated to the new hooks and v14.
 
 ## The unit and coordinate model
 
@@ -144,41 +199,50 @@ edges and the alcove adds a rear-hull window.
   `cell` adds more.
 - Dressing becomes a position inside a tile (a continuous offset with gentle snapping, not
   four exclusive slot numbers). Keep it stat-free and non-blocking unless a specific prop is
-  made functional later. **(M2, pending; the stat-free quarter-cell slots remain until
-  then.)**
+  made functional later. **Landed in M2:** a placement is `{ id, cell, x, y }` — `x`/`y` are
+  the offset from the cell centre in CELL units, clamped to ±0.40 so the art stays inside
+  the tile, gently snapped onto the centre/quarter points when close, and props in the same
+  tile keep ~0.42 of separation (several props per tile are allowed). Old quarter slots sat
+  at x,y ∈ {−0.25, +0.25}; `normalizeDressing` clamps/repairs loaded offsets and drops
+  crowding duplicates.
 - The content registry remains the cross-reference validator. Add checks for tile footprint,
   edge/access references, port sides, stations, perches, and scale-related warnings.
 
 ## One workshop state, one hand
 
-The current `Workshop.tsx` has independent state for tab, pick, selection, rotation, edge
-mode, edge pick, dress mode, dress pick, network media, and placement error. They are the
-source of the modes. Replace them with one explicit model:
+**Landed in M2.** The old independent booleans (tab, pick, selection, rotation, edge mode,
+edge pick, dress mode, dress pick, network media) are gone; `components/workshop/types.ts`
+now defines the one explicit model:
 
-- `hand`: nothing, a palette item (with its source/ownership), or a connection endpoint;
-- `selection`: a tile/part, edge, prop, room, roof item, or connection;
-- `view`: roof open/closed/auto;
-- `overlay`: none/power/heat/fuel/space/comfort;
-- `project`: the ordered ghost project and its Build state.
+- `hand`: nothing, a palette item (owned part with rotation, edge item, or dressing prop) —
+  in M2 a connection endpoint is not a hand yet (routes are M5);
+- `selection`: a part anchor, an edge boundary, a prop, an empty site (the fitting
+  context), or the home;
+- `view`: roof auto/open/closed (player-facing Open stores internal `roofMode: 'cutaway'`);
+- `overlay`: none/power/heat/fuel (space/comfort arrive in M5);
+- `project`: the existing single plan goal; M3 adds the ordered ghost project and Build
+  state.
 
 Palette category, valid targets, and inspector content are derived. Do not add another
 boolean for the next feature.
 
-All placement goes through one pure-ish **preview** operation that returns:
+All placement goes through `sim/vehicle/design.ts`, whose **preview** operation returns:
 
-- validity and the reason code/message;
-- cost and stat deltas;
-- cells, edges, props, routes, or anchors affected;
-- connection changes and access/path consequences;
-- the object/operation needed to commit.
+- validity and the site-readable reason;
+- cost and stat deltas (plus refunds and the locker-count delta);
+- the post-action snapshot of the preview state (the unchanged before-state on refusal);
+- the object/operation needed to commit (`DesignAction` through `applyDesignAction`).
 
 The ghost renderer, on-canvas chips, receipt strip, inspector, and toolkit all consume the
 same preview. A failed preview does not write history. A successful design action commits
-through one command and adds one undo entry. Components should not directly mutate grid,
-edge, dressing, project, or route arrays.
+through `useDesignHistory` and adds one undo entry (a drag-paint run is one entry).
+Components should not directly mutate grid, edge, dressing, project, or route arrays —
+panels act through the `WorkshopController`.
 
-Undo/redo spans the design session and all design-domain actions in D7. Completed
-construction uses unfit/salvage and one-shot guards. The undo stack is not part of the save.
+Undo/redo spans the design session and every design-domain action (materials, locker,
+frame/locomotion, growth); plan completion is deliberately outside the snapshot, M3 Build
+will stay non-undoable, and completed construction uses unfit/salvage and one-shot guards.
+The undo stack is not part of the save and lives only for the open Workshop session.
 
 ## Project and build
 
@@ -251,18 +315,23 @@ cap (DPR-2 pools use `poolScale` 0.72).
 Add fields explicitly to `sim/persistence.ts` and safe defaults to `applySave()`, then bump
 the save version. Do not rely on JSON shape accidents.
 
-**Landed in M0:** the run format is **v13**. Pre-v13 saves are not migrated (D15): boot
+**Landed in M0:** the run format moved to **v13**. Pre-v13 saves are not migrated (D15): boot
 backs up the raw save and starts a fresh starter, and bundles older than v13 are rejected
 with a clear message. The v13 save round-trips the grid (stride 14), gridRot, edgeLayer
 (all four sides), dressing, media buffers, networkSeen, provenance, and goal; `applySave`
 validates edge sides/mounts and `repairLayout` prunes invalid edges and guarantees a door
 edge.
 
+**Landed in M2:** the run format is **v14**. The only shape change is the free dressing
+layer (`{ id, cell, x, y }` tile-local offsets instead of quarter-cell slots); the current
+v14 save round-trips the grid, edges, dressing, buffers, goal and provenance. v13 and older
+saves are backed up and replaced with a fresh starter — no migration step. The undo
+history, hand, selection, overlay and hover state stay transient (never saved).
+
 Things that need saved form when they become real:
 
 - tile grid dimensions/active hull, part anchors/footprints/rotation, edge items including
   openings and windows;
-- free dressing positions;
 - the current project, ghosts, armed state, and per-item progress/status;
 - roof items, materials, and active hull mask;
 - route endpoints/waypoints (derived paths can be recomputed);
@@ -298,8 +367,8 @@ The harness must continue to set `window.__APP_READY__`. Do not remove the one-s
 the title preview boundary to make a screenshot easier.
 
 **Landed in M0:** `test/m0-grid.mjs` (6×4 starter, 14×10 envelope and frame support caps,
-footprint audit, hull-edge door/window access and last-door guard, growth remapping, v13
-save round-trip, driver exit/enter through the hull door) and `test/m0-scale.mjs`
+footprint audit, hull-edge door/window access and last-door guard, growth remapping, v14
+save round-trip (v13 at M0), driver exit/enter through the hull door) and `test/m0-scale.mjs`
 (fixed-seed, UI-hidden captures plus in-game measurements of people/door/window/tree/house
 ranges against the approved sheet). The full 24-scenario suite passes with re-run
 visual-baseline/lighting/shadow checks.
@@ -311,10 +380,21 @@ Workshop paper surface, full-window layout, exactly four persistent stats, on-de
 six-bar Details, Project card, quiet grid, staged placement/inspector/roof/net/edge/dress
 pass; auto-fit camera at 6×4, 10×6 and 14×10 via `workbenchProbe`). Existing scenarios were
 updated to the stable data hooks (`data-hud`, `data-shelf`, `data-plan`, `data-workshop-close`)
-and `workbenchPoint`; visual captures live under `.artifacts/m1/evidence/`. M1 makes no save
-change: the format is still v13 and the v13 round-trips in `m0-grid`, `home-physics`,
-`factory-network`, `factory-progression`, `locker`, `journal` and `settlement-save` pass
-unchanged.
+and `workbenchPoint`; visual captures live under `.artifacts/m1/evidence/`. M1 made no save
+change: the format was still v13 at the time (M2 moved it to v14). The scenario has since
+been updated to the M2 controls (overlay selectors, roof Open, no Edge/Dress/tabs,
+Structure/Decor cards, the home inspector).
+
+**Landed in M2:** `test/m2-hand.mjs` is the acceptance scenario: the mode-free shell (no
+Edge/Dress/Net/Cutaway/Leads/Chassis controls or old mode hooks; roof/overlay in the canvas
+corner), the hand grammar (ghost, receipt strip, site reasons, place/move/rotate/remove,
+undo/redo, failed actions history-neutral), structure items as catalogue objects
+(drag-paint run as one undo entry, wall move, mount refusals), free decor positions with
+the v14 round-trip, Make-for-locker primaries and the Wishlist view, the home inspector
+with growth undo, and the keyboard shortcuts. Captures live under `.artifacts/m2/evidence/`.
+Existing scenarios were updated to the new hooks and save v14 (craft button, Decor
+category, `[data-home]`, `[data-overlay]`, free dressing APIs); `test/settlement-save.mjs`
+keeps its pre-rework v12 old-save case to prove the discard-and-backup policy.
 
 ## Likely file touch points
 
@@ -322,9 +402,9 @@ unchanged.
 | --- | --- |
 | Scale/art constants and town resident/tree/house art | `src/game/art/palette.ts`, `src/game/art/world/`, `src/game/art/vehicle/houseArt.ts`, `src/game/art/vehicle/moduleArt.ts` |
 | Grid, footprints, edges, content validation | `src/content/registry.ts`, `src/content/types.ts`, `src/content/vehicle/` |
-| Layout, movement, access, workshop operations | `src/game/engine.ts`, `src/game/sim/vehicle/layout.ts`, `workshop.ts`, `dressing.ts`, `nav.ts`, `src/game/sim/avatar.ts`, `cat.ts` |
+| Layout, movement, access, workshop operations | `src/game/engine.ts`, `src/game/sim/vehicle/layout.ts`, `workshop.ts`, `dressing.ts`, `edges.ts`, `design.ts`, `nav.ts`, `src/game/sim/avatar.ts`, `cat.ts` |
 | Planning, recipes, project, network input, rooms, routes | `src/game/sim/vehicle/plan.ts`, `workOrder.ts`, `network/`, and the relevant new/extended modules |
-| Workshop and HUD UI | `src/components/workshop/`, `src/components/hud/`, shared UI components |
+| Workshop and HUD UI | `src/components/workshop/` (shell `Workshop.tsx`/`Workbench.tsx`, `types.ts` + controller, `useDesignHistory.ts`, `Catalogue.tsx`, `Inspector.tsx`, `HomeInspector.tsx`, `ProjectCard.tsx`, `WorkOrder.tsx`), `src/components/hud/`, shared UI components |
 | Save/load | `src/game/sim/persistence.ts`, `src/game/saveTransfer.ts` |
 | Tests and visual references | `test/`, `docs/home-rework/reference/` |
 
@@ -336,7 +416,7 @@ owner should review all changes touching shared grid/scale state.
 1. Read [decisions.md](decisions.md), [scale.md](scale.md), and the relevant topic doc
    before changing anything.
 2. Work one gate/milestone at a time. G0 was a design gate, not a coding milestone — it is
-   approved (2026-12-20); M0 is implemented (2026-12-21); continue in order from M1.
+   approved (2026-12-20); M0–M2 are implemented (2026-12-21); continue in order from M3.
 3. Do not bundle M4–M7 into the vertical-slice goal.
 4. Keep docs authoritative: if a decision changes, edit [decisions.md](decisions.md) and the
    affected docs first. Update [architecture.md](../architecture.md), [gameplay.md](../gameplay.md),

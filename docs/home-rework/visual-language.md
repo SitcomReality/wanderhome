@@ -1,7 +1,9 @@
 # Visual language
 
 **Status:** decided direction (D3, D13); M1 implemented the tokens, icons, shared components,
-shell/roof, night balance, paper Workshop and warm-ink world HUD (2026-12-21). The town,
+shell/roof, night balance, paper Workshop and warm-ink world HUD (2026-12-21), and M2 added
+the first physical-response pass to the Workshop — lift/settle/magnetise/soft-refusal and
+quiet undo, visual only (synthesized sound stays M6). The town,
 family, stores and other screens follow in M7.
 **Use:** this is the art and interface direction for the Home Rework. The precise scale is
 in [scale.md](scale.md); interaction and layout are in [workshop.md](workshop.md).
@@ -137,6 +139,8 @@ Motion is restraint and causality, not particles:
   lifts and shadows, a valid socket magnetises, placement settles, a hull section unfolds,
   the crew builds, a harvest reads as one sentence, and a camp unfolds and packs away.
 - Do not use screen shake, bloom, or particle storms to replace a clear state change.
+- M2's chip/receipt motion honors `prefers-reduced-motion: reduce` by disabling the CSS
+  animations/transitions; the canvas rings remain brief and non-blocking.
 
 Sound is synthesized through the existing WebAudio approach: wood creak, wind, cat purr,
 hammer, latch, furnace, and short UI blips. Between events, silence is the default. No music

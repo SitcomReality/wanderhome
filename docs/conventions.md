@@ -93,10 +93,17 @@ hard gate, and the codebase is deliberately compact.
   town/family/stores/settings screens until M7, and `PartIcon` may be used for canvas part
   thumbnails anywhere. `PartInfo.tsx` is already on the new Chip/Icon vocabulary.
 - The UI is still direct: React reads simulation during render and mutates it only in event
-  handlers/effects. M1 did not add undo/history or a project model; `ProjectCard` only reads
-  `plan.ts`'s existing goal. The Workshop's old modes (tabs, Edge, Dress, net media) remain
-  until M2, so keep their data hooks (`data-workshop-close`, `data-plan`, `data-shelf`,
-  `data-mode`, `data-net`, ...) when moving them.
+  handlers/effects. **M2 Workshop conventions:** there are no authoring modes — the shell owns
+  one explicit `WorkshopState` (hand, selection, roof view, overlay, project) and panels act
+  only through the `WorkshopController`; every design edit commits through
+  `sim/vehicle/design.ts` actions into `useDesignHistory` (session-only undo; failed commits
+  restore the before-state and push nothing; plan completion is never rolled back). Keep the
+  stable hooks (`data-workshop-root`, `data-workshop-close`, `data-workshop-stage`,
+  `data-status-line`, `data-plan`, `data-shelf`, `data-hand`, `data-selection`, `data-overlay`,
+  `data-roof`, `data-home`, ...) when moving controls, and do not reintroduce `data-mode` or
+  `data-tab`. Dressing placements are free tile-local `{ id, cell, x, y }` positions, not
+  quarter-cell slots. M2's new chip/receipt motion respects `prefers-reduced-motion: reduce`
+  (the CSS animations/transitions turn off; the canvas settle/refuse rings stay brief).
 - Canvas components scale by `devicePixelRatio` (capped at 2), size the backing store, and
   cancel any `requestAnimationFrame` in the effect cleanup.
 - Keep the game playable with the UI hidden (`H`) and at narrow widths; avoid fixed pixel

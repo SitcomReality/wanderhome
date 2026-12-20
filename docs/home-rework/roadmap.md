@@ -1,7 +1,7 @@
 # Roadmap
 
-**Status:** implementation order. G0 is approved (2026-12-20); M0 and M1 are implemented
-and verified (2026-12-21); M2–M7 are pending, and the M0–M3 human review is still ahead.
+**Status:** implementation order. G0 is approved (2026-12-20); M0, M1 and M2 are implemented
+and verified (2026-12-21); M3–M7 are pending, and the M0–M3 human review is still ahead.
 **Use:** follow this order. A milestone ends with its exit checks; the next one does not
 start until they pass. M0–M3 are the vertical slice. M4 onward wait for a human review of
 that slice.
@@ -17,7 +17,7 @@ constraints are in [engineering.md](engineering.md).
 | G0 | Scale lineup | The new human, home, building, tree, and vehicle scale read as one world. | Approved (2026-12-20) — [lineup](reference/scale-lineup-g0.png) |
 | M0 | Scale and tile foundation | The game is at its final scale: H = 8, 6×4/14×10 tile home, new footprints and building proportions. | Implemented (2026-12-21) — [m0-grid](../../test/m0-grid.mjs), [m0-scale](../../test/m0-scale.mjs), full scenario suite |
 | M1 | Visual language and stage | The home looks like a home and the workshop starts looking like its drawing table. | Implemented (2026-12-21) — [m1-visual](../../test/m1-visual.mjs) |
-| M2 | One hand | Building is direct, mode-free, and safely undoable. | Pending |
+| M2 | One hand | Building is direct, mode-free, and safely undoable. | Implemented (2026-12-21) — [m2-hand](../../test/m2-hand.mjs), captures under `.artifacts/m2/evidence/` |
 | M3 | Imagine and build | Planning is free, one project commits it, Run explains it, and the crew builds it. | Pending |
 | — | **Vertical-slice gate** | Human review of G0 + M0–M3 before depth work begins. | Pending |
 | M4 | Shape the home | Hulls grow as shaped, material, roofed homes, not rectangles. | Pending |
@@ -179,7 +179,7 @@ performance hold.
 - **World HUD:** warm dark ink panels, token type, drawn icons/resource glyphs and
   `data-hud` hooks; the existing layout, help box and event log are unchanged (M7).
 - **Camera:** Workshop stage only; the world's parked/controlling camera is unchanged.
-- **No save change:** the run format remains v13; M1 is visual and UI state only.
+- **No save change:** the run format remained v13 (M2 moved it to v14); M1 is visual and UI state only.
 - **Evidence:** `test/m1-visual.mjs`; fixed captures under `.artifacts/m1/evidence/`; full
   scenario suite green, including `test/visual-lighting.mjs` (night DPR-2 pacing) and
   `test/visual-shadows.mjs`.
@@ -213,6 +213,46 @@ Work:
 decorate, draw a wall, remove, and undo without instructions; every rejection has a
 site-level reason; keyboard and pointer flows match; no old mode state remains in the
 workshop.
+
+**Implemented (2026-12-21), hand-only per the user's scope decisions:**
+
+- **One explicit state.** `Workshop.tsx`/`Workbench.tsx` run on one
+  `WorkshopState` (`components/workshop/types.ts`): `hand` (empty / palette part with
+  rotation / edge item / dressing prop), `selection` (part, edge, prop, empty site, or the
+  home), `view` (roof Auto/Open/Closed — internal `roofMode` still stores `'cutaway'` for
+  Open), `overlay` (None/Power/Heat/Fuel; Space/Comfort wait for M5), and `project` (the
+  existing single plan goal; M3 adds ghosts/armed state). Pointer target, drag gesture, last
+  failure and feedback pulses are transient. The old tab strip, Edge/Dress buttons, header
+  Net group, Leads tab and mode banners are gone.
+- **One controller, one history.** Panels act through a `WorkshopController`; every design
+  edit goes through `sim/vehicle/design.ts` (`DesignAction` → `applyDesignAction`, plus a
+  side-effect-free `previewDesignAction` clone for ghosts and receipts) and commits to
+  `useDesignHistory` (`components/workshop/useDesignHistory.ts`), a session-only stack of
+  before/after snapshots. Undo/redo covers materials, locker, frame/locomotion and growth;
+  plan completion sits outside the snapshot and is never rolled back; failed actions restore
+  the before-state and push nothing; drag-paint runs are one entry. History is not saved,
+  and the stack lives only for the open Workshop session.
+- **Free props.** `Game.dressing` stores `{ id, cell, x, y }` tile-local offsets from the
+  cell centre (clamped to ±0.40, gently snapped to centre/quarter points, ~0.42-tile
+  spacing, several props per tile) instead of quarter-cell slots — the v14 save-shape
+  change; v13 and older are backed up and replaced, not migrated.
+- **Structure and decor as catalogue objects.** Walls, partitions, doorways, railings,
+  doors and windows are Structure cards and props are Decor cards in the catalogue, placed
+  with the same hand (edge drag-paint paints a run as one undo entry; `edges.moveEdge`
+  relocates an item freely). The Wishlist is a catalogue view alongside My locker /
+  Buildable / All designs. Owned cards' one primary action is **Place**; known unowned
+  cards keep **Make for locker** with the legacy Plan secondary — Add to project, ghosts,
+  Build and Run remain M3.
+- **Home inspector.** Frame, locomotion and growth (expand/alcove) moved from the old
+  Chassis tab into a Home inspector opened from the top-bar home summary.
+- **Feedback, visual only.** Ghost with lift shadow and magnetise ring, settle ring on
+  commit, soft refusal as a site-level reason chip (plus a fading dashed failing path for
+  cut-access refusals), receipt strip with live stat/cost deltas, and quiet undo.
+  Synthesized sound stays in M6.
+- **Evidence:** `test/m2-hand.mjs` (mode-free shell, hand grammar, undo/redo, structure
+  runs, free decor, v14 round-trip, catalogue/Wishlist, home inspector, shortcuts) and
+  captures under `.artifacts/m2/evidence/`; existing scenarios updated to the new hooks and
+  v14.
 
 ## M3 — Imagine and build
 

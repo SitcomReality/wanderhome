@@ -121,8 +121,8 @@ D2 replaces the coarse grid with person-sized tiles, and M0 (2026-12-21) impleme
   full 14×10 costs about what the old 7×5 maximum did;
 - a 6×4 starter is 162×108 screen px at zoom 3; a 14×10 home is 378×270 screen px.
 
-The old 3×2 starter and 7×5 maximum are gone. (Pre-rework saves are disposable: the v13
-save backs up pre-v13 runs and starts a fresh starter; see
+The old 3×2 starter and 7×5 maximum are gone. (Pre-rework saves are disposable: boot backs
+up pre-v14 runs and starts a fresh starter; see
 [the engineering guide](engineering.md).) The new starter is larger in physical space and
 has 24 floor tiles instead of 6. Part footprints are assigned from the object, not from the
 old grid:
@@ -131,8 +131,9 @@ old grid:
 - bunks, benches, long tools: 1×2;
 - large machines and furniture: 2×2 when the object needs the mass;
 - doors and windows: hull-edge items with real ~5 px openings, no floor footprint;
-- decoration: free positions within a tile, with gentle snapping (M2; the stat-free
-  quarter-cell slots remain until then).
+- decoration: free positions within a tile, with gentle snapping — landed in M2 as
+  tile-local `x`/`y` offsets from the cell centre (clamped to ±0.40), several props per
+  tile with ~0.42 of separation.
 
 All 79 floor modules carry explicit object-derived footprints; there is no silent 1×1
 default, the registry warns on missing/invalid footprints and out-of-footprint

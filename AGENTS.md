@@ -14,9 +14,12 @@ This file is the entry point. Keep it short; details live in [`docs/`](docs/).
 - `src/content/` — all game data as typed lists; add content here, not in the engine.
 - `src/components/` — React UI (`common/ui-kit.tsx` + `icons.tsx` + `resourceIcons.tsx` are
   the M1 paper/ink language; legacy `ui.tsx` still serves M7 screens). `src/app/` — boot,
-  game loop, session keeper, hotkeys.
+  game loop, session keeper, hotkeys. The Workshop runs on one explicit hand/selection/
+  overlay state with session undo (`components/workshop/types.ts`, `useDesignHistory.ts`,
+  backed by `sim/vehicle/design.ts`).
 - `docs/` — architecture, conventions, testing, saves, gameplay, and the home rework
-  (G0 approved; M0 scale foundation and M1 visual language/stage implemented; M2–M7 pending).
+  (G0 approved; M0 scale foundation, M1 visual language/stage, and M2 one-hand Workshop
+  implemented; M3–M7 pending; M2 evidence `test/m2-hand.mjs`).
 
 ## Commands
 
@@ -40,14 +43,14 @@ node ../webgame-tools/bin/webgame-harness.mjs run --scenario test/firsts.mjs
 | Type-check, build, browser smoke tests | [docs/testing.md](docs/testing.md) |
 | Save shape, version, offline time | [docs/saves.md](docs/saves.md) |
 | Game systems and design rules | [docs/gameplay.md](docs/gameplay.md) |
-| Home rework status (G0 approved; M0 and M1 implemented; M2–M7 pending) | [docs/home-rework/README.md](docs/home-rework/README.md) |
+| Home rework status (G0 approved; M0, M1 and M2 implemented; M3–M7 pending) | [docs/home-rework/README.md](docs/home-rework/README.md) |
 | Adding or editing game content | [src/content/MODDING.md](src/content/MODDING.md) |
 
 ## Non-negotiables
 
 - **Current saves round-trip; old versions do not have to.** Keep the `wanderhaus-*`
   localStorage keys and the `format: "wanderhaus"` export format so the current save and
-  export files keep working. The run format is version 13. Old save versions are not a
+  export files keep working. The run format is version 14. Old save versions are not a
   compatibility target: do not spend complexity on migrations solely to keep them loading.
   See [docs/saves.md](docs/saves.md).
 - **The build stays self-contained.** `dist/index.html` must not load anything over the

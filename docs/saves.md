@@ -19,7 +19,7 @@ Backup keys are written before destructive operations:
 
 | Key | Written when |
 | --- | --- |
-| `wanderhaus-save-unreadable-backup` | the run save exists but cannot be loaded at boot (unreadable JSON or a pre-v13 version) |
+| `wanderhaus-save-unreadable-backup` | the run save exists but cannot be loaded at boot (unreadable JSON or a pre-v14 version) |
 | `wanderhaus-meta-v1-backup` | the meta record cannot be parsed |
 | `wanderhaus-backup-before-import` | before a save import overwrites data |
 | `wanderhaus-backup-before-reset` | before **Reset save** erases both records |
@@ -27,23 +27,25 @@ Backup keys are written before destructive operations:
 Follow this pattern for any new destructive action: copy the old value first, never silently
 discard player data.
 
-## Run save (version 13)
+## Run save (version 14)
 
-M0 introduced v13. **M1 made no save-shape change**: the visual-language and stage pass is
-UI/art/lighting only, `SAVE_VERSION` stays 13, and the current v13 round-trips still cover
-the grid, edges, dressing, media buffers, goal and provenance. The M1 scenarios and suite
-verify the same v13 round-trips; do not add fields or migrations for M1 presentation state
-(selection, project-card collapse, overlay medium and workbench view are transient).
+M0 introduced v13 and M1 made no save-shape change. **M2 moved the format to v14**: the only
+shape change is the free-position dressing layer (`{ id, cell, x, y }` instead of the old
+quarter-cell slots). The current v14 round-trips still cover the grid, edges, dressing,
+media buffers, goal and provenance; do not add fields or migrations for presentation state
+(undo history, hand, selection, overlay medium and workbench view are transient).
 
 - Written by `game/sim/persistence.ts → save()` every 10 s, on tab hide/unload, and at key
   transitions (start, new game, retirement).
-- **Pre-v13 saves are not migrated.** `migrateRunSave()` returns `null` for `v < 13`, so
+- **Pre-v14 saves (v13 and older) are not migrated.** `migrateRunSave()` returns `null` for
+  any `v < 14`, so
   `bootGame()` falls through: it copies the raw save to `wanderhaus-save-unreadable-backup`
-  and starts a fresh 6×4 starter home. `parseImport()` rejects pre-v13 bundles with a clear
-  "before the Home Rework" message. Do not reinterpret old stride-7 grids or add
-  old-version compatibility branches. The current v13 save round-trips fully.
+  and starts a fresh 6×4 starter home. `parseImport()` rejects pre-v14 bundles with a clear
+  older-version message. Do not reinterpret old stride-7 grids or old dressing slots, and do
+  not add
+  old-version compatibility branches. The current v14 save round-trips fully.
 - Shape: `v`, `gen`, `seedStr`, coins/resources/`keep`, `collectCap`, `goal`, `seenRes`, grid
-  dimensions and cells, `gridRot`, `edgeLayer`, `roofMode`, `gridFrom`, `mediaBuffers` (stored fuel/heat per anchor), `networkSeen` (completion-flourish signatures), `dressing` (stat-free quarter-cell props), locomotion/frame and owned ones, `known`, `locker` and
+  dimensions and cells, `gridRot`, `edgeLayer`, `roofMode`, `gridFrom`, `mediaBuffers` (stored fuel/heat per anchor), `networkSeen` (completion-flourish signatures), `dressing` (stat-free free-position props), locomotion/frame and owned ones, `known`, `locker` and
   `lockerFrom`, `pins`, `rumors`, vehicle position/HP, settings, stats, towns, `townSat`,
   `townWealth`, `townMemory`, `residentBonds`, `townPins`, `townHidden`, `townRep`,
   `uiPrefs`, `journey`, rates, `time`, `lastSave`, `visited`, buffs, run biomes/time,
@@ -58,7 +60,10 @@ verify the same v13 round-trips; do not add fields or migrations for M1 presenta
   `uiPrefs` stores remembered panel tabs, filters, sorts and pages.
 - Transient state is deliberately not saved: parking (`parked`/`parkUntil`), town-watch
   cooldowns, resident positions, routines, cats, settling spoils, the best-known town intel
-  cache, `recentParts`, the avatar's vignette pose, and the first-visit `celebration` map.
+  cache, `recentParts`, the avatar's vignette pose, the first-visit `celebration` map, and
+  the Workshop's interaction state (the undo/redo history, held hand, selection, overlay
+  medium, roof view and hover/failure feedback — the design history exists only for the
+  open Workshop session).
   Rosters and positions are rebuilt deterministically from the town seed and clock when a
   save loads. Memories, bonds, prosperity, reputation, shipped parts and accepted moving days
   are saved. Loading a save resumes normal autopilot.
@@ -74,14 +79,18 @@ verify the same v13 round-trips; do not add fields or migrations for M1 presenta
   door on a walkable hull rim if a degraded save lost its only door. Footprints and
   walkability are rebuilt from grid + gridRot, and overlapping/out-of-deck saved footprints
   are returned to the locker instead of crashing.
-  `roofMode` is the panel preference (`auto`/`closed`/`cutaway`). `mediaBuffers` stores
+  `roofMode` is the panel preference (`auto`/`closed`/`cutaway`); the Workshop's
+  player-facing roof buttons are Auto/Open/Closed, and **Open** stores the internal
+  `cutaway` value (the mapping is kept for save compatibility). `mediaBuffers` stores
   network buffer contents by anchor cell index (`{ id, fuel?, heat? }`); the solver clamps
   each value to the current part's capacity after the layout is repaired. `networkSeen`
   remembers which connected networks already played their completion flourish. `dressing`
-  is the independent quarter-cell prop layer (`{ id, cell, slot }`, slot 0–3 in a 2×2 grid
-  per cell); invalid ids/cells/slots and duplicate quarter slots are dropped on load and
-  width growth shifts the layer with the rest of the deck. Keep that defensive behaviour:
-  a damaged current save should degrade, not crash.
+  (v14) is the independent free-position prop layer: each entry is
+  `{ id, cell, x, y }`, where `x`/`y` are the offset from the tile centre in CELL units
+  clamped to ±0.40. On load `normalizeDressing()` drops unknown ids and inactive tiles,
+  clamps broken offsets back into the tile (repairs to the centre), and drops props that
+  crowd an earlier one; width growth shifts the layer with the rest of the deck. Keep that
+  defensive behaviour: a damaged current save should degrade, not crash.
 - The driver/cat agent state (goals, paths, tool timers, cat position/mode), the fine
   navigation grid and its caches are transient and never saved. On load the driver is
   relocated to a standable spot and the cat (when `meta.cat` exists) picks a valid perch
@@ -94,7 +103,8 @@ verify the same v13 round-trips; do not add fields or migrations for M1 presenta
 2. Write it in `sim/persistence.ts → save()`.
 3. Increment `SAVE_VERSION` in `game/saveTransfer.ts` and `v` in `save()`.
 4. Decide what older versions do. Since v13 the answer is usually "nothing":
-   `migrateRunSave()` returns `null` for `v < SAVE_VERSION`, so boot backs the old save up
+   `migrateRunSave()` returns `null` for `v < SAVE_VERSION` (v14 keeps that policy), so
+   boot backs the old save up
    and starts fresh. Only add a `v < N` step when a cheap field-default is genuinely
    worthwhile; never add content-id remaps or compatibility branches solely for old saves.
 5. Test the current save and an export/import round trip.
@@ -158,8 +168,8 @@ Don't add code that mutates lifetime totals, sparks, or generation outside these
 `game/saveTransfer.ts` handles both. An export bundle is
 `{ format: "wanderhaus", version, exported, save, meta }`; exports are offered as base64 or
 JSON. Import accepts base64, a bundle, or a bare run save, rejects newer versions and
-pre-v13 bundles ("from before the Home Rework"), applies `migrateRunSave()` (null for
-`v < 13`) and `normalizeMeta()`, and backs up the current records first. After an
+pre-v14 bundles with an older-version message, applies `migrateRunSave()` (null for
+`v < 14`) and `normalizeMeta()`, and backs up the current records first. After an
 import the caller reloads the page.
 
 ## Compatibility checklist
@@ -168,7 +178,8 @@ import the caller reloads the page.
       reputation and journey, plus `edgeLayer` with all four hull sides included).
 - [ ] Export → import round-trips at the current version.
 - [ ] No `wanderhaus-*` key or `format: "wanderhaus"` rename.
-- [ ] Old run-save versions are not required to load: pre-v13 saves are backed up to
+- [ ] Old run-save versions are not required to load: pre-v14 (v13 and older) saves are
+      backed up to
       `wanderhaus-save-unreadable-backup` and replaced with a fresh starter; imports of them
       are rejected with a clear message. Keep any migration steps to cheap field defaults.
 - [ ] Offline time is credited once, with a single report.

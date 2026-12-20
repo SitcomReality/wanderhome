@@ -83,19 +83,21 @@ See `test/m0-grid.mjs` and `test/m0-scale.mjs` (the M0 acceptance scenarios), pl
 `test/settlement-save.mjs`, `test/settlements-visual.mjs`, `test/workorder.mjs`,
 `test/palette.mjs`, `test/locker.mjs`, `test/journal.mjs`, `test/home.mjs`,
 `test/home-life.mjs`, `test/home-physics.mjs`, `test/inhabitants.mjs`, `test/factory-network.mjs`, `test/factory-progression.mjs`, `test/parts.mjs`, `test/world-life.mjs`, `test/world-health.mjs`, `test/m1-visual.mjs` (the
-rework M1 acceptance scenario), `test/visual-lighting.mjs` (the pre-rework lighting
+rework M1 acceptance scenario), `test/m2-hand.mjs` (the rework M2 acceptance scenario),
+`test/visual-lighting.mjs` (the pre-rework lighting
 workstream: windows, clouds and mood captures — still the lighting regression) and
 `test/visual-shadows.mjs` (the pre-rework shadows workstream: shadows, Y-sort and headlight
 captures) for working versions. The pre-rework workstream labels (old M1 lighting, old M2
 shadows, old M3 physical vehicle, old M4 residents, old M5 networks, old M6
 crafting/dressing) are not the home-rework milestones; the rework M1 is
-`test/m1-visual.mjs`.
+`test/m1-visual.mjs` and the rework M2 is `test/m2-hand.mjs`.
 
 ```bash
 V="node ../webgame-tools/bin/webgame-harness.mjs"
 $V run --scenario test/m0-grid.mjs
 $V run --scenario test/m0-scale.mjs
 $V run --scenario test/m1-visual.mjs
+$V run --scenario test/m2-hand.mjs
 $V run --scenario test/firsts.mjs
 $V run --scenario test/planner.mjs
 $V run --scenario test/park.mjs
@@ -148,7 +150,7 @@ samples frame pacing with beams forced and logs lighting/shadow timing. It reuse
 door/window floor modules), hull-edge door/window placement rules (hull-only mounts, window
 +1 comfort) and the last-door guard, rear door/window remapping on growth and the alcove's
 rear-hull window, reaching 14×10 with access intact and a wicker frame refusing at its 96-tile
-support, a v13 save round-trip at 14×10, and the driver exiting/entering through the hull
+support, a v14 save round-trip at 14×10, and the driver exiting/entering through the hull
 door on a fresh page.
 
 `test/m0-scale.mjs` is the M0 acceptance scenario for world scale: the `SCALE` contract
@@ -163,18 +165,33 @@ closed-roof colour detail, night home-vs-ground luminance, warm chroma, cabin/he
 light-list values, noon lights-off, and roof state via `layerDebug()`; checks the HUD's
 `.surface-ink` card colour, drawn icons, `data-hud` hooks and retained help/log; opens the
 Workshop and checks the `.surface-paper` full-window layout, exactly four persistent stats,
-on-demand Details, the Project card, the quiet grid, the staged placing/inspector/roof/net/
-edge/dress interactions, and the auto-fit camera at 6×4 → 10×6 → 14×10 through
+on-demand Details, the Project card, the quiet grid, the staged placing/inspector/roof and
+overlay interactions (updated for the M2 controls: `[data-overlay]` instead of the old net
+pickers, roof Open, no Edge/Dress/tab hooks, Structure/Decor cards, the home inspector),
+and the auto-fit camera at 6×4 → 10×6 → 14×10 through
 `workbenchProbe()`/`workbenchPoint()`. Passing captures are copied to
 `.artifacts/m1/evidence/` (day/night home closed+open, HUD day/night, Workshop default/
 details/placing/selected/closed and the 6×4/10×6/14×10 fits).
+
+`test/m2-hand.mjs` is the rework M2 acceptance scenario. It checks the mode-free shell (no
+visible Edge/Dress/Net/Cutaway/Leads/Chassis controls, no `[data-tab]`/`[data-mode]` hooks;
+roof Auto/Open/Closed and overlay None/Power/Heat/Fuel in the canvas corner); the one-hand
+grammar through the `workshopProbe()` state (hand/selection/overlay/roof/undo-redo depth):
+place an owned part, move, rotate, remove, undo and redo; a failed placement is
+history-neutral and shows its site reason; structure items are catalogue objects (a
+drag-painted wall run is one undo entry, walls can be moved, mount refusals explain
+themselves); decor props take free tile-local positions (multiple per tile, spacing
+refusals, move/remove, v14 save round-trip); known unowned parts have a **Make for locker**
+primary and the Wishlist view lists pins, seen designs and rumours; the home inspector
+covers growth and its undo; and Esc/right-click cancel, `R`, Delete and the undo/redo
+shortcuts work. Passing captures are copied to `.artifacts/m2/evidence/`.
 
 `test/workorder.mjs` covers a docked work order: a stale/failed fit changes nothing, plan
 replacement waits for confirmation, "Buy what's here" buys only what coins/cargo allow, and
 "Gather instead" leaves a site ghost. `test/palette.mjs` covers the `K` search palette.
 `test/locker.mjs` covers buying a finished part without its blueprint, install → unfit →
 refit → move → salvage, and a save/reload round-trip. `test/journal.mjs` covers town intel,
-journal filters/sort/grouping/pin/hide, remembered panel state and Supplies chips (on a v13
+journal filters/sort/grouping/pin/hide, remembered panel state and Supplies chips (on a v14
 save). `test/home.mjs` covers the furnished 6×4 starter (2×2 cockpit, 1×2 bunk, crate, claw,
 hull-edge door/window, 16 free floor tiles), site rules, the rear alcove at 6×4 — cost
 {coins 30, wood 20, stone 20}, anchors shifted one column, a rear-hull window edge and no
@@ -183,7 +200,7 @@ the cutaway driver vignette (now parked, since the driver keeps
 the helm while autopilot is steering). `test/home-physics.mjs` covers the pre-rework
 physical-vehicle workstream: footprint/rotation/occupancy, edge blocking and doorways,
 reachability and last-door guards, driver relocation, the closed-roof/cutaway caravan
-prototype and a v13 save round-trip. `test/inhabitants.mjs` is the pre-rework residents
+prototype and a v14 save round-trip. `test/inhabitants.mjs` is the pre-rework residents
 workstream scenario: direct-control sliding against a vault,
 the driver walking around it to the helm under autopilot, door-only exit/entry, a blocked
 route's readable journal line and Workshop warning, the cat walking then jumping onto a
@@ -193,17 +210,18 @@ networks workstream scenario: auto-coupled and wire-bridged power, the helm/shie
 throttle, an 80% standalone processor, a boiler serving two smelters throttled to 8/12 with
 the boiler named as bottleneck and fixed by a hearth, a distiller → tank → combustion-engine
 chain that names its starved/full-tank bottlenecks and raises power/travel, sampled-rate
-offline buffer credit with no double credit, the read-only title preview, and a v13 save
+offline buffer credit with no double credit, the read-only title preview, and a v14 save
 round-trip of stored fuel and flourish guards. `test/factory-progression.mjs` is the
 pre-rework crafting/dressing workstream scenario: improvised and efficient crafting into the locker without teaching a
-blueprint, fallback recipes for critical machines, refined-material growth at 8×4 (credit at 9×4), quarter-cell
-dressing (placement, removal, stat-free, growth shift), the Workshop Craft/Dress UI, a dressed
-cutaway capture, and a v13 save round-trip that repairs invalid and duplicate dressing
-entries. `test/parts.mjs` covers catalogue search, recents and site-aware fitting. `test/world-life.mjs` covers varied starting
-prosperity, the first-visit celebration/road reputation and the journey strip (on a v13
+blueprint, fallback recipes for critical machines, refined-material growth at 8×4 (credit at 9×4), free-position
+dressing (placement, removal, stat-free, growth shift), the Workshop Make-for-locker and Decor
+catalogue, a dressed
+cutaway capture, and a v14 save round-trip that repairs invalid, out-of-tile and crowding dressing
+entries. `test/parts.mjs` covers catalogue search and site-aware fitting. `test/world-life.mjs` covers varied starting
+prosperity, the first-visit celebration/road reputation and the journey strip (on a v14
 save).
 
-`test/settlement-save.mjs` covers settlement memory on a current v13 save: town wealth,
+`test/settlement-save.mjs` covers settlement memory on a current v14 save: town wealth,
 memory, bonds and docked passengers/offers round-trip, and a pre-rework (v12) save is copied
 to `wanderhaus-save-unreadable-backup` with its run data intact before a fresh 6×4 starter
 home is built.
@@ -227,19 +245,30 @@ footprint/station/port checks and the edge-item list with mount/station/weight/c
 `scaleProbe()` (the `SCALE` contract values plus measured Homeport house/watchtower/tree
 geometry), `layoutProbe()` (driver cell, reach, `doors`/`windows` station cells,
 `doorEdges`/`windowEdges` with their hull sides, `edges`, access, blocked edges, overlaps)
-and `layoutProbeEdge(id, cell, side)` for what-if edge placements — and the M1 probes:
+and `layoutProbeEdge(id, cell, side)` for what-if edge placements — the M1 probes:
 `workbenchProbe()` (stage rect, auto-fit scale, hull and roof-overhang frame bounds, grid
-visibility, surface, roof mode and active net overlay), `workbenchPoint(gx, gy)` (page
-client coordinates for a grid cell using the live `benchScale`) and `layerDebug()` (static
-shell-layer cache keys, world roof-closed amount and motion state). The debug launch also
+visibility, surface, roof mode and active overlay), `workbenchPoint(gx, gy[, fx, fy])` (page
+client coordinates for a grid cell, with an optional tile-local offset, using the live
+`benchScale`) and `layerDebug()` (static
+shell-layer cache keys, world roof-closed amount and motion state) — and the M2 workshop
+probe `workshopProbe()` (hand kind/id/rotation, selection kind, overlay, roof view/mode,
+`canUndo`/`canRedo`, history depth and cursor (past length), grid visibility, failure and status
+line, read back from the DOM attributes listed below). The debug launch also
 accepts `&seed=NAME` to pin a fresh world's seed. These handles are absent
 in normal play and are only used by tests; no debug UI is drawn.
 
-M1 tests select controls through stable data attributes rather than emoji or layout:
-`data-hud` (workshop, town, park, drive, step, action, help-close, ...), `data-workshop-close`,
-`data-shelf`, `data-cat`, `data-part`/`data-recent`, `data-plan`, `data-craft`, `data-mode`,
-`data-roof`, `data-net`, `data-edge`, `data-dressing`, `data-stat`/`data-stat-details`,
-`data-project-card`/`data-project-toggle` and `data-tab`. Keep these attributes when
+Tests select controls through stable data attributes rather than emoji or layout:
+`data-hud` (workshop, town, park, drive, step, action, help-close, ...), `data-workshop-root`/
+`data-workshop-close`/`data-workshop-stage`/`data-status-line`,
+`data-shelf`, `data-cat`, `data-part`, `data-edge`, `data-dressing`, `data-plan`, `data-craft`,
+`data-stat`/`data-stat-details`, `data-project-card`/`data-project-toggle`, and the M2
+state hooks `data-hand`/`data-hand-id`/`data-hand-rot`, `data-selection`/`data-selection-idx`,
+`data-overlay` (with `data-net` aliases kept one release for the M1 selectors), `data-roof`/
+`data-roof-view`, `data-home`, `data-home-inspector`, `data-inspector`, `data-receipt`,
+`data-site-reason`, `data-undo`/`data-redo`/`data-can-undo`/`data-can-redo` and
+`data-history-depth`/`data-history-index`. The old `data-mode`, `data-tab` and header
+Net group are gone; `data-net` now only aliases the corner overlay buttons (off/power/heat/fuel)
+for one release of M1 selectors. Keep these attributes when
 restyling or moving a control; update the scenario if an interaction genuinely changes.
 `test/visual-baselines.mjs` is the reference for a clean, fixed-seed capture.
 
@@ -271,11 +300,14 @@ stop autosave and unload handlers from writing the test run to the browser profi
   and a hull-edge window on the north rim, with 16 free floor tiles — and the driver can
   reach the helm and the door. The cutaway shows low walls and the driver taking authored
   idle spots (window seat by an edge window, bunk, smelter/door).
-- **Edges:** the Workbench Edge palette offers Door and Window; both mount on the hull rim
+- **Edges:** the catalogue's Structure category offers Door and Window; both mount on the
+  hull rim
   only (a window refuses an interior boundary, walls/partitions/doorways/railings mount
   interior boundaries only). Removing the last door is refused with a readable message, and
-  the driver still exits/enters through the door's actual side.
-- **Growth:** the Chassis tab shows the 14×10 maximum and the frame's support; growth is
+  the driver still exits/enters through the door's actual side. Edge items can be placed,
+  moved to another boundary, removed (half-cost refund) and drag-painted as a run.
+- **Growth:** the Home inspector (top-bar home summary) shows the 14×10 maximum and the
+  frame's support; growth is
   refused when the frame cannot carry the next tiles (wicker stops at 96). A rear alcove
   shows its dashed outline before purchase and lights a second window on the new rear hull
   (no floor window); a rear door/window stays on the hull when the deck grows.
