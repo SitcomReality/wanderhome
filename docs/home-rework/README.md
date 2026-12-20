@@ -109,7 +109,8 @@ M3 is done. Do not start M4 (shaped hull and roof) until the slice passes the ga
 
 ## Status
 
-All work is **pending**. The roadmap's table is the progress tracker. When a milestone is
+**G0 is approved** (2026-12-20); see the [approved scale lineup](reference/scale-lineup-g0.png).
+M0–M7 are pending. The roadmap's table is the progress tracker. When a milestone is
 approved, update its row and link the evidence (fixed captures, scenario names, or a short
 verification note). Do not mark a milestone done because code compiles.
 

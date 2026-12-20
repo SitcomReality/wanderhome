@@ -13,7 +13,7 @@ constraints are in [engineering.md](engineering.md).
 
 | ID | Name | What it proves | Status |
 | --- | --- | --- | --- |
-| G0 | Scale lineup | The new human, home, building, tree, and vehicle scale read as one world. | Pending |
+| G0 | Scale lineup | The new human, home, building, tree, and vehicle scale read as one world. | Approved (2026-12-20) — [lineup](reference/scale-lineup-g0.png) |
 | M0 | Scale and tile foundation | The game is at its final scale: H = 8, 6×4/14×10 tile home, new footprints and building proportions. | Pending |
 | M1 | Visual language and stage | The home looks like a home and the workshop starts looking like its drawing table. | Pending |
 | M2 | One hand | Building is direct, mode-free, and safely undoable. | Pending |

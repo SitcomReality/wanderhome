@@ -1,4 +1,12 @@
-# Reference screenshots (before)
+# Reference material
+
+## Approved scale lineup
+
+[scale-lineup-g0.png](scale-lineup-g0.png) is the approved G0 lineup (2026-12-20). It is a
+block-in scale reference, not final art, linked from
+[../scale.md](../scale.md#the-scale-gate). The watchtower height is provisional in the sheet.
+
+## Before screenshots
 
 These captures are from the game state that prompted the Home Rework. They are kept as
 evidence of the problems the rework addresses; they are **not** target art.

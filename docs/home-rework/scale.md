@@ -1,6 +1,6 @@
 # Scale
 
-**Status:** decided (D1, D2); not implemented.
+**Status:** decided (D1, D2); G0 lineup approved (2026-12-20); not implemented.
 **Use:** read before any art, part-footprint, building, or town-layout work. The scale sheet
 below is the reference; the lineup is its visual gate.
 
@@ -152,6 +152,10 @@ a paragraph. The gate is personal judgement of the question: *do these look like
 The lineup is a design gate, not a feature. It can be a throwaway harness scene. Once it is
 approved, keep the approved image in `reference/` and link it from this document so future
 agents do not re-litigate the ratios. A WIP can live in `.artifacts/`.
+
+**Approved lineup (2026-12-20):** [scale-lineup-g0.png](reference/scale-lineup-g0.png).
+The G0 gate is passed; this sheet is the visual scale reference for M0. The watchtower
+height is the one provisional value in the sheet (6.5H).
 
 ## Implementation contract
 
