@@ -6,7 +6,8 @@
 import type { OfflineReport } from './sim/offline';
 import { CELL, DAY, SAVE_KEY, TAU, nominalSpeed, noCaps, zeroRes } from './core/constants';
 import type { ActiveBuff, Beam, Bolt, BuildGoal, Cloud, DayPhase, DressingPlacement, DriveMode, HarvState, JourneyEntry, KnownTown, LogMsg, Mob, MoveOffer, Mover, Particle, Pickup, Popup, ProcState, Projectile, Resident, ResidentBond, ResidentMemory, Rumor, Settings, Spoils, TownCat, TownIntel, TownMemory, VisitedMark, WeaponState, WorkOrder, PartSource, PanelPrefs } from './core/types';
-import { BIOME, BuffDef, BuffStat, Cost, GRID_MAX_H, GRID_MAX_W, MobDef, RES_INFO, RES_LIST, Res, ResidentDef, STARTER_PARTS, Terrain, locoSpeed } from '../content/index';
+import { BIOME, BuffDef, BuffStat, Cost, GRID_MAX_H, GRID_MAX_W, MobDef, RES_INFO, RES_LIST, Res, ResidentDef, STARTER_GRID_H, STARTER_GRID_W, STARTER_PARTS, Terrain, locoSpeed } from '../content/index';
+import type { EdgeSide } from '../content/types';
 import { ActiveVisitor, Crew, Toast, applyNewRunPerks, extraCargo, extraComfort, legacyTick, meta, onDiscover, permMul, syncBook } from './family/index';
 import { hashString } from './world/noise';
 import { sfxState } from './sfx';
@@ -62,7 +63,7 @@ export class Game {
   goal: BuildGoal | null = null;
   autoSellRes: Record<Res, boolean> = Object.fromEntries(RES_LIST.map((r) => [r, RES_INFO[r].tier === 'common' || RES_INFO[r].tier === 'uncommon'])) as Record<Res, boolean>;
   seenRes: Res[] = ['wood', 'stone', 'fiber', 'scrap'];
-  gridW = 3; gridH = 2;
+  gridW = STARTER_GRID_W; gridH = STARTER_GRID_H;
   grid: (string | null)[] = new Array(GRID_MAX_W * GRID_MAX_H).fill(null);
   loco = 'wheels';
   frame = 'f_timber';
@@ -259,15 +260,20 @@ export class Game {
     this.world = new World(hashString(seedStr));
     this.homeX = (this.world.spawnTX + 0.5) * TILE; this.homeY = (this.world.spawnTY + 0.5) * TILE;
     this.v.x = this.homeX; this.v.y = this.homeY;
-    // A furnished starter home: cockpit and claw at the front, a bunk and door at the rear,
-    // a window on the sill, and one clear strip of floor.
-    this.setCell(2, 0, 'cockpit'); this.setCell(2, 1, 'claw'); this.setCell(0, 0, 'bunk');
-    this.setCell(0, 1, 'door'); this.setCell(1, 0, 'window');
+    // M0 furnished 6×4 starter (G0 lineup): a 2×2 cockpit at the front, a 1×2 bunk and a
+    // crate in the room, and a claw on the front rail. The door and window are hull-edge
+    // items and consume no floor tile; the aisle stays open so the driver reaches the
+    // helm, the door and both window and bed stations.
+    this.setCell(4, 0, 'cockpit'); this.setCell(0, 0, 'bunk');
+    this.setCell(2, 0, 'crate'); this.setCell(5, 2, 'claw');
     this.gridFrom = {
-      [this.cellIndex(2, 0)]: 'crafted', [this.cellIndex(2, 1)]: 'crafted',
-      [this.cellIndex(0, 0)]: 'crafted', [this.cellIndex(0, 1)]: 'crafted',
-      [this.cellIndex(1, 0)]: 'crafted',
+      [this.cellIndex(4, 0)]: 'crafted', [this.cellIndex(0, 0)]: 'crafted',
+      [this.cellIndex(2, 0)]: 'crafted', [this.cellIndex(5, 2)]: 'crafted',
     };
+    this.edgeLayer = [
+      { id: 'door', cell: this.cellIndex(2, 3), side: 's', from: 'crafted' },
+      { id: 'window', cell: this.cellIndex(2, 0), side: 'n', from: 'crafted' },
+    ];
     if (save) { Persistence.applySave(this, save); this.played = true; Workshop.repairLayout(this); }
     // A retiring family picks perks & inheritance on the inheritance screen instead (see InheritancePick).
     else if (!meta.pendingInheritance) applyNewRunPerks(this);
@@ -353,7 +359,7 @@ export class Game {
   }
 
   computeStats() {
-    this.st = computeStats(this.grid, this.gridW, this.gridH, this.loco, this.frame, this.gridRot);
+    this.st = computeStats(this.grid, this.gridW, this.gridH, this.loco, this.frame, this.gridRot, this.edgeLayer);
     const oldW = new Map(this.weapons.map((w) => [w.idx, w]));
     this.harvs = []; this.weapons = []; this.procs = [];
     for (const e of this.st.cells.values()) {
@@ -601,8 +607,8 @@ export class Game {
   siteFits(idx: number, id: string, rot = 0) { return siteFits(this, idx, id, rot); }
   validSiteFor(idx: number, id: string, rot = 0) { return validSiteFor(this, idx, id, rot); }
   siteName(idx: number) { return siteName(this, idx); }
-  placeEdge(id: string, cell: number, side: 'e' | 's') { return placeEdgeItem(this, id, cell, side); }
-  removeEdge(idOrCell: string | number, side?: 'e' | 's') { return removeEdgeItem(this, idOrCell, side); }
+  placeEdge(id: string, cell: number, side: EdgeSide) { return placeEdgeItem(this, id, cell, side); }
+  removeEdge(idOrCell: string | number, side?: EdgeSide) { return removeEdgeItem(this, idOrCell, side); }
 
   // ---- sim/plan ----
   planGoal(kind: BuildGoal['kind'], id: string, site?: number) { return Plan.setGoal(this, kind, id, site); }

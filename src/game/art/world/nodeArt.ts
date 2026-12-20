@@ -37,7 +37,7 @@ export function drawNode(ctx: C, n: ResNode, t: number) {
   const x = n.x + (n.shake > 0 ? Math.sin(t * 60) * n.shake * 1.5 : 0), y = n.y;
   switch (d.shape) {
     case 'tree': {
-      drawShadow(ctx, x, y + 1, 6 * s, 2.5 * s);
+      drawShadow(ctx, x, y + 1, 13 * s, 4.5 * s);
       const req = nodeSpriteRequest(n.kind, s, n.seedv);
       if (req && !stampNode(ctx, req, x, y)) {
         ctx.save(); ctx.translate(x, y); req.draw(ctx); ctx.restore();
@@ -45,7 +45,7 @@ export function drawNode(ctx: C, n: ResNode, t: number) {
       break;
     }
     case 'bigtree': {
-      drawShadow(ctx, x, y + 1, 10 * s, 4 * s);
+      drawShadow(ctx, x, y + 1, 19 * s, 6.5 * s);
       const req = nodeSpriteRequest(n.kind, s, n.seedv);
       if (req && !stampNode(ctx, req, x, y)) {
         ctx.save(); ctx.translate(x, y); req.draw(ctx); ctx.restore();
@@ -54,7 +54,7 @@ export function drawNode(ctx: C, n: ResNode, t: number) {
       break;
     }
     case 'pine': {
-      drawShadow(ctx, x, y + 1, 5 * s, 2 * s);
+      drawShadow(ctx, x, y + 1, 9 * s, 3.5 * s);
       const req = nodeSpriteRequest(n.kind, s, n.seedv);
       if (req && !stampNode(ctx, req, x, y)) {
         ctx.save(); ctx.translate(x, y); req.draw(ctx); ctx.restore();
@@ -62,21 +62,21 @@ export function drawNode(ctx: C, n: ResNode, t: number) {
       break;
     }
     case 'palm': {
-      drawShadow(ctx, x + 2, y + 1, 6 * s, 2 * s);
-      ctx.strokeStyle = c[0]; ctx.lineWidth = 1.6; ctx.lineCap = 'round';
-      const lean = (n.seedv - 0.5) * 6;
-      ctx.beginPath(); ctx.moveTo(x, y); ctx.quadraticCurveTo(x + lean * 0.3, y - 6 * s, x + lean, y - 12 * s); ctx.stroke();
-      const tx = x + lean, ty = y - 12 * s, sw = Math.sin(t * 1.5 + n.seedv * 9) * 0.15;
+      drawShadow(ctx, x + 3, y + 1, 11 * s, 3.5 * s);
+      ctx.strokeStyle = c[0]; ctx.lineWidth = 2.2 * s; ctx.lineCap = 'round';
+      const lean = (n.seedv - 0.5) * 12;
+      ctx.beginPath(); ctx.moveTo(x, y); ctx.quadraticCurveTo(x + lean * 0.3, y - 12 * s, x + lean, y - 25 * s); ctx.stroke();
+      const tx = x + lean, ty = y - 25 * s, sw = Math.sin(t * 1.5 + n.seedv * 9) * 0.15;
       for (let i = 0; i < 6; i++) {
         const a = (i / 6) * TAU + sw;
-        ctx.strokeStyle = i % 2 ? c[1] : c[2]; ctx.lineWidth = 1.4;
-        ctx.beginPath(); ctx.moveTo(tx, ty); ctx.quadraticCurveTo(tx + Math.cos(a) * 4 * s, ty + Math.sin(a) * 3 * s - 2, tx + Math.cos(a) * 7 * s, ty + Math.sin(a) * 4 * s + 1.5); ctx.stroke();
+        ctx.strokeStyle = i % 2 ? c[1] : c[2]; ctx.lineWidth = 2.2 * s;
+        ctx.beginPath(); ctx.moveTo(tx, ty); ctx.quadraticCurveTo(tx + Math.cos(a) * 7 * s, ty + Math.sin(a) * 5 * s - 3, tx + Math.cos(a) * 13 * s, ty + Math.sin(a) * 7 * s + 3); ctx.stroke();
       }
-      circle(ctx, tx - 0.8, ty + 0.8, 0.9, c[3]); circle(ctx, tx + 0.8, ty + 1, 0.9, c[3]);
+      circle(ctx, tx - 1.4, ty + 1.4, 1.5, c[3]); circle(ctx, tx + 1.4, ty + 1.8, 1.5, c[3]);
       break;
     }
     case 'dead': {
-      drawShadow(ctx, x, y + 1, 4 * s, 1.5 * s);
+      drawShadow(ctx, x, y + 1, 8 * s, 2.5 * s);
       const req = nodeSpriteRequest(n.kind, s, n.seedv);
       if (req && !stampNode(ctx, req, x, y)) {
         ctx.save(); ctx.translate(x, y); req.draw(ctx); ctx.restore();

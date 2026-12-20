@@ -276,16 +276,24 @@ function doorGate(g: Game): DoorGate | null {
   const spot = collectStations(layout, ['door'])[0];
   if (!spot) return null;
   const stand = stationStandCell(layout, spot) ?? spot.cell;
-  const x = cellX(spot.cell), y = cellY(spot.cell);
-  const dl = x, dr = layout.w - 1 - x, dt = y, db = layout.h - 1 - y;
-  const m = Math.min(dl, dr, dt, db);
-  // Step out of the hull on the side nearest the door cell (doors live on the hull edge).
+  // The door is a hull-edge item; step out through the side it actually sits on.
   const p = g.cellLocal(spot.cell);
+  const side = spot.edge?.side;
   let lx = p.x, ly = p.y;
-  if (m === dl) lx = -g.hw - 5;
-  else if (m === dr) lx = g.hw + 5;
-  else if (m === dt) ly = -g.hh - 5;
-  else ly = g.hh + 5;
+  if (side === 'n') ly = -g.hh - 5;
+  else if (side === 's') ly = g.hh + 5;
+  else if (side === 'w') lx = -g.hw - 5;
+  else if (side === 'e') lx = g.hw + 5;
+  else {
+    // Defensive fallback for a hand-made content door without edge metadata.
+    const x = cellX(spot.cell), y = cellY(spot.cell);
+    const dl = x, dr = layout.w - 1 - x, dt = y, db = layout.h - 1 - y;
+    const m = Math.min(dl, dr, dt, db);
+    if (m === dl) lx = -g.hw - 5;
+    else if (m === dr) lx = g.hw + 5;
+    else if (m === dt) ly = -g.hh - 5;
+    else ly = g.hh + 5;
+  }
   const world = g.toWorld(lx, ly);
   return { spot, stand, local: { x: lx, y: ly }, world };
 }
@@ -522,7 +530,9 @@ export function updateAvatar(g: Game, dt: number) {
   if (a.exitCd <= 0 && a.enterOnArrive) {
     const gate = doorGate(g);
     if (gate && Math.hypot(a.x - gate.world.x, a.y - gate.world.y) < 4) {
-      if (Math.hypot(a.x - g.v.x, a.y - g.v.y) < 50) enterVehicle(g);
+      // Hull-relative: a 14×10 home's door step is ~hw+5 from the centre, so a fixed 50 px
+      // radius would strand a returning driver outside a large home.
+      if (Math.hypot(a.x - g.v.x, a.y - g.v.y) < Math.max(50, Math.hypot(g.hw, g.hh) + 28)) enterVehicle(g);
       if (a.inside) return;
     }
   }

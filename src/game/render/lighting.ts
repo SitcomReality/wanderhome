@@ -158,7 +158,7 @@ export function collectLights(g: Game, sky: SkyState, x0: number, y0: number, x1
 
   // 2. Cabin / warm window and door spill at the vehicle. Hidden interior lamps in the
   //    roof-on world show as this spill; brighter when the driver is aboard.
-  add(g.v.x, g.v.y, 22 + g.st.light * 22, cabin, lamp * (0.3 + (g.av.inside ? 0.4 : 0)), 'cabin');
+  add(g.v.x, g.v.y, Math.max(22, g.hw * 0.85) + g.st.light * 22, cabin, lamp * (0.3 + (g.av.inside ? 0.4 : 0)), 'cabin');
 
   // 3. Town plaza pool and lamps around it (mirrors townArt's lamp layout). Nearest
   //    town first so the cap keeps the most relevant ones.

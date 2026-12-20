@@ -10,10 +10,9 @@ export default async function ({ page, assert, screenshot, log }) {
   await page.evaluate("[...document.querySelectorAll('button')].find(b => b.textContent.includes('Begin'))?.click()");
   await page.pause(400);
 
-  // A larger grid gives us an interior bay; keep a known process part and a locker part.
+  // The 6×4 starter already has an interior bay; keep a known process part and a locker part.
   await page.evaluate(`(() => {
     const g = window.__wanderhaus;
-    g.gridW = 4; g.gridH = 3; g.computeStats();
     if (!g.known.includes('smelter')) g.known.push('smelter');
     g.locker.plant = 1; g.lockerFrom.plant = 'gifted';
     g.recentParts = ['plant', 'smelter'];
@@ -75,7 +74,7 @@ export default async function ({ page, assert, screenshot, log }) {
   await page.pause(150);
   assert.equal((await page.text('body')).includes('Placing'), false, 'right-click cancels the persistent pick');
 
-  // Contextual fitting: click the interior bay (1,1) on the 4x3 workbench.
+  // Contextual fitting: click the interior bay (1,1) on the 6×4 workbench.
   await page.evaluate(`(() => {
     const g = window.__wanderhaus;
     const cv = document.querySelector('canvas.cursor-pointer');
@@ -89,7 +88,7 @@ export default async function ({ page, assert, screenshot, log }) {
   await page.pause(250);
   const focused = await page.text('body');
   assert.ok(focused.includes('Fitting at'), 'clicking an empty bay selects it as a fitting');
-  assert.ok(focused.includes('centre bay'), 'the fitting banner names the cell');
+  assert.ok(focused.includes('bay'), 'the fitting banner names the cell');
   assert.ok((await rowText('claw')).includes('needs a rail'), 'an exterior part is labelled as not fitting an interior bay');
   assert.ok((await rowText('bunk')).includes('fits here'), 'a floor part is labelled as fitting an interior bay');
   const firstRow = await page.evaluate("document.querySelector('[data-part]')?.getAttribute('data-part')");

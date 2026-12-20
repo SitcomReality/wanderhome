@@ -1,9 +1,10 @@
 // Retirement: progress, spark award, run summaries, family perks for new runs and inheritance cards.
-import { Cost, INHERITANCES, LEGACY_UPGRADES, PART, PARTS, RES_INFO, RETIRE_REQ } from '../../content';
+import { Cost, GRID_MAX_W, INHERITANCES, LEGACY_UPGRADES, PART, PARTS, RES_INFO, RETIRE_REQ } from '../../content';
 import type { Game } from '../engine';
 import { hashString } from '../world/noise';
 import { PastGen, meta, rankOf, saveMeta } from './meta';
 import { onDiscover } from './scrapbook';
+import { validSiteFor } from '../sim/vehicle/workOrder';
 
 // ------------------------------------------------------------ retirement
 export function retireProgress(g: Game) {
@@ -109,9 +110,16 @@ export function applyInheritance(g: Game, id: string) {
   for (const b of d.blueprints ?? []) if (PART[b] && !g.known.includes(b)) { g.known.push(b); onDiscover(g, 'blueprints', b); }
   if (d.randomBlueprints) learnRandomBlueprints(g, d.randomBlueprints, 2);
   for (const p of d.install ?? []) {
+    // Footprint-aware: find an empty site the part actually fits, never overlap a
+    // multi-cell part or install outside the active deck (stride = GRID_MAX_W).
     for (let i = 0; i < g.grid.length; i++) {
-      const x = i % 7, y = Math.floor(i / 7);
-      if (x < g.gridW && y < g.gridH && !g.grid[i]) { g.grid[i] = p; break; }
+      const x = i % GRID_MAX_W, y = Math.floor(i / GRID_MAX_W);
+      if (x >= g.gridW || y >= g.gridH) continue;
+      if (validSiteFor(g, i, p)) {
+        g.grid[i] = p; g.gridRot[i] = 0; g.gridFrom[i] = 'gifted';
+        g.recomputeLayout();
+        break;
+      }
     }
   }
   if (d.revealTowns) {

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import type { Game } from '../../game/engine';
 import { fmtNum } from '../../game/engine';
-import { GRID_MAX_H, GRID_MAX_W, RES_LIST, RES_INFO, Res, TIER_COLOR } from '../../content/index';
+import { RES_LIST, RES_INFO, Res, TIER_COLOR, canExpand } from '../../content/index';
 import { goalCoins, goalEntries, goalLabel, goalReady, planDirect, planInputs, planNeeds } from '../../game/sim/vehicle/plan';
 import { Modal, Bar, Btn } from '../common/ui';
 
@@ -56,7 +56,7 @@ function GoalSection({ game, refresh }: { game: Game; refresh: () => void }) {
   const coins = goalCoins(game);
   const inputs = (Object.entries(planInputs(game)) as [Res, number][]).filter(([, n]) => n > 0);
   const ready = goalReady(game);
-  const canExpand = game.gridW < GRID_MAX_W || game.gridH < GRID_MAX_H;
+  const growable = canExpand(game, 'w') || canExpand(game, 'h');
   return (
     <div className={`mb-3 rounded-xl border p-2.5 ${goal ? 'border-amber-300/30 bg-amber-400/[0.07]' : 'border-white/10 bg-white/[0.03]'}`}>
       <div className="flex flex-wrap items-center gap-2 text-xs">
@@ -66,14 +66,14 @@ function GoalSection({ game, refresh }: { game: Game; refresh: () => void }) {
             <b className="text-stone-100">{goalLabel(game)}</b>
             <span className={ready ? 'font-bold text-emerald-300' : 'text-stone-400'}>{ready ? 'Ready to build!' : 'Gathering…'}</span>
             <span className="ml-auto flex flex-wrap justify-end gap-1">
-              {canExpand && goal.kind !== 'expand' && goal.kind !== 'alcove' && <Btn onClick={() => { game.planGoal('expand', 'next'); refresh(); }}>Plan chassis upgrade</Btn>}
+              {growable && goal.kind !== 'expand' && goal.kind !== 'alcove' && <Btn onClick={() => { game.planGoal('expand', 'next'); refresh(); }}>Plan chassis upgrade</Btn>}
               <Btn onClick={() => { game.clearGoal(); refresh(); }}>Clear plan</Btn>
             </span>
           </>
         ) : (
           <>
             <span className="text-stone-400">No plan yet. Choose “🎯 Plan” on a known part, frame, or locomotion in the Workshop, or plan your next chassis upgrade here.</span>
-            {canExpand && <Btn onClick={() => { game.planGoal('expand', 'next'); refresh(); }}>Plan chassis upgrade</Btn>}
+            {growable && <Btn onClick={() => { game.planGoal('expand', 'next'); refresh(); }}>Plan chassis upgrade</Btn>}
           </>
         )}
       </div>

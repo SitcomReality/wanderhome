@@ -8,13 +8,13 @@ import { PROCESSING } from './processing';
 import { NETWORK } from './network';
 import { COMFORT } from './comfort';
 
-/** M5 network helper: one port of `media`/`dir` on every footprint cell of all four sides. */
+/** Network helper: one logical port of `media`/`dir` on each of the four sides (M0: topology picks one cell per side unless a port names an explicit cell). */
 const onSides = (media: 'power' | 'heat' | 'fuel', dir: 'in' | 'out' | 'bidir') =>
   (['n', 'e', 's', 'w'] as const).map((side) => ({ media, dir, side }));
 
 /** The cockpit is always present and cannot be removed. */
 export const CORE: ModuleDef[] = [
-  { id: 'cockpit', name: 'Cockpit', cat: 'core', desc: 'The heart of your home. A pedal drive and a trusty pea shooter.', cost: {}, weight: 3, color: '#f4c95d', power: 5, hp: 20, weapon: { kind: 'pea', range: 85, rate: 1.6, dmg: 3 }, stations: [{ id: 'helm', kind: 'helm', x: 0, y: 0, facing: 0 }], ports: onSides('power', 'bidir') },
+  { id: 'cockpit', name: 'Cockpit', cat: 'core', footprint: { w: 2, h: 2 }, desc: 'The heart of your home. A pedal drive and a trusty pea shooter.', cost: {}, weight: 3, color: '#f4c95d', power: 5, hp: 20, weapon: { kind: 'pea', range: 85, rate: 1.6, dmg: 3 }, stations: [{ id: 'helm', kind: 'helm', x: 0, y: 0, facing: 0 }], ports: onSides('power', 'bidir') },
 ];
 
 /** All vehicle modules. Add a new category file above and spread it in here. */

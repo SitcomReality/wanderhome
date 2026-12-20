@@ -3,48 +3,20 @@
 import { Game, SAVE_KEY } from './engine';
 import { meta, normalizeMeta, saveMeta, META_KEY } from './family/meta';
 
-export const SAVE_VERSION = 12;
+export const SAVE_VERSION = 13;
 const BACKUP_KEY = 'wanderhaus-backup-before-import';
 
-/** Bring an old run save up to the current version. Unknown fields are preserved. */
+/**
+ * M0 save policy (D15): pre-rework run saves are disposable. The tile stride changed
+ * (7 -> 14) and doors/windows moved to the edge layer, so an old deck must not be
+ * reinterpreted. Current v13 saves pass through; older ones fail cleanly so bootGame
+ * backs them up and starts a fresh starter instead of silently mis-mapping cells.
+ */
 export function migrateRunSave(s: any): any {
   if (!s || typeof s !== 'object') return null;
-  const out = { ...s };
-  const v = typeof out.v === 'number' ? out.v : 1;
-  if (v < 2) { out.towns = out.towns ?? (out.known && !Array.isArray(out.known) ? out.known : {}); }
-  if (v < 3) { out.runBiomes = out.runBiomes ?? []; out.biomeTime = out.biomeTime ?? {}; out.crew = out.crew ?? null; }
-  if (v < 4) { out.collectCap = out.collectCap ?? {}; out.goal = out.goal ?? null; }
-  if (v < 5) { out.residentMemory = out.residentMemory ?? null; }
-  if (v < 6) {
-    out.townWealth = out.townWealth ?? {};
-    out.townMemory = out.townMemory ?? {};
-    out.residentBonds = out.residentBonds ?? {};
-    out.movers = out.movers ?? [];
-    out.moveOffer = out.moveOffer ?? null;
-    out.departedByTown = out.departedByTown ?? {};
-    out.movedIn = out.movedIn ?? {};
-  }
-  if (v < 7) {
-    out.locker = out.locker ?? {};
-    out.lockerFrom = out.lockerFrom ?? {};
-    out.gridFrom = out.gridFrom ?? {};
-  }
-  if (v < 8) {
-    out.townPins = out.townPins ?? [];
-    out.townHidden = out.townHidden ?? [];
-    out.uiPrefs = out.uiPrefs ?? {};
-  }
-  if (v < 9) {
-    out.townRep = out.townRep ?? {};
-    out.journey = out.journey ?? [];
-  }
-  if (v < 11) {
-    out.mediaBuffers = out.mediaBuffers ?? {};
-    out.networkSeen = out.networkSeen ?? [];
-  }
-  if (v < 12) out.dressing = out.dressing ?? [];
-  out.v = SAVE_VERSION;
-  return out;
+  const v = typeof s.v === 'number' ? s.v : 1;
+  if (v < SAVE_VERSION) return null;
+  return { ...s, v: SAVE_VERSION };
 }
 
 /** `format` stays "wanderhaus" so export files made before the rename still import. */
@@ -77,6 +49,9 @@ export function parseImport(text: string): { ok: true; bundle: ExportBundle; sum
   if (!obj || obj.format !== 'wanderhaus') return { ok: false, error: "That doesn't look like a Wanderhome save." };
   if (obj.save && (typeof obj.save.seedStr !== 'string' || !Array.isArray(obj.save.grid))) return { ok: false, error: 'The save inside looks damaged (missing world or house).' };
   if (obj.version > SAVE_VERSION) return { ok: false, error: 'This save is from a newer version of the game.' };
+  if (obj.version < SAVE_VERSION || (obj.save && typeof obj.save.v === 'number' && obj.save.v < SAVE_VERSION)) {
+    return { ok: false, error: 'This save is from before the Home Rework and cannot be loaded. Start a fresh home instead.' };
+  }
   const m = obj.meta ? normalizeMeta(obj.meta) : null;
   const summary = [
     m ? `The ${m.family} family, generation ${m.generation}` : 'No family data (run only)',
@@ -89,7 +64,7 @@ export function parseImport(text: string): { ok: true; bundle: ExportBundle; sum
 /** Writes the bundle to storage (after backing up current data). The caller should reload. */
 export function applyImport(b: ExportBundle) {
   try { localStorage.setItem(BACKUP_KEY, JSON.stringify({ save: localStorage.getItem(SAVE_KEY), meta: localStorage.getItem(META_KEY), at: Date.now() })); } catch { /* ignore */ }
-  if (b.save) localStorage.setItem(SAVE_KEY, JSON.stringify(migrateRunSave(b.save)));
+  if (b.save) { const migrated = migrateRunSave(b.save); if (migrated) localStorage.setItem(SAVE_KEY, JSON.stringify(migrated)); }
   else localStorage.removeItem(SAVE_KEY);
   if (b.meta) localStorage.setItem(META_KEY, JSON.stringify(normalizeMeta(b.meta)));
 }

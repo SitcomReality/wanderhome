@@ -183,11 +183,10 @@ function anchorCenter(layout: Layout, a: { x: number; y: number; fp: { w: number
 }
 
 function nearWindow(layout: Layout, x: number, y: number): boolean {
-  for (const a of layout.anchors) {
-    const win = a.def.id === 'window' || (a.def.stations ?? []).some((s) => s.kind === 'window');
-    if (!win) continue;
-    const ac = anchorCenter(layout, a);
-    if (Math.hypot(ac.x - x, ac.y - y) <= CELL * 2.6) return true;
+  // Windows are hull-edge items now; score near their interior cell centre.
+  for (const e of layout.windows) {
+    const c = cellCenter(layout, e.cell);
+    if (Math.hypot(c.x - x, c.y - y) <= CELL * 2.6) return true;
   }
   return false;
 }

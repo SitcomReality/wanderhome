@@ -250,7 +250,47 @@ function drawWindmill(ctx: C, w: number, h: number, _def: ModuleDef, t: number, 
   circ(ctx, 0, 0, 0.9, '#3a2a1a');
 }
 
+/** Cockpit (2×2): the helm/machine from the G0 starter. Blue console, wheel, screen and seat. */
+function drawCockpit(ctx: C, w: number, h: number, _def: ModuleDef, t: number, s: { v: number }) {
+  const base = tint('#3a6382', s, 0.05);
+  plinth(ctx, w, h, base);
+  rr(ctx, -w / 2 + 1.2, -h / 2 + 1.2, w - 2.4, h - 2.4, 1.4, '#2b4d66');
+  // front screen / window strip
+  ctx.fillStyle = '#8fd8f0'; rr(ctx, w / 2 - 5.6, -h / 2 + 2.4, 3.8, h - 4.8, 0.8, '#8fd8f0');
+  ctx.fillStyle = 'rgba(255,255,255,0.55)'; ctx.fillRect(w / 2 - 5.1, -h / 2 + 3.1, 0.8, h * 0.28);
+  // seat
+  ctx.fillStyle = '#a0522d'; rr(ctx, -w / 2 + 2.4, -3.6, 4.6, 7.2, 1.2, '#a0522d');
+  ctx.fillStyle = '#c47a4a'; rr(ctx, -w / 2 + 2.8, -2.9, 3.6, 5.8, 0.9, '#c47a4a');
+  // helm wheel (the "machine" read from the top-down plan)
+  ctx.save(); ctx.translate(1.3, 0); ctx.rotate(Math.sin(t * 1.2) * 0.08);
+  ring(ctx, 0, 0, 3.3, '#2b2320', 1.1);
+  ring(ctx, 0, 0, 2.7, '#d4a84b', 0.35);
+  for (let i = 0; i < 6; i++) { const a = (i / 6) * TAU; line(ctx, Math.cos(a) * 1.1, Math.sin(a) * 1.1, Math.cos(a) * 3.0, Math.sin(a) * 3.0, '#2b2320', 0.55); }
+  circ(ctx, 0, 0, 1.15, '#d4a84b'); circ(ctx, 0, 0, 0.45, '#3a2a20');
+  ctx.restore();
+  // little pea-shooter barrel on the front rail
+  rr(ctx, w / 2 - 2.8, h / 2 - 2.6, 3.6, 1.5, 0.5, '#3a2a20');
+  circ(ctx, w / 2 - 1.0, h / 2 - 1.85, 0.55, '#f4c95d');
+}
+
+/** Cozy bunk (1×2): pillow at the top, folded blanket below, timber frame. */
+function drawBunk(ctx: C, w: number, h: number, _def: ModuleDef, _t: number, s: { v: number }) {
+  const base = tint('#c39bd3', s, 0.05);
+  plinth(ctx, w, h, '#6b4a2a');
+  rr(ctx, -w / 2 + 1.0, -h / 2 + 1.0, w - 2.0, h - 2.0, 0.9, '#f0e8f8');
+  // pillow
+  rr(ctx, -w / 2 + 1.4, -h / 2 + 1.5, w - 2.8, 4.6, 0.9, '#ffffff');
+  ctx.fillStyle = 'rgba(0,0,0,0.08)'; ctx.fillRect(-w / 2 + 1.4, -h / 2 + 5.4, w - 2.8, 0.5);
+  // blanket
+  rr(ctx, -w / 2 + 1.1, -h / 2 + 6.2, w - 2.2, h - 7.4, 0.9, base);
+  ctx.strokeStyle = 'rgba(255,255,255,0.35)'; ctx.lineWidth = 0.35;
+  for (let i = 1; i <= 2; i++) { ctx.beginPath(); ctx.moveTo(-w / 2 + 1.8, -h / 2 + 6.2 + i * 2.3); ctx.lineTo(w / 2 - 1.8, -h / 2 + 6.2 + i * 2.3); ctx.stroke(); }
+  ctx.fillStyle = '#6b4a2a'; ctx.fillRect(-w / 2 + 0.7, -h / 2 + 0.7, w - 1.4, 0.7); ctx.fillRect(-w / 2 + 0.7, h / 2 - 1.3, w - 1.4, 0.7);
+}
+
 export const MULTI_ART: Record<string, (ctx: C, w: number, h: number, def: ModuleDef, t: number, s: { v: number }) => void> = {
+  cockpit: drawCockpit,
+  bunk: drawBunk,
   hold: drawHold,
   steam: drawSteam,
   hottub: drawHottub,
@@ -267,7 +307,18 @@ export const MULTI_ART: Record<string, (ctx: C, w: number, h: number, def: Modul
 export function drawMultiPart(ctx: C, id: string, wCells: number, hCells: number, def: ModuleDef, t: number, s: { v: number }) {
   const fn = MULTI_ART[id];
   if (fn) { fn(ctx, wCells * CELL, hCells * CELL, def, t, s); return; }
-  // Generic fallback: a plinth sized to the footprint.
-  plinth(ctx, wCells * CELL, hCells * CELL, tint(def.color, s, 0.06));
-  circ(ctx, 0, 0, Math.min(wCells, hCells) * CELL * 0.25, 'rgba(0,0,0,0.25)');
+  // Generic fallback: a plinth sized to the footprint, with the part's 9×9 art scaled
+  // to the shorter side, centred. M1 replaces the important machines with dedicated art.
+  const w = wCells * CELL, h = hCells * CELL;
+  plinth(ctx, w, h, tint(def.color, s, 0.06));
+  const art = PART_ART[def.art ?? id];
+  if (art) {
+    ctx.save();
+    const k = Math.min(w, h) / 9;
+    ctx.scale(k, k);
+    art(ctx, t, {}, def);
+    ctx.restore();
+  } else {
+    circ(ctx, 0, 0, Math.min(wCells, hCells) * CELL * 0.25, 'rgba(0,0,0,0.25)');
+  }
 }

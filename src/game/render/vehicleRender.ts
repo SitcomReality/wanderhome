@@ -16,9 +16,9 @@ import { drawFrame, drawCutawayWalls, drawFrameOverlay } from '../art/vehicle/fr
 import { drawPart, drawMultiPart, partSeed } from '../art/vehicle/moduleArt';
 import { drawCat } from '../art/vehicle/catArt';
 import { drawDressing } from '../art/vehicle/dressingArt';
-import { skyState } from '../art/palette';
+import { SCALE, skyState } from '../art/palette';
 import { meta } from '../family/meta';
-import { EDGE_ITEMS, DRESSING_DEF } from '../../content/index';
+import { EDGE, DRESSING_DEF } from '../../content/index';
 import { dressingSlotPoint } from '../sim/vehicle/dressing';
 import { angDiff } from '../core/math';
 import { C } from '../art/primitives';
@@ -75,42 +75,128 @@ function contactShade(ctx: C, w: number) {
   ctx.beginPath(); ctx.ellipse(0, w * 0.42, rx, ry, 0, 0, TAU); ctx.fill();
 }
 
-/** Draw one edge-layer segment on a cell boundary, in vehicle-local space. */
-function drawEdgeItem(ctx: C, e: { id: string; cell: number; side: 'e' | 's' }, g: Game, cs: number) {
-  const def = EDGE_ITEMS.find((d) => d.id === e.id);
-  if (!def) return;
+/** Boundary frame for an edge item: origin at boundary midpoint, +x along the boundary,
+ *  +y outward from the deck. Door/window and wall art all draw in this frame. */
+export function edgeFrame(g: Game, e: { cell: number; side: 'n' | 'e' | 's' | 'w' }): { x: number; y: number; rot: number } {
   const p = g.cellLocal(e.cell);
-  const col = def.color;
-  const thick = cs * 0.14;
+  const half = CELL / 2;
+  if (e.side === 'e') return { x: p.x + half, y: p.y, rot: -Math.PI / 2 };
+  if (e.side === 'w') return { x: p.x - half, y: p.y, rot: Math.PI / 2 };
+  if (e.side === 's') return { x: p.x, y: p.y + half, rot: 0 };
+  return { x: p.x, y: p.y - half, rot: Math.PI };
+}
+
+/** Warm light strength for an opening at the current time. */
+function openingGlow(g: Game): number {
+  const sky = skyState(g.time);
+  return sky.emissionStrength * (1 - sky.daylightVisual) * 0.9 + sky.emissionStrength * 0.15;
+}
+
+/** Draw one edge-layer item in vehicle-local space. Doors/windows are real hull openings:
+ *  a ~5 px wide gap with a leaf/glass, frames, outside step and warm night light. */
+function drawEdgeItem(ctx: C, e: { id: string; cell: number; side: 'n' | 'e' | 's' | 'w' }, g: Game, cs: number) {
+  const def = EDGE[e.id];
+  if (!def) return;
+  const f = edgeFrame(g, e);
   const half = cs / 2;
+  const thick = cs * 0.14;
+  const glow = openingGlow(g);
   ctx.save();
-  ctx.translate(p.x, p.y);
-  if (e.side === 'e') {
-    ctx.translate(half, 0); // vertical boundary between this cell and its east neighbour
-    if (def.kind === 'doorway') {
-      ctx.fillStyle = col;
-      ctx.fillRect(-thick, -half + 1, thick * 2, cs - 2); // frame posts, open middle
-      ctx.fillRect(-thick, -half + 1, thick * 2, 1); ctx.fillRect(-thick, half - 2, thick * 2, 1);
-    } else if (def.kind === 'railing') {
-      ctx.fillStyle = col; ctx.fillRect(-thick * 0.6, -half + 1, thick * 1.2, cs - 2); // low rail
-      for (let yy = -half + 1.5; yy < half; yy += cs * 0.5) { ctx.beginPath(); ctx.arc(0, yy, thick * 0.8, 0, TAU); ctx.fill(); }
-    } else {
-      ctx.fillStyle = col; ctx.fillRect(-thick, -half, thick * 2, cs); // solid wall/partition
+  ctx.translate(f.x, f.y); ctx.rotate(f.rot);
+  if (def.kind === 'door') {
+    const w = SCALE.doorWidth; // 5 px opening = ~0.6H
+    // dark wall stubs either side of the opening
+    ctx.fillStyle = '#4a3324';
+    ctx.fillRect(-half, -thick * 0.75, half - w / 2, thick * 1.5);
+    ctx.fillRect(w / 2, -thick * 0.75, half - w / 2, thick * 1.5);
+    // threshold + outside step
+    ctx.fillStyle = '#c9a66b'; ctx.fillRect(-w / 2, 0, w, 1.5);
+    ctx.fillStyle = '#5a4a3a'; ctx.fillRect(-w / 2 - 0.7, 1.5, w + 1.4, 1.5);
+    // door leaf, swung outward a little; top-down thickness reads as the 1H door
+    ctx.save();
+    ctx.translate(-w / 2, 0); ctx.rotate(0.62);
+    ctx.fillStyle = '#8a5a2a'; ctx.fillRect(0, -0.65, w, 1.3);
+    ctx.fillStyle = '#a06a38'; ctx.fillRect(0.3, -0.35, w - 0.6, 0.7);
+    ctx.fillStyle = '#ffd166'; ctx.beginPath(); ctx.arc(w - 0.8, 0.8, 0.45, 0, TAU); ctx.fill();
+    ctx.restore();
+    // frame posts
+    ctx.fillStyle = '#3a2a20'; ctx.fillRect(-w / 2 - 0.7, -thick, 0.9, thick * 2); ctx.fillRect(w / 2 - 0.2, -thick, 0.9, thick * 2);
+    if (glow > 0.05) {
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.fillStyle = `rgba(255,209,102,${0.45 * glow})`; ctx.fillRect(-w / 2, 0, w, 1.8);
+      ctx.fillStyle = `rgba(255,233,168,${0.22 * glow})`; ctx.beginPath(); ctx.ellipse(0, 2.2, w * 0.8, 2.2, 0, 0, TAU); ctx.fill();
     }
+  } else if (def.kind === 'window') {
+    const w = SCALE.windowSize; // 5 px pane
+    // solid wall stubs either side; the 1H ledge/thickness reads in the frame
+    ctx.fillStyle = '#4a3324'; ctx.fillRect(-half, -thick * 0.75, half - w / 2, thick * 1.5); ctx.fillRect(w / 2, -thick * 0.75, half - w / 2, thick * 1.5);
+    // frame + glass
+    ctx.fillStyle = '#3a2a20'; ctx.fillRect(-w / 2 - 0.6, -thick * 1.2, w + 1.2, thick * 2.4);
+    ctx.fillStyle = '#bfe9f0'; ctx.fillRect(-w / 2, -thick * 0.7, w, thick * 1.4);
+    ctx.fillStyle = 'rgba(255,255,255,0.45)'; ctx.fillRect(-w / 2 + 0.4, -thick * 0.5, 1.1, thick * 1.0);
+    ctx.strokeStyle = '#8a6a4a'; ctx.lineWidth = 0.45;
+    ctx.beginPath(); ctx.moveTo(0, -thick * 0.7); ctx.lineTo(0, thick * 0.7); ctx.stroke();
+    ctx.fillStyle = '#6b4a2a'; ctx.fillRect(-w / 2 - 0.8, -thick * 1.5, w + 1.6, 0.7); // sill
+    if (glow > 0.05) {
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.fillStyle = `rgba(255,233,168,${0.85 * glow})`; ctx.fillRect(-w / 2 + 0.2, -thick * 0.55, w - 0.4, thick * 1.1);
+      ctx.fillStyle = `rgba(255,209,102,${0.18 * glow})`; ctx.beginPath(); ctx.ellipse(0, 1.4, w * 0.85, 2.0, 0, 0, TAU); ctx.fill();
+    }
+  } else if (def.kind === 'doorway') {
+    ctx.fillStyle = def.color;
+    ctx.fillRect(-half, -thick, thick * 2, 3.6); ctx.fillRect(half - thick * 2, -thick, thick * 2, 3.6);
+    ctx.fillRect(-half, -thick, 1.6, thick * 2); ctx.fillRect(half - 1.6, -thick, 1.6, thick * 2);
+  } else if (def.kind === 'railing') {
+    ctx.fillStyle = def.color; ctx.fillRect(-half + 0.6, -thick * 0.55, cs - 1.2, thick * 1.1);
+    for (let xx = -half + 1.2; xx <= half - 1.2; xx += cs / 4) { ctx.beginPath(); ctx.arc(xx, 0, thick * 0.65, 0, TAU); ctx.fill(); }
   } else {
-    ctx.translate(0, half); // horizontal boundary between this cell and its south neighbour
-    if (def.kind === 'doorway') {
-      ctx.fillStyle = col;
-      ctx.fillRect(-half + 1, -thick, cs - 2, thick * 2);
-      ctx.fillRect(-half + 1, -thick, 1, thick * 2); ctx.fillRect(half - 2, -thick, 1, thick * 2);
-    } else if (def.kind === 'railing') {
-      ctx.fillStyle = col; ctx.fillRect(-half + 1, -thick * 0.6, cs - 2, thick * 1.2);
-      for (let xx = -half + 1.5; xx < half; xx += cs * 0.5) { ctx.beginPath(); ctx.arc(xx, 0, thick * 0.8, 0, TAU); ctx.fill(); }
-    } else {
-      ctx.fillStyle = col; ctx.fillRect(-half, -thick, cs, thick * 2); // solid wall/partition
-    }
+    ctx.fillStyle = def.color; ctx.fillRect(-half, -thick, cs, thick * 2);
+    ctx.fillStyle = 'rgba(255,255,255,0.12)'; ctx.fillRect(-half, -thick, cs, thick * 0.45);
   }
   ctx.restore();
+}
+
+/** Hull-side shell door/window frames (roof-on view), drawn from the edge layer so the
+ *  closed home still reads as having a real door and warm windows. */
+function drawShellOpenings(ctx: C, g: Game, opacity: number, hw: number, hh: number, pad: number) {
+  const glow = openingGlow(g);
+  for (const e of g.edgeLayer) {
+    const def = EDGE[e.id];
+    if (!def || (def.kind !== 'door' && def.kind !== 'window')) continue;
+    const p = g.cellLocal(e.cell);
+    // Place the fitting on the roof edge in the same direction as the opening.
+    let x = p.x, y = p.y;
+    if (e.side === 'e') x = hw + pad - 1.2;
+    else if (e.side === 'w') x = -hw - pad + 1.2;
+    else if (e.side === 's') y = hh + pad - 1.2;
+    else y = -hh - pad + 1.2;
+    ctx.save(); ctx.translate(x, y); ctx.globalAlpha = opacity;
+    if (e.side === 'e' || e.side === 'w') {
+      // vertical roof edge: opening runs along y
+      const w = def.kind === 'door' ? SCALE.doorWidth : SCALE.windowSize;
+      if (def.kind === 'door') {
+        ctx.fillStyle = '#4a3a30'; ctx.fillRect(-0.9, -w / 2 - 1.2, 2.6, 1.2); ctx.fillRect(-0.9, w / 2, 2.6, 1.2);
+        ctx.fillStyle = '#8a5a2a'; ctx.fillRect(-0.7, -w / 2 + 0.4, 2.0, w - 0.8);
+        if (glow > 0.05) { ctx.fillStyle = `rgba(255,209,102,${0.7 * glow})`; ctx.fillRect(-0.3, -w / 2 + 0.8, 1.2, w - 1.6); }
+      } else {
+        ctx.fillStyle = '#3a2a20'; ctx.fillRect(-1.0, -w / 2 - 0.8, 2.8, w + 1.6);
+        ctx.fillStyle = glow > 0.05 ? `rgba(255,233,168,${0.55 + 0.4 * glow})` : '#8fb6c2'; ctx.fillRect(-0.5, -w / 2, 1.8, w);
+        ctx.fillStyle = 'rgba(255,255,255,0.35)'; ctx.fillRect(-0.2, -w / 2 + 0.5, 0.6, w * 0.45);
+      }
+    } else {
+      const w = def.kind === 'door' ? SCALE.doorWidth : SCALE.windowSize;
+      if (def.kind === 'door') {
+        ctx.fillStyle = '#4a3a30'; ctx.fillRect(-w / 2 - 1.2, -0.9, 1.2, 2.6); ctx.fillRect(w / 2, -0.9, 1.2, 2.6);
+        ctx.fillStyle = '#8a5a2a'; ctx.fillRect(-w / 2 + 0.4, -0.7, w - 0.8, 2.0);
+        if (glow > 0.05) { ctx.fillStyle = `rgba(255,209,102,${0.7 * glow})`; ctx.fillRect(-w / 2 + 0.8, -0.3, w - 1.6, 1.2); }
+      } else {
+        ctx.fillStyle = '#3a2a20'; ctx.fillRect(-w / 2 - 0.8, -1.0, w + 1.6, 2.8);
+        ctx.fillStyle = glow > 0.05 ? `rgba(255,233,168,${0.55 + 0.4 * glow})` : '#8fb6c2'; ctx.fillRect(-w / 2, -0.5, w, 1.8);
+        ctx.fillStyle = 'rgba(255,255,255,0.35)'; ctx.fillRect(-w / 2 + 0.5, -0.2, w * 0.45, 0.6);
+      }
+    }
+    ctx.restore();
+  }
 }
 
 /** Exterior shell / roof. Drawn after the Y-sorted interior so it sits on top. */
@@ -118,8 +204,6 @@ function drawShell(ctx: C, g: Game, t: number, opacity: number) {
   const hw = g.hw, hh = g.hh;
   const cs = CELL;
   const pad = 4.5;
-  const sky = skyState(g.time);
-  const night = 1 - sky.daylightVisual;
   const layout = g.layout;
   const roofBase = '#6b5a4a';
   const roofLight = shade(roofBase, 0.35);
@@ -198,36 +282,8 @@ function drawShell(ctx: C, g: Game, t: number, opacity: number) {
   }
   ctx.restore();
 
-  // Window frames + night glow on the shell sides (window/door cells).
-  ctx.save();
-  ctx.globalAlpha = opacity;
-  const glow = sky.emissionStrength * 0.5 * night;
-  for (const e of (g.st?.cells ? g.st.cells.values() : [])) {
-    const def = e.def; if (!def) continue;
-    if (def.id !== 'window' && def.id !== 'door') continue;
-    const p = g.cellLocal(e.idx);
-    // place frame on the nearest side wall based on cell position
-    const sideX = p.x < 0 ? -hw - pad + 1 : p.x > 0 ? hw + pad - 3 : 0;
-    const sideY = p.y < 0 ? -hh - pad + 1 : p.y > 0 ? hh + pad - 3 : 0;
-    if (sideX) {
-      ctx.fillStyle = '#3a2a20'; ctx.fillRect(sideX, p.y - 1.6, 3, 3.2);
-      if (glow > 0.05) { ctx.fillStyle = '#ffe9a8'; ctx.globalAlpha = opacity * glow * 0.9; ctx.fillRect(sideX + 0.5, p.y - 1.1, 2, 2.2); }
-    } else if (sideY) {
-      ctx.fillStyle = '#3a2a20'; ctx.fillRect(p.x - 1.6, sideY, 3.2, 3);
-      if (glow > 0.05) { ctx.fillStyle = '#ffe9a8'; ctx.globalAlpha = opacity * glow * 0.9; ctx.fillRect(p.x - 1.1, sideY + 0.5, 2.2, 2); }
-    }
-  }
-  ctx.restore();
-
-  // Door step / awning at the door cell (front exterior).
-  for (const e of (g.st?.cells ? g.st.cells.values() : [])) {
-    const def = e.def; if (!def || def.id !== 'door') continue;
-    const p = g.cellLocal(e.idx);
-    ctx.save();
-    ctx.fillStyle = '#5a4a3a'; ctx.fillRect(p.x - 2, p.y + 2, 4, 1.6); // step
-    ctx.fillStyle = shade('#6b5a4a', 0.3); ctx.fillRect(p.x - 2.4, p.y - 0.4, 4.8, 2.4); // awning
-    ctx.restore();
-  }
+  // Hull-edge door and window fittings on the closed roof (real openings, warm at night).
+  drawShellOpenings(ctx, g, opacity, hw, hh, pad);
 
   // Hitch at the front (+x edge).
   ctx.save();
@@ -347,10 +403,13 @@ export function drawVehicleLocal(g: Game, ctx: C, t: number, opts: { garage?: bo
     });
   }
 
-  // Edge layer segments on cell boundaries.
+  // Edge layer segments on cell boundaries and hull rims (all four sides).
   for (const e of g.edgeLayer) {
     const ep = g.cellLocal(e.cell);
-    const mid = e.side === 'e' ? { x: ep.x + cs / 2, y: ep.y } : { x: ep.x, y: ep.y + cs / 2 };
+    const mid = e.side === 'e' ? { x: ep.x + cs / 2, y: ep.y }
+      : e.side === 'w' ? { x: ep.x - cs / 2, y: ep.y }
+      : e.side === 's' ? { x: ep.x, y: ep.y + cs / 2 }
+      : { x: ep.x, y: ep.y - cs / 2 };
     const w = g.toWorld(mid.x, mid.y);
     items.push({
       worldY: w.y,
@@ -381,7 +440,7 @@ export function drawVehicleLocal(g: Game, ctx: C, t: number, opts: { garage?: bo
     items.push({
       worldY: world.y,
       draw: () => {
-        drawAvatar(ctx, g.av.lx, g.av.ly + 2.5, g.av.facing, g.av.walk, g.av.flash > 0, 0.72, g.av.sitting, t, g.driverGoal?.pose ?? '');
+        drawAvatar(ctx, g.av.lx, g.av.ly + 2.5, g.av.facing, g.av.walk, g.av.flash > 0, SCALE.adultHeight / 10, g.av.sitting, t, g.driverGoal?.pose ?? '');
         if (g.av.vignette) {
           ctx.save(); ctx.font = '4px ui-rounded, system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
           ctx.fillStyle = 'rgba(20,16,24,0.55)'; ctx.beginPath(); ctx.arc(g.av.lx + 5.5, g.av.ly - 6.5, 3.4, 0, TAU); ctx.fill();

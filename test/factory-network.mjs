@@ -1,8 +1,10 @@
-// M5 acceptance: machine ports and networks.
+// M5 acceptance: machine ports and networks. (M0 revision: stride 14 grids, explicit
+// footprints — cockpit 2×2, recycler/steam/smelter/combust/distill/hearth 2×1 — one
+// logical port per footprint side, hull-edge doors instead of door modules, save v13.)
 // Covers auto-coupling and explicit conduits, the power priority ladder, heat throttling
 // with a named bottleneck and a fix, a working liquid-fuel chain (refiner -> tank -> engine)
 // with buffer persistence, offline sampled-rate credit (no double credit), the read-only
-// title preview, and a v11 save round-trip of buffer contents and flourish guards.
+// title preview, and a v13 save round-trip of buffer contents and flourish guards.
 export default async function ({ page, assert, screenshot, log }) {
   await page.waitFor("!!document.querySelector('h1')");
   await page.evaluate('globalThis.__wanderhausNoSave = true');
@@ -13,7 +15,7 @@ export default async function ({ page, assert, screenshot, log }) {
   await page.evaluate("[...document.querySelectorAll('button')].find(b => b.textContent.includes('Begin'))?.click()");
   await page.pause(400);
 
-  // ---------------------------------------------------------------- (a) legacy starter still moves
+  // ---------------------------------------------------------------- (a) the furnished 6×4 starter still moves
   const starter = await page.evaluate(`(() => {
     const g = window.__wanderhaus;
     g.parked = false; g.parkUntil = 0; g.v.speed = 0; g.v.angle = 0;
@@ -24,23 +26,30 @@ export default async function ({ page, assert, screenshot, log }) {
       power: g.power,
       speed: g.speedNow,
       hasNetwork: !!g.network.power,
-      cockpit: g.st.network.components.power.some((c) => c.anchors.includes(g.cellIndex(2, 0))),
+      gridW: g.gridW, gridH: g.gridH,
+      cockpit: g.st.network.components.power.some((c) => c.anchors.includes(g.cellIndex(4, 0))),
     };
   })()`);
   log('starter: ' + JSON.stringify(starter));
+  assert.equal(starter.gridW, 6, 'the starter deck is 6 tiles wide');
+  assert.equal(starter.gridH, 4, 'the starter deck is 4 tiles tall');
   assert.ok(starter.supply >= 5, 'the starter cockpit still supplies power');
+  assert.ok(starter.cockpit, 'the 2×2 starter cockpit anchors a power component');
   assert.ok(starter.traction > 0, 'the starter helm still gets traction power');
-  assert.ok(starter.speed > 0, 'the legacy starter house still moves');
+  assert.ok(starter.speed > 0, 'the starter house still moves');
 
   // ---------------------------------------------------------------- (b) power priority and throttle
+  // Synthetic 5×4 deck: cockpit 2×2 at (3,1), hamster (3,0), shield (2,0), recycler 2×1
+  // at (1,1). The hamster feeds the cockpit and the shield; the recycler couples straight
+  // into the cockpit's west port. While driving, the helm reserve starves the lower tiers.
   const priority = await page.evaluate(`(() => {
     const g = window.__wanderhaus;
-    const c = (x, y) => y * 7 + x;
-    g.grid = new Array(7 * 5).fill(null); g.gridRot = {}; g.gridFrom = {}; g.edgeLayer = [];
-    g.gridW = 5; g.gridH = 2;
-    g.grid[c(0, 0)] = 'cockpit'; g.grid[c(1, 0)] = 'hamster'; g.grid[c(2, 0)] = 'shield';
-    g.grid[c(1, 1)] = 'recycler'; g.grid[c(0, 1)] = 'door';
-    g.av.inside = true; g.av.lx = g.cellLocal(c(3, 1)).x; g.av.ly = g.cellLocal(c(3, 1)).y;
+    const c = (x, y) => g.cellIndex(x, y);
+    g.grid = new Array(g.grid.length).fill(null); g.gridRot = {}; g.gridFrom = {}; g.edgeLayer = [];
+    g.gridW = 5; g.gridH = 4;
+    g.grid[c(3, 1)] = 'cockpit'; g.grid[c(3, 0)] = 'hamster'; g.grid[c(2, 0)] = 'shield';
+    g.grid[c(1, 1)] = 'recycler';
+    g.av.inside = true; g.av.lx = g.cellLocal(c(0, 3)).x; g.av.ly = g.cellLocal(c(0, 3)).y;
     g.res = Object.fromEntries(Object.keys(g.res).map((k) => [k, 0]));
     g.res.scrap = 12; // enough recycler input; keeps cargo mass low
     g.computeStats(); g.relocateDriver();
@@ -57,8 +66,9 @@ export default async function ({ page, assert, screenshot, log }) {
       shield: g.network.parts[shieldIdx]?.power,
       recycler: g.network.parts[recyclerIdx]?.power,
     };
-    // Fix the shortfall with a Starcore adjacent to both consumers.
-    g.grid[c(2, 1)] = 'starcore';
+    // Fix the shortfall with a Starcore whose ports face both consumers:
+    // east into the shield, south into the recycler's north port.
+    g.grid[c(1, 0)] = 'starcore';
     g.computeStats(); g.relocateDriver();
     g.update(0.1);
     const second = {
@@ -84,13 +94,14 @@ export default async function ({ page, assert, screenshot, log }) {
   assert.ok(priority.second.traction > priority.first.traction, 'extra power also reaches the drivetrain when supply is ample');
 
   // ---------------------------------------------------------------- (c) conduits + standalone baselines
+  // 6×2 deck: clock (0,0), shield (2,0), cockpit 2×2 at (4,0); a wire at (1,0) bridges them.
   const conduit = await page.evaluate(`(() => {
     const g = window.__wanderhaus;
-    const c = (x, y) => y * 7 + x;
-    g.grid = new Array(7 * 5).fill(null); g.gridRot = {}; g.gridFrom = {}; g.edgeLayer = [];
-    g.gridW = 5; g.gridH = 2;
-    g.grid[c(0, 0)] = 'clock'; g.grid[c(2, 0)] = 'shield'; g.grid[c(4, 0)] = 'cockpit'; g.grid[c(0, 1)] = 'door';
-    g.av.inside = true; g.av.lx = g.cellLocal(c(3, 1)).x; g.av.ly = g.cellLocal(c(3, 1)).y;
+    const c = (x, y) => g.cellIndex(x, y);
+    g.grid = new Array(g.grid.length).fill(null); g.gridRot = {}; g.gridFrom = {}; g.edgeLayer = [];
+    g.gridW = 6; g.gridH = 2;
+    g.grid[c(0, 0)] = 'clock'; g.grid[c(2, 0)] = 'shield'; g.grid[c(4, 0)] = 'cockpit';
+    g.av.inside = true; g.av.lx = g.cellLocal(c(0, 1)).x; g.av.ly = g.cellLocal(c(0, 1)).y;
     g.res = Object.fromEntries(Object.keys(g.res).map((k) => [k, 0]));
     g.computeStats(); g.relocateDriver(); g.park(600);
     g.update(0.05);
@@ -101,7 +112,6 @@ export default async function ({ page, assert, screenshot, log }) {
       joints: g.st.network.joints.filter((j) => j.media === 'power').length,
     };
     g.grid[c(1, 0)] = 'wire'; // explicit conduit bridges clock -> wire -> shield
-    g.grid[c(1, 0)] = 'wire';
     g.computeStats(); g.relocateDriver();
     g.update(0.05);
     const bridged = {
@@ -122,11 +132,11 @@ export default async function ({ page, assert, screenshot, log }) {
   // Standalone processor still works at the 80% baseline (and keeps its inputs/outputs).
   const standalone = await page.evaluate(`(() => {
     const g = window.__wanderhaus;
-    const c = (x, y) => y * 7 + x;
-    g.grid = new Array(7 * 5).fill(null); g.gridRot = {}; g.gridFrom = {}; g.edgeLayer = [];
-    g.gridW = 5; g.gridH = 2;
-    g.grid[c(0, 0)] = 'recycler'; g.grid[c(4, 0)] = 'cockpit'; g.grid[c(0, 1)] = 'door';
-    g.av.inside = true; g.av.lx = g.cellLocal(c(3, 1)).x; g.av.ly = g.cellLocal(c(3, 1)).y;
+    const c = (x, y) => g.cellIndex(x, y);
+    g.grid = new Array(g.grid.length).fill(null); g.gridRot = {}; g.gridFrom = {}; g.edgeLayer = [];
+    g.gridW = 6; g.gridH = 2;
+    g.grid[c(0, 0)] = 'recycler'; g.grid[c(4, 0)] = 'cockpit'; // recycler 2×1, cockpit 2×2
+    g.av.inside = true; g.av.lx = g.cellLocal(c(2, 1)).x; g.av.ly = g.cellLocal(c(2, 1)).y;
     g.res = Object.fromEntries(Object.keys(g.res).map((k) => [k, 0]));
     g.res.scrap = 12;
     g.computeStats(); g.relocateDriver(); g.park(600);
@@ -145,15 +155,16 @@ export default async function ({ page, assert, screenshot, log }) {
   assert.ok(standalone.iron >= 1, 'the standalone processor still produces its output');
 
   // ---------------------------------------------------------------- (d) heat network: two smelters throttled by one boiler
+  // 7×3 deck: steam 2×1 (0,0)-(1,0) -> duct (2,0) -> smelter 2×1 (3,0)-(4,0); second branch
+  // via duct (0,1) -> smelter 2×1 (1,1)-(2,1); cockpit 2×2 at (5,0) powers the first smelter.
   const heat = await page.evaluate(`(() => {
     const g = window.__wanderhaus;
-    const c = (x, y) => y * 7 + x;
-    g.grid = new Array(7 * 5).fill(null); g.gridRot = {}; g.gridFrom = {}; g.edgeLayer = [];
-    g.gridW = 7; g.gridH = 5;
-    // steam boiler (0,0)-(1,0) -> duct -> smelter (3,0)-(4,0); second branch via duct (0,1) -> smelter (1,1)-(2,1)
+    const c = (x, y) => g.cellIndex(x, y);
+    g.grid = new Array(g.grid.length).fill(null); g.gridRot = {}; g.gridFrom = {}; g.edgeLayer = [];
+    g.gridW = 7; g.gridH = 3;
     g.grid[c(0, 0)] = 'steam'; g.grid[c(2, 0)] = 'duct'; g.grid[c(3, 0)] = 'smelter';
     g.grid[c(0, 1)] = 'duct'; g.grid[c(1, 1)] = 'smelter';
-    g.grid[c(6, 0)] = 'cockpit'; g.grid[c(6, 4)] = 'door';
+    g.grid[c(5, 0)] = 'cockpit';
     g.av.inside = true; g.av.lx = g.cellLocal(c(6, 2)).x; g.av.ly = g.cellLocal(c(6, 2)).y;
     g.res = Object.fromEntries(Object.keys(g.res).map((k) => [k, 0]));
     g.res.wood = 60; g.res.iron = 60;
@@ -161,7 +172,7 @@ export default async function ({ page, assert, screenshot, log }) {
     g.networkSeen = [];
     const beforeLogs = g.log.length;
     for (let i = 0; i < 8; i++) g.update(0.05);
-    const smelterA = c(3, 0), smelterB = c(1, 1);
+    const steamIdx = c(0, 0), smelterA = c(3, 0), smelterB = c(1, 1);
     const throttled = {
       supply: g.network.heat.supply,
       demand: g.network.heat.demand,
@@ -174,8 +185,8 @@ export default async function ({ page, assert, screenshot, log }) {
       liveLogs: g.log.slice(beforeLogs).filter((m) => m.msg.includes('network is live')).length,
       flourish: g.flourishT > 0,
     };
-    // Fix the deficit with a hearth (5 heat) touching the first smelter.
-    g.grid[c(5, 0)] = 'hearth';
+    // Fix the deficit with a hearth (2×1, 5 heat) whose north port touches the first smelter.
+    g.grid[c(3, 1)] = 'hearth';
     g.computeStats(); g.relocateDriver();
     for (let i = 0; i < 4; i++) g.update(0.05);
     const fixed = {
@@ -186,7 +197,7 @@ export default async function ({ page, assert, screenshot, log }) {
       a: g.network.parts[smelterA]?.heat,
       b: g.network.parts[smelterB]?.heat,
     };
-    return { throttled, fixed, sawHeatSignature: g.networkSeen.some((s) => s.startsWith('heat:')) };
+    return { steamIdx, throttled, fixed, sawHeatSignature: g.networkSeen.some((s) => s.startsWith('heat:')) };
   })()`);
   log('heat: ' + JSON.stringify(heat));
   assert.ok(Math.abs(heat.throttled.supply - 8) < 1e-6, 'the boiler supplies 8 heat');
@@ -195,7 +206,7 @@ export default async function ({ page, assert, screenshot, log }) {
   assert.equal(heat.throttled.a?.factor, heat.throttled.b?.factor, 'both smelters are throttled equally');
   assert.ok(heat.throttled.a?.factor < 0.7, 'each smelter is visibly throttled');
   assert.ok(String(heat.throttled.bottleneck).includes('Steam Boiler'), 'the heat bottleneck names the boiler');
-  assert.equal(heat.throttled.bottleneckIdx, 0, 'the bottleneck points at the boiler part');
+  assert.equal(heat.throttled.bottleneckIdx, heat.steamIdx, 'the bottleneck points at the boiler part');
   assert.ok(heat.throttled.seen.some((s) => s.startsWith('heat:')), 'the completed network is recorded once');
   assert.equal(heat.throttled.liveLogs, 1, 'the completion flourish logs once');
   assert.equal(heat.throttled.flourish, true, 'the completion flourish is visible');
@@ -208,12 +219,12 @@ export default async function ({ page, assert, screenshot, log }) {
   // ---------------------------------------------------------------- (d2) Workshop legibility: heat overlay + bottleneck named
   await page.evaluate(`(() => {
     const g = window.__wanderhaus;
-    const c = (x, y) => y * 7 + x;
-    g.grid = new Array(7 * 5).fill(null); g.gridRot = {}; g.gridFrom = {}; g.edgeLayer = [];
-    g.gridW = 7; g.gridH = 5;
+    const c = (x, y) => g.cellIndex(x, y);
+    g.grid = new Array(g.grid.length).fill(null); g.gridRot = {}; g.gridFrom = {}; g.edgeLayer = [];
+    g.gridW = 7; g.gridH = 3;
     g.grid[c(0, 0)] = 'steam'; g.grid[c(2, 0)] = 'duct'; g.grid[c(3, 0)] = 'smelter';
     g.grid[c(0, 1)] = 'duct'; g.grid[c(1, 1)] = 'smelter';
-    g.grid[c(6, 0)] = 'cockpit'; g.grid[c(6, 4)] = 'door';
+    g.grid[c(5, 0)] = 'cockpit';
     g.av.inside = true; g.av.lx = g.cellLocal(c(6, 2)).x; g.av.ly = g.cellLocal(c(6, 2)).y;
     g.res = Object.fromEntries(Object.keys(g.res).map((k) => [k, 0]));
     g.res.wood = 80; g.res.iron = 80;
@@ -249,20 +260,20 @@ export default async function ({ page, assert, screenshot, log }) {
   await page.pause(250);
 
   // ---------------------------------------------------------------- (e) fuel chain: refiner -> tank -> engine
+  // 7×3 deck: distiller 2×1 (0,0)-(1,0) -> tank (2,0) -> combustion engine 2×1 (3,0)-(4,0)
+  // -> cockpit 2×2 (5,0)-(6,1). The engine's east power port faces the cockpit's west port.
   const fuel = await page.evaluate(`(() => {
     const g = window.__wanderhaus;
-    const c = (x, y) => y * 7 + x;
-    g.grid = new Array(7 * 5).fill(null); g.gridRot = {}; g.gridFrom = {}; g.edgeLayer = [];
-    g.gridW = 5; g.gridH = 2;
-    // row 0: distiller -> fuel tank -> combustion engine (2x1) -> cockpit
-    g.grid[c(0, 0)] = 'distill'; g.grid[c(1, 0)] = 'tank'; g.grid[c(2, 0)] = 'combust'; g.grid[c(4, 0)] = 'cockpit';
-    g.grid[c(0, 1)] = 'door';
+    const c = (x, y) => g.cellIndex(x, y);
+    g.grid = new Array(g.grid.length).fill(null); g.gridRot = {}; g.gridFrom = {}; g.edgeLayer = [];
+    g.gridW = 7; g.gridH = 3;
+    g.grid[c(0, 0)] = 'distill'; g.grid[c(2, 0)] = 'tank'; g.grid[c(3, 0)] = 'combust'; g.grid[c(5, 0)] = 'cockpit';
     g.av.inside = true; g.av.lx = g.cellLocal(c(1, 1)).x; g.av.ly = g.cellLocal(c(1, 1)).y;
     g.res = Object.fromEntries(Object.keys(g.res).map((k) => [k, 0]));
     g.res.wood = 60; g.res.fuel = 0;
     g.computeStats(); g.relocateDriver(); g.park(600);
     g.update(0.05);
-    const idx = { distill: c(0, 0), tank: c(1, 0), combust: c(2, 0), cockpit: c(4, 0) };
+    const idx = { distill: c(0, 0), tank: c(2, 0), combust: c(3, 0), cockpit: c(5, 0) };
     const copyBuf = () => JSON.parse(JSON.stringify(g.mediaBuffers));
     const starved = {
       bottleneck: g.network.fuel.bottleneck,
@@ -325,15 +336,15 @@ export default async function ({ page, assert, screenshot, log }) {
       tank: g.network.parts[idx.tank]?.fuel,
       bottleneck: g.network.fuel.bottleneck,
     };
-    return { starved, running, drove, full, resumed };
+    return { tankIdx: idx.tank, starved, running, drove, full, resumed };
   })()`);
-  log('fuel: ' + JSON.stringify({ starved: fuel.starved, running: fuel.running && { i: fuel.running.i, power: fuel.running.power, fuel: fuel.running.fuel, engine: fuel.running.engine, distill: fuel.running.distill, tank: fuel.running.tank }, drove: fuel.drove, full: fuel.full, resumed: fuel.resumed }));
+  log('fuel: ' + JSON.stringify({ tankIdx: fuel.tankIdx, starved: fuel.starved, running: fuel.running && { i: fuel.running.i, power: fuel.running.power, fuel: fuel.running.fuel, engine: fuel.running.engine, distill: fuel.running.distill, tank: fuel.running.tank }, drove: fuel.drove, full: fuel.full, resumed: fuel.resumed }));
   assert.ok(String(fuel.starved.bottleneck).includes('Distiller'), 'the empty fuel chain names the distiller as the bottleneck');
   assert.equal(fuel.starved.engine?.status, 'engine starved of fuel', 'the engine reports that it is starved of fuel');
   assert.equal(fuel.starved.cap, 82, 'the tank and engine buffers give the fuel network 82 capacity');
   assert.ok(fuel.running, 'the distiller eventually fills the pipe and the engine runs');
   assert.ok(fuel.running.power >= 19.9, 'the fuelled engine raises power supply from 5 to 20');
-  assert.ok(fuel.running.buf[1].fuel > 0, 'fuel is stored in the tank buffer');
+  assert.ok(fuel.running.buf[fuel.tankIdx].fuel > 0, 'fuel is stored in the tank buffer');
   assert.ok(fuel.running.engine?.status === 'fuel flowing', 'the engine reports fuel flowing');
   assert.ok(fuel.drove && fuel.drove.traction > 5, 'the fuelled chain delivers more power to the drivetrain while moving');
   assert.equal(fuel.full.distill?.status, 'output tank full', 'a full tank stalls the refiner with a clear reason');
@@ -344,25 +355,25 @@ export default async function ({ page, assert, screenshot, log }) {
   // ---------------------------------------------------------------- (f) offline sampled-rate credit, no double credit
   const offline = await page.evaluate(`(() => {
     const g = window.__wanderhaus;
-    const idx = { tank: 1 };
+    const tankIdx = g.grid.findIndex((id) => id === 'tank');
     g.parked = true; g.parkUntil = g.time + 9999;
     g.rates = {}; g.rateT = 0; g.rateSnap = g.snapshotTotals();
     for (let i = 0; i < 300; i++) g.update(0.05); // 15s at 20 Hz: a rate sample lands
     const rate = g.rates['__buffer_fuel'] ?? 0;
     const before = JSON.parse(JSON.stringify(g.mediaBuffers));
-    const beforeFuel = before[idx.tank]?.fuel ?? 0;
+    const beforeFuel = before[tankIdx]?.fuel ?? 0;
     const realNow = Date.now;
     const from = realNow() - 1000;
     Date.now = () => realNow() + 600000;
     const rep = window.__wanderhausDebug.offlineApply(from, 60);
     Date.now = realNow;
     const after = JSON.parse(JSON.stringify(g.mediaBuffers));
-    const afterFuel = after[idx.tank]?.fuel ?? 0;
+    const afterFuel = after[tankIdx]?.fuel ?? 0;
     Date.now = () => realNow() + 600000;
     const rep2 = window.__wanderhausDebug.offlineApply(from, 60);
     Date.now = realNow;
     const after2 = JSON.parse(JSON.stringify(g.mediaBuffers));
-    return { rate, beforeFuel, afterFuel, afterFuel2: after2[idx.tank]?.fuel ?? 0, repSeconds: rep && rep.seconds, rep2: !!rep2 };
+    return { rate, beforeFuel, afterFuel, afterFuel2: after2[tankIdx]?.fuel ?? 0, repSeconds: rep && rep.seconds, rep2: !!rep2 };
   })()`);
   log('offline: ' + JSON.stringify(offline));
   assert.ok(offline.rate > 0, 'the buffer fuel rate is sampled from real play');
@@ -373,8 +384,8 @@ export default async function ({ page, assert, screenshot, log }) {
   // ---------------------------------------------------------------- (g) title preview is read-only for networks
   const preview = await page.evaluate(`(() => {
     const g = window.__wanderhaus;
-    const idx = 1;
-    if (g.mediaBuffers[idx]) g.mediaBuffers[idx].fuel = 25;
+    const tankIdx = g.grid.findIndex((id) => id === 'tank');
+    if (g.mediaBuffers[tankIdx]) g.mediaBuffers[tankIdx].fuel = 25;
     g.legacyOn = false;
     g.networkSeen = [];
     const beforeBuf = JSON.stringify(g.mediaBuffers);
@@ -398,38 +409,41 @@ export default async function ({ page, assert, screenshot, log }) {
   assert.equal(preview.noFlourishLog, true, 'title preview does not log a completion flourish');
   assert.equal(preview.noFlourish, true, 'title preview does not trigger the flourish lights');
 
-  // ---------------------------------------------------------------- (h) v11 save round-trip of buffers and guards
+  // ---------------------------------------------------------------- (h) v13 save round-trip of buffers and guards
   const saved = await page.evaluate(`(() => {
     const g = window.__wanderhaus;
-    const idx = 1;
+    const tankIdx = g.grid.findIndex((id) => id === 'tank');
     g.park(600);
-    if (!g.mediaBuffers[idx]) g.mediaBuffers[idx] = { id: 'tank' };
-    g.mediaBuffers[idx].id = 'tank';
-    g.mediaBuffers[idx].fuel = 37.5;
+    if (!g.mediaBuffers[tankIdx]) g.mediaBuffers[tankIdx] = { id: 'tank' };
+    g.mediaBuffers[tankIdx].id = 'tank';
+    g.mediaBuffers[tankIdx].fuel = 37.5;
     g.networkSeen = ['power:0-1-2', 'heat:0-2-3-7-8'];
     globalThis.__wanderhausNoSave = false;
     g.save();
     globalThis.__wanderhausNoSave = true;
-    return { v: JSON.parse(localStorage.getItem('wanderhaus-save-v1')).v, fuel: g.mediaBuffers[idx].fuel };
+    return { v: JSON.parse(localStorage.getItem('wanderhaus-save-v1')).v, fuel: g.mediaBuffers[tankIdx].fuel };
   })()`);
-  assert.equal(saved.v, 12, 'the run save is version 12');
+  assert.equal(saved.v, 13, 'the run save is version 13');
   await page.reload();
   await page.waitFor('window.__APP_READY__ === true');
   await page.pause(500);
   const round = await page.evaluate(`(() => {
     const g = window.__wanderhaus;
-    const idx = 1;
+    const tankIdx = g.grid.findIndex((id) => id === 'tank');
     return {
       gridW: g.gridW, gridH: g.gridH,
-      buffer: g.mediaBuffers[idx], hasBuffer: !!g.mediaBuffers[idx],
+      tankIdx,
+      buffer: g.mediaBuffers[tankIdx], hasBuffer: !!g.mediaBuffers[tankIdx],
       networkSeen: g.networkSeen.slice(),
       legacyOn: g.legacyOn,
-      tankName: g.grid[idx],
+      tankName: g.grid[tankIdx],
     };
   })()`);
   log('save round-trip: ' + JSON.stringify(round));
+  assert.equal(round.gridW, 7, 'v13 keeps the synthetic 7-wide deck');
+  assert.equal(round.gridH, 3, 'v13 keeps the synthetic 3-tall deck');
   assert.equal(round.tankName, 'tank', 'the saved fuel tank is restored');
-  assert.ok(round.hasBuffer, 'the v11 save restores network buffer contents');
+  assert.ok(round.hasBuffer, 'the v13 save restores network buffer contents');
   assert.equal(round.buffer && round.buffer.id, 'tank', 'the buffer remembers its part id');
   assert.ok(round.buffer && Math.abs((round.buffer.fuel ?? 0) - 37.5) < 0.5, 'stored fuel survives save/load (read-only preview leaves it alone)');
   assert.ok(round.networkSeen.includes('power:0-1-2'), 'completion-flourish guards survive save/load');

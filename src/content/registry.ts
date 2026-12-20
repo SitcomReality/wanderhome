@@ -74,7 +74,10 @@ export const TIER_COLOR: Record<Tier, string> = { common: '#c4bcb4', uncommon: '
 
 export const TIER_DIST: Record<1 | 2 | 3, number> = { 1: 0, 2: 60, 3: 200 };
 
-export const GRID_MAX_W = 7, GRID_MAX_H = 5;
+export const GRID_MAX_W = 14, GRID_MAX_H = 10;
+/** The starter home is 6×4 tiles; the envelope above is the design maximum, limited in play by frame support. */
+export const STARTER_GRID_W = 6, STARTER_GRID_H = 4;
+export const STARTER_TILES = STARTER_GRID_W * STARTER_GRID_H;
 
 // ------------------------------------------------------------ content packs
 export interface ContentPack {
@@ -149,9 +152,11 @@ export function validate() {
   const PORT_SIDES = ['n', 'e', 's', 'w'];
   const POWER_TIERS = ['traction', 'shield', 'weapon', 'tool', 'process', 'comfort'];
   const BUFFER_KEYS = ['fuel', 'heat'];
-  // footprint in cells, with defaults; also used to bounds-check stations/perches
+  // Footprints are object-derived and must be explicit. The fallback keeps validation
+  // running for content packs, but base content gets a loud warning for the old 1×1 default.
   const footprintOf = (m: ModuleDef) => m.footprint ?? { w: 1, h: 1 };
   const checkFootprint = (m: ModuleDef, at: string) => {
+    if (!m.footprint) warn(`${at}: missing explicit footprint (set one from the object; 1×1 is not a silent default)`);
     const f = footprintOf(m);
     if (!Number.isInteger(f.w) || !Number.isInteger(f.h) || f.w < 1 || f.h < 1) {
       warn(`${at}: footprint must be positive integers (got ${f.w}x${f.h})`);
@@ -240,11 +245,22 @@ export function validate() {
     if (typeof e.blocksCat !== 'boolean') warn(`edge ${e.id}: blocksCat must be a boolean`);
     if (e.climbable !== undefined && typeof e.climbable !== 'boolean') warn(`edge ${e.id}: climbable must be a boolean`);
     if (e.cost) cost(e.cost, `edge ${e.id}`);
-    if (e.art && !MOD[e.art]) warn(`edge ${e.id}: art "${e.art}" is not a part id`);
+    if (e.art && !MOD[e.art] && !EDGE[e.art]) warn(`edge ${e.id}: art "${e.art}" is not a part or edge id`);
+    const expectedMount = e.kind === 'door' || e.kind === 'window' ? 'hull' : 'interior';
+    const mount = e.mount ?? expectedMount;
+    if (mount !== 'interior' && mount !== 'hull') warn(`edge ${e.id}: unknown mount "${mount}"`);
+    if (mount !== expectedMount) warn(`edge ${e.id}: ${e.kind} should mount on the ${expectedMount} boundary (got ${mount})`);
+    if (e.station && !STATION_KINDS.includes(e.station)) warn(`edge ${e.id}: unknown station kind "${e.station}"`);
+    if (e.weight !== undefined && (!Number.isFinite(e.weight) || e.weight < 0)) warn(`edge ${e.id}: weight must be a finite number >= 0`);
+    if (e.comfort !== undefined && (!Number.isFinite(e.comfort) || e.comfort < 0)) warn(`edge ${e.id}: comfort must be a finite number >= 0`);
   }
   for (const id of EDGE_LIST) if (!EDGE[id]) warn(`edge: lookup missing "${id}"`);
   for (const l of LOCOS) { cost(l.cost, `loco ${l.id}`); for (const g in l.ground) if (!GROUND[g]) warn(`loco ${l.id}: unknown ground "${g}"`); if (l.shop) whereOk(l.shop.where, `loco ${l.id} shop`); }
-  for (const f of FRAMES) { cost(f.cost, `frame ${f.id}`); if (f.shop) whereOk(f.shop.where, `frame ${f.id} shop`); }
+  for (const f of FRAMES) {
+    cost(f.cost, `frame ${f.id}`); if (f.shop) whereOk(f.shop.where, `frame ${f.id} shop`);
+    if (f.support !== undefined && (!Number.isInteger(f.support) || f.support < 1 || f.support > GRID_MAX_W * GRID_MAX_H))
+      warn(`frame ${f.id}: support must be an integer 1..${GRID_MAX_W * GRID_MAX_H} (got ${f.support})`);
+  }
   if (!BAND_BIOMES.land.length) warn('no land biomes defined!');
 }
 

@@ -2,15 +2,54 @@
 // overlap detection, coarse walkability/blocked edges and reachability. Pure
 // functions over (grid, gridRot, gridW, gridH, edgeLayer) — the Game caches the
 // result and invalidates it on layout changes.
-import { EDGE, GRID_MAX_W, MOD } from '../../../content/index';
-import type { ModuleDef } from '../../../content/types';
+import { EDGE, GRID_MAX_H, GRID_MAX_W, MOD } from '../../../content/index';
+import type { EdgeItemDef, EdgeMount, EdgeSide, ModuleDef } from '../../../content/types';
 import type { PartSource } from '../../core/types';
 import { CELL } from '../../core/constants';
 
 export interface Footprint { w: number; h: number }
 
-/** An edge item placement: `cell` is the canonical (west/north) cell of the boundary. */
-export interface EdgePlacement { id: string; cell: number; side: 'e' | 's'; from?: PartSource }
+/**
+ * An edge item placement. `cell` is the interior cell that owns the boundary and `side`
+ * is the outward direction of the boundary from that cell:
+ * - interior boundaries keep the canonical form: west cell + 'e', or north cell + 's'
+ *   (only these two sides are valid for interior mounts);
+ * - hull boundaries sit on the deck rim: 'e' at x=gridW-1, 's' at y=gridH-1,
+ *   'w' at x=0, 'n' at y=0 (the neighbour across a hull edge lies outside the deck).
+ */
+export interface EdgePlacement { id: string; cell: number; side: EdgeSide; from?: PartSource }
+
+/** Where an edge item fits: content default (hull for door/window, else interior). */
+export function edgeMountOf(def: EdgeItemDef): EdgeMount {
+  return def.mount ?? (def.kind === 'door' || def.kind === 'window' ? 'hull' : 'interior');
+}
+
+/** The station kind an edge opening provides, or null for walls/partitions/doorways/railings. */
+export function edgeStationOf(def: EdgeItemDef): 'door' | 'window' | null {
+  if (def.station) return def.station;
+  if (def.kind === 'door' || def.kind === 'window') return def.kind;
+  return null;
+}
+
+/**
+ * Does this placement sit on a boundary its mount allows, inside the active w×h deck?
+ * Pure shape test — mount/boundary agreement, not occupancy.
+ */
+export function edgePlacementValid(e: { cell: number; side: EdgeSide }, mount: EdgeMount, w: number, h: number): boolean {
+  const x = cellX(e.cell), y = cellY(e.cell);
+  if (x < 0 || y < 0 || x >= w || y >= h) return false;
+  if (mount === 'hull') {
+    switch (e.side) {
+      case 'e': return x === w - 1;
+      case 's': return y === h - 1;
+      case 'w': return x === 0;
+      case 'n': return y === 0;
+    }
+  }
+  if (e.side === 'e') return x + 1 < w;
+  if (e.side === 's') return y + 1 < h;
+  return false;
+}
 
 export interface PartAnchor {
   idx: number; id: string; def: ModuleDef; x: number; y: number; rot: number; fp: Footprint;
@@ -30,6 +69,12 @@ export interface Layout {
   overlaps: { a: number; b: number }[];
   /** canonical boundary keys (`cell|side`) the driver cannot cross */
   blockedEdges: Set<string>;
+  /** edge placements accepted by this layout (valid mount/boundary, known item) */
+  edgeItems: EdgePlacement[];
+  /** edge openings that provide a door station (the deck's ways in and out) */
+  doors: EdgePlacement[];
+  /** edge openings that provide a window station */
+  windows: EdgePlacement[];
   defAt(x: number, y: number): ModuleDef | null;
   isFree(idx: number): boolean;
   walkableAt(x: number, y: number): 'pass' | 'slow' | 'block' | null;
@@ -38,7 +83,7 @@ export interface Layout {
 export const cellIndex = (x: number, y: number) => y * GRID_MAX_W + x;
 export const cellX = (idx: number) => idx % GRID_MAX_W;
 export const cellY = (idx: number) => Math.floor(idx / GRID_MAX_W);
-export const boundaryKey = (cell: number, side: 'e' | 's') => `${cell}|${side}`;
+export const boundaryKey = (cell: number, side: EdgeSide) => `${cell}|${side}`;
 
 /** Effective footprint of a part at the given rotation (anchor = top-left of the rotated rect). */
 export function fpOf(def: ModuleDef, rot: number): Footprint {
@@ -114,14 +159,22 @@ export function computeLayout(
     return d ? (d.walkable ?? 'pass') : 'pass';
   };
   const blockedEdges = new Set<string>();
+  const edgeItems: EdgePlacement[] = [];
+  const doors: EdgePlacement[] = [];
+  const windows: EdgePlacement[] = [];
   for (const e of edgeLayer) {
     const def = EDGE[e.id];
-    if (!def || !def.blocksDriver) continue;
-    if (e.side !== 'e' && e.side !== 's') continue;
-    if (e.cell < 0 || e.cell >= GRID_MAX_W * gridH) continue;
-    blockedEdges.add(boundaryKey(e.cell, e.side));
+    if (!def) continue;
+    const mount = edgeMountOf(def);
+    if (!edgePlacementValid(e, mount, gridW, gridH)) continue;
+    edgeItems.push(e);
+    if (edgeStationOf(def) === 'door') doors.push(e);
+    if (edgeStationOf(def) === 'window') windows.push(e);
+    // Only interior walls participate in cell-to-cell reachability; hull edges are already
+    // deck-bounded (a hull door is an opening, a hull window/wall is not a crossing).
+    if (def.blocksDriver && mount === 'interior') blockedEdges.add(boundaryKey(e.cell, e.side));
   }
-  return { w: gridW, h: gridH, anchors, anchorByIdx, covered, occupancy, overlaps, blockedEdges, defAt, isFree, walkableAt };
+  return { w: gridW, h: gridH, anchors, anchorByIdx, covered, occupancy, overlaps, blockedEdges, edgeItems, doors, windows, defAt, isFree, walkableAt };
 }
 
 /** Canonical boundary key between two orthogonally adjacent active cells, or null. */
@@ -194,7 +247,8 @@ export function anchorLocalCell(a: PartAnchor, lx: number, ly: number): number {
   return cellIndex(x, y);
 }
 
-/** Active cells where a part-specific station kind sits. Handles rotation around the footprint centre. */
+/** Active cells where a part-specific station kind sits. Handles rotation around the footprint centre.
+ *  Door/window stations include the hull-edge openings (the interior cell beside each edge item). */
 export function stationCells(layout: Layout, kind: string): number[] {
   const out: number[] = [];
   for (const a of layout.anchors) {
@@ -204,6 +258,8 @@ export function stationCells(layout: Layout, kind: string): number[] {
       out.push(anchorLocalCell(a, s.x, s.y));
     }
   }
+  if (kind === 'door') for (const e of layout.doors) out.push(e.cell);
+  if (kind === 'window') for (const e of layout.windows) out.push(e.cell);
   return Array.from(new Set(out));
 }
 
@@ -245,7 +301,7 @@ export function partFitsAt(
 
 /** Footprint-aware site-shape test; occupancy is handled by partFitsAt/validSiteFor. */
 export function footprintSiteFits(g: { gridW: number; gridH: number }, idx: number, def: ModuleDef, rot: number, partSite: (d: ModuleDef) => string): boolean {
-  if (idx < 0 || idx >= GRID_MAX_W * 5) return false;
+  if (idx < 0 || idx >= GRID_MAX_W * GRID_MAX_H) return false;
   const gx = cellX(idx), gy = cellY(idx);
   if (gx < 0 || gy < 0 || gx >= g.gridW || gy >= g.gridH) return false;
   const fp = fpOf(def, rot);
@@ -269,7 +325,7 @@ export function layoutForSnapshot(grid: (string | null)[], gridRot: Record<numbe
 }
 
 /** Station cells for a kind, with a part-id fallback for old content without stations. */
-function kindCells(layout: Layout, kind: 'helm' | 'door', fallbackId: string): number[] {
+function kindCells(layout: Layout, kind: 'helm', fallbackId: string): number[] {
   const found = stationCells(layout, kind);
   if (found.length) return found;
   return layout.anchors.filter((a) => a.id === fallbackId).map((a) => a.idx);
@@ -286,12 +342,15 @@ export interface AccessCheck {
 
 /**
  * Validate that the proposed layout keeps the driver (or, while they are outside, an
- * entering driver), the helm and at least one door connected. Also returns a relocation
- * target when the driver's current cell has become solid.
+ * entering driver), the helm and at least one door edge connected. Doors live on the
+ * edge layer: the door "cell" is the interior cell beside a hull door opening, which
+ * must be walkable and connected to the helm (or, while outside, reachable from the
+ * door cell to the helm). Also returns a relocation target when the driver's current
+ * cell has become solid.
  */
 export function checkAccess(layout: Layout, driverCell: number | null, driverInside: boolean): AccessCheck {
   const helms = kindCells(layout, 'helm', 'cockpit');
-  const doors = kindCells(layout, 'door', 'door');
+  const doors = stationCells(layout, 'door');
   if (!helms.length) return { ok: false, reason: 'The helm would be lost.' };
   if (!doors.length) return { ok: false, reason: 'Every home needs a door.' };
 

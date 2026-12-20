@@ -151,6 +151,6 @@ export default async function ({ page, assert, screenshot, log }) {
   assert.ok(restored.neighborRep > 0, 'road-spread reputation survives a reload');
   assert.ok(restored.journey >= 30, 'the journey strip survives a reload');
   assert.equal(restored.celebrating, 0, 'the celebration is transient and not saved');
-  assert.equal(restored.saveV, 12, 'run save version is 12');
+  assert.equal(restored.saveV, 13, 'run save version is 13');
   log('world-life scenarios complete');
 }

@@ -46,7 +46,7 @@ function WorkshopComponent({ game, onClose, preselectPart }: { game: Game; onClo
   const [siteFocus, setSiteFocus] = useState<number | null>(null);
   const [hover, setHover] = useState<number | null>(null);
   const [appliedPreselect, setAppliedPreselect] = useState<string | null>(null);
-  // Edge mode: wall / partition / doorway / railing placement on cell boundaries.
+  // Edge mode: doors/windows on the hull and walls/partitions/doorways/railings on interior boundaries.
   const [edgeMode, setEdgeMode] = useState<boolean>(false);
   const [edgePick, setEdgePick] = useState<string | null>(null);
   // M6 dressing mode: stat-free quarter-cell props on the deck. Mutually exclusive with
@@ -135,9 +135,9 @@ function WorkshopComponent({ game, onClose, preselectPart }: { game: Game; onClo
     if (sel !== null && sel !== hover) { const a = g[sel]; g[sel] = g[hover]; g[hover] = a; }
     else if (pick && !g[hover] && MOD[pick]) g[hover] = pick;
     else return null;
-    return { st: computeStats(g, game.gridW, game.gridH, game.loco, game.frame, game.gridRot), grid: g };
+    return { st: computeStats(g, game.gridW, game.gridH, game.loco, game.frame, game.gridRot, game.edgeLayer), grid: g };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [hover, sel, pick, game.grid.join(','), game.gridW, game.gridH, game.loco, game.frame]);
+  }, [hover, sel, pick, game.grid.join(','), game.gridW, game.gridH, game.loco, game.frame, game.edgeLayer.map((e) => `${e.id}:${e.cell}:${e.side}`).join(',')]);
 
   const focusIdx = sel ?? hover;
   const focusEff = focusIdx !== null ? (preview && hover === focusIdx ? preview.st.cells.get(focusIdx) : game.st.cells.get(focusIdx)) : undefined;
@@ -155,7 +155,7 @@ function WorkshopComponent({ game, onClose, preselectPart }: { game: Game; onClo
         <div className="flex items-center justify-between gap-2 border-b border-white/10 bg-gradient-to-r from-amber-900/40 via-stone-900/40 to-sky-900/30 px-4 py-2.5">
           <div>
             <h2 className="text-lg font-black tracking-wide text-amber-100">Workshop</h2>
-            <p className="text-[11px] text-stone-400">Click a part to pick it up, then click a cell to move or swap it. Hover to preview a change before you commit.</p>
+            <p className="text-[11px] text-stone-400">Click a part to pick it up, then click a cell to move or swap it. Doors and windows are fitted on the hull in Edge mode. Hover to preview a change before you commit.</p>
           </div>
           <div className="flex items-center gap-1">
             {(['parts', 'chassis', 'leads'] as Tab[]).map((t) => (
@@ -181,7 +181,7 @@ function WorkshopComponent({ game, onClose, preselectPart }: { game: Game; onClo
             </div>
             <div className="h-4 bg-white/10 w-px mx-2" />
             <button onClick={() => { setEdgeMode((v) => !v); if (!edgeMode) { setPick(null); setSel(null); setDressMode(false); setDressPick(null); } setPlaceError(null); }}
-              className={`ml-2 rounded-lg px-2 py-1 text-xs transition ${edgeMode ? 'bg-amber-400 text-stone-900' : 'text-stone-300 hover:bg-white/10'}`} title="Edge mode: walls, partitions, doorways and railings on cell boundaries">
+              className={`ml-2 rounded-lg px-2 py-1 text-xs transition ${edgeMode ? 'bg-amber-400 text-stone-900' : 'text-stone-300 hover:bg-white/10'}`} title="Edge mode: doors and windows on the hull; walls, partitions, doorways and railings on interior boundaries">
               {edgeMode ? '✕ Edge' : '🧱 Edge'}
             </button>
             <button onClick={() => { setDressMode((v) => !v); if (!dressMode) { setPick(null); setSel(null); setEdgeMode(false); setEdgePick(null); } setPlaceError(null); }}
@@ -233,7 +233,7 @@ function WorkshopComponent({ game, onClose, preselectPart }: { game: Game; onClo
                 {e.name}
               </button>
             ))}
-            <span className="px-2 py-1 rounded bg-black/70 text-[10px] text-stone-400">click a boundary to place · click an edge to remove</span>
+            <span className="px-2 py-1 rounded bg-black/70 text-[10px] text-stone-400">hull edges take doors/windows · interior boundaries take walls/doorways · click an edge to remove</span>
           </div>
         )}
         {dressMode && (

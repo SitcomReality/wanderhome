@@ -2,20 +2,20 @@
 // Finished parts live in the locker between blueprint and installation; see engine.ts for the Game fields.
 import type { Game } from '../../engine';
 import type { PartSource } from '../../core/types';
-import { Cost, FRAME, GRID_MAX_H, GRID_MAX_W, LOCO, MOD, alcoveCost, expandCost } from '../../../content/index';
+import { Cost, EDGE, FRAME, GRID_MAX_H, GRID_MAX_W, LOCO, MOD, alcoveCost, canExpand, expandCost, frameSupport } from '../../../content/index';
 import { sfx } from '../../sfx';
 import { completeGoal } from './plan';
 import { siteFits, validSiteFor } from './workOrder';
-import { cellX, cellY, coveredCells, fpOf, computeLayout, checkAccess, type Layout } from './layout';
-import { pruneEdges } from './edges';
+import { cellX, cellY, coveredCells, fpOf, computeLayout, checkAccess, type EdgePlacement, type Layout } from './layout';
+import { ensureDoorEdge, pruneEdges } from './edges';
 import { shiftDressingForWidth } from './dressing';
 
 
 /**
  * Repair a loaded layout. Unknown/overlapping/out-of-deck footprints are returned to
- * the locker (cockpit and door keep priority), and orphan/duplicate edge items are
- * dropped. Current v10 saves that fit round-trip untouched; old layouts that became
- * invalid when footprints were added do not crash or destroy parts.
+ * the locker (cockpit keeps priority), and orphan/duplicate edge items are dropped. A
+ * damaged save with no door edge gets a free replacement on a walkable hull cell.
+ * Current v13 saves that fit round-trip untouched.
  */
 export function repairLayout(g: Game): number {
   const candidates: { idx: number; id: string; rot: number; cells: number[]; from: PartSource | undefined }[] = [];
@@ -29,8 +29,8 @@ export function repairLayout(g: Game): number {
     candidates.push({ idx: i, id, rot, cells, from: g.gridFrom[i] });
   }
   candidates.sort((a, b) => {
-    const pa = a.id === 'cockpit' ? 0 : a.id === 'door' ? 1 : 2;
-    const pb = b.id === 'cockpit' ? 0 : b.id === 'door' ? 1 : 2;
+    const pa = a.id === 'cockpit' ? 0 : 1;
+    const pb = b.id === 'cockpit' ? 0 : 1;
     return pa - pb || a.idx - b.idx;
   });
   const nextGrid: (string | null)[] = new Array(GRID_MAX_W * GRID_MAX_H).fill(null);
@@ -59,6 +59,7 @@ export function repairLayout(g: Game): number {
   g.gridRot = nextRot;
   g.gridFrom = nextFrom;
   pruneEdges(g);
+  ensureDoorEdge(g);
   return dropped;
 }
 
@@ -174,11 +175,6 @@ export function footprintIdxList(g: Game, idx: number): number[] {
   return coveredCells(cellX(idx), cellY(idx), fpOf(def, rot));
 }
 
-function doorCount(g: Game): number {
-  if (!g.layoutCache) g.recomputeLayout();
-  return g.layoutCache!.anchors.filter((a) => a.id === 'door').length;
-}
-
 export function placeModule(g: Game, idx: number, id: string, rot: number = 0) {
   const d = MOD[id];
   if (!d) { g.lastPlaceError = 'Unknown part.'; return false; }
@@ -231,10 +227,6 @@ export function unfitModule(g: Game, idx: number) {
   const id = g.grid[idx];
   if (!id) { g.lastPlaceError = 'Nothing is fitted there.'; return false; }
   if (id === 'cockpit') { g.lastPlaceError = 'The cockpit is the heart of the home and cannot be removed.'; return false; }
-  if (id === 'door' && doorCount(g) <= 1) {
-    g.lastPlaceError = 'Every home needs a door. Fit another door before removing this one.';
-    return false;
-  }
   g.locker[id] = (g.locker[id] ?? 0) + 1;
   g.lockerFrom[id] = g.gridFrom[idx] ?? 'crafted';
   releaseFootprint(g, idx);
@@ -259,10 +251,6 @@ export function salvageModule(g: Game, idx: number) {
   const id = g.grid[idx];
   if (!id) { g.lastPlaceError = 'Nothing is fitted there to salvage.'; return false; }
   if (id === 'cockpit') { g.lastPlaceError = 'The cockpit cannot be salvaged; it is the heart of the home.'; return false; }
-  if (id === 'door' && doorCount(g) <= 1) {
-    g.lastPlaceError = 'Every home needs a door. Fit another door before salvaging this one.';
-    return false;
-  }
   g.refund(MOD[id].cost, 0.5);
   releaseFootprint(g, idx);
   g.computeStats();
@@ -388,6 +376,13 @@ export function buildLoco(g: Game, id: string) {
 
 export function buildFrame(g: Game, id: string) {
   const F = FRAME[id];
+  if (!F) return false;
+  // Frames are the support limit: a lighter frame cannot carry a home that has outgrown it.
+  const support = frameSupport(id);
+  if (g.gridW * g.gridH > support) {
+    g.lastPlaceError = `The ${F.name} can only carry ${support} tiles; this home is ${g.gridW * g.gridH}.`;
+    return false;
+  }
   if (g.ownedFrames.includes(id)) { g.frame = id; g.computeStats(); completeGoal(g, 'frame', id); return true; }
   if (!g.known.includes(id) || !g.canAfford(F.cost)) return false;
   g.pay(F.cost); g.ownedFrames.push(id); g.frame = id; g.computeStats();
@@ -413,14 +408,59 @@ function stageExpansion(g: Game, dir: 'w' | 'h', alcove: boolean): void {
   g.popup(g.v.x, g.v.y - g.hh - 12, alcove ? 'ALCOVE GROWN' : 'DECK EXPANDED', '#ffd166');
 }
 
-/** Width expansions add a new rear column, so every existing edge boundary shifts one column. */
-function shiftEdgesForWidth(g: Game): void {
-  g.edgeLayer = g.edgeLayer.map((e) => ({ ...e, cell: e.cell + 1 }));
+/**
+ * Remap edge placements across an expansion. 'w' adds a new rear column at x=0
+ * (existing cells shift +1): interior edges and all non-rear-hull edges shift with
+ * them, while a door/window on the old rear (west) hull stays on the new rear hull in
+ * the same row. 'h' adds a new bottom row: a door/window on the old south hull moves to
+ * the new bottom row. This is what keeps a rear door usable after growing.
+ */
+function remapEdgesForExpansion(g: Game, dir: 'w' | 'h'): void {
+  if (dir === 'w') {
+    g.edgeLayer = g.edgeLayer.map((e) => {
+      const x = cellX(e.cell), y = cellY(e.cell);
+      const kind = EDGE[e.id]?.kind;
+      if ((kind === 'door' || kind === 'window') && e.side === 'w' && x === 0) {
+        return { ...e, cell: y * GRID_MAX_W };
+      }
+      return { ...e, cell: e.cell + 1 };
+    });
+    return;
+  }
+  const oldH = g.gridH;
+  g.edgeLayer = g.edgeLayer.map((e) => {
+    const x = cellX(e.cell), y = cellY(e.cell);
+    const kind = EDGE[e.id]?.kind;
+    if ((kind === 'door' || kind === 'window') && e.side === 's' && y === oldH - 1) {
+      return { ...e, cell: oldH * GRID_MAX_W + x };
+    }
+    return e;
+  });
+}
+
+/** Add a window on the new rear hull if a free row remains; returns true when added. */
+function addRearWindow(g: Game): boolean {
+  for (let y = 0; y < g.gridH; y++) {
+    const cell = g.cellIndex(0, y);
+    if (g.edgeLayer.some((e) => e.cell === cell && e.side === 'w')) continue;
+    g.edgeLayer.push({ id: 'window', cell, side: 'w', from: 'crafted' } as EdgePlacement);
+    return true;
+  }
+  return false;
+}
+
+/** Readable refusal when a frame or the 14×10 envelope stops growth. */
+function growthBlocked(g: Game, dir: 'w' | 'h' | 'alcove'): boolean {
+  if (canExpand(g, dir)) return false;
+  const support = frameSupport(g.frame);
+  if (dir === 'w' && g.gridW >= GRID_MAX_W) g.lastPlaceError = `The home is at its ${GRID_MAX_W}×${GRID_MAX_H} envelope.`;
+  else if (dir === 'h' && g.gridH >= GRID_MAX_H) g.lastPlaceError = `The home is at its ${GRID_MAX_W}×${GRID_MAX_H} envelope.`;
+  else g.lastPlaceError = `The ${FRAME[g.frame]?.name ?? 'frame'} can only carry ${support} tiles; this home would need ${(g.gridW + (dir === 'h' ? 0 : 1)) * (g.gridH + (dir === 'h' ? 1 : 0))}.`;
+  return true;
 }
 
 export function expand(g: Game, dir: 'w' | 'h') {
-  if (dir === 'w' && g.gridW >= GRID_MAX_W) return false;
-  if (dir === 'h' && g.gridH >= GRID_MAX_H) return false;
+  if (growthBlocked(g, dir)) return false;
   const c = expandCost(g.gridW, g.gridH);
   if (!g.canAfford(c)) return false;
   g.pay(c);
@@ -429,12 +469,15 @@ export function expand(g: Game, dir: 'w' | 'h') {
     for (let y = 0; y < GRID_MAX_H; y++) for (let x = GRID_MAX_W - 1; x > 0; x--) g.gridFrom[g.cellIndex(x, y)] = g.gridFrom[g.cellIndex(x - 1, y)];
     for (let y = 0; y < GRID_MAX_H; y++) for (let x = GRID_MAX_W - 1; x > 0; x--) g.gridRot[g.cellIndex(x, y)] = g.gridRot[g.cellIndex(x - 1, y)];
     for (let y = 0; y < GRID_MAX_H; y++) { g.grid[g.cellIndex(0, y)] = null; delete g.gridFrom[g.cellIndex(0, y)]; delete g.gridRot[g.cellIndex(0, y)]; }
-    shiftEdgesForWidth(g);
+    remapEdgesForExpansion(g, 'w');
     shiftDressingForWidth(g);
     g.gridW++;
     // A width expansion builds the same room an alcove would have; either plan completes.
     completeGoal(g, 'alcove');
-  } else g.gridH++;
+  } else {
+    remapEdgesForExpansion(g, 'h');
+    g.gridH++;
+  }
   g.computeStats();
   g.relocateDriver();
   stageExpansion(g, dir, false);
@@ -450,7 +493,7 @@ export function expand(g: Game, dir: 'w' | 'h') {
  * free floor. Tuned by alcoveCost so the first one is affordable around a first town visit.
  */
 export function expandAlcove(g: Game) {
-  if (g.gridW >= GRID_MAX_W) return false;
+  if (growthBlocked(g, 'alcove')) return false;
   const c = alcoveCost(g.gridW, g.gridH);
   if (!g.canAfford(c)) return false;
   g.pay(c);
@@ -458,17 +501,18 @@ export function expandAlcove(g: Game) {
   for (let y = 0; y < GRID_MAX_H; y++) for (let x = GRID_MAX_W - 1; x > 0; x--) g.gridFrom[g.cellIndex(x, y)] = g.gridFrom[g.cellIndex(x - 1, y)];
   for (let y = 0; y < GRID_MAX_H; y++) for (let x = GRID_MAX_W - 1; x > 0; x--) g.gridRot[g.cellIndex(x, y)] = g.gridRot[g.cellIndex(x - 1, y)];
   for (let y = 0; y < GRID_MAX_H; y++) { g.grid[g.cellIndex(0, y)] = null; delete g.gridFrom[g.cellIndex(0, y)]; delete g.gridRot[g.cellIndex(0, y)]; }
-  shiftEdgesForWidth(g);
+  remapEdgesForExpansion(g, 'w');
   shiftDressingForWidth(g);
   g.gridW++;
-  // A second window in the new rear wall; the bay below it stays open floor.
-  g.grid[g.cellIndex(0, 0)] = 'window';
-  g.gridFrom[g.cellIndex(0, 0)] = 'crafted';
+  // A second window on the new rear hull; the floor bays stay open (no floor window).
+  const windowAdded = addRearWindow(g);
   g.computeStats();
   g.relocateDriver();
   stageExpansion(g, 'w', true);
   sfx('buy');
-  g.addLog(`🪟 The rear wall moves back — a cozy ${g.gridW}×${g.gridH} alcove, and a second window lights the road.`, '#ffd166');
+  g.addLog(windowAdded
+    ? `🪟 The rear wall moves back — a cozy ${g.gridW}×${g.gridH} alcove, and a second window lights the road.`
+    : `The rear wall moves back — a cozy ${g.gridW}×${g.gridH} alcove.`, '#ffd166');
   // The alcove completes both the alcove plan and any generic chassis-expansion plan.
   completeGoal(g, 'alcove');
   completeGoal(g, 'expand');

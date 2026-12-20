@@ -129,7 +129,12 @@ export type SiteKind = 'floor' | 'exterior' | 'domestic';
 export type NetworkMedia = 'power' | 'heat' | 'fuel';
 export type PortDir = 'in' | 'out' | 'bidir';
 export type PortSide = 'n' | 'e' | 's' | 'w';
-/** A machine port on a footprint edge. Omit `cell` to mean every footprint cell on that side. `cell` is footprint-local (unrotated). */
+/**
+ * A machine port on a footprint edge. `cell` is footprint-local (unrotated). Omitting
+ * `cell` means one logical port on that side of the footprint (M0: n/w -> (0,0),
+ * e -> (w-1,0), s -> (0,h-1)); use explicit cells when a larger machine needs more than
+ * one port per side. Ports never multiply per footprint cell by accident.
+ */
 export interface PortDef { id?: string; media: NetworkMedia; dir: PortDir; side: PortSide; cell?: { x: number; y: number } }
 /** A stored medium buffer; `capacity` is in units of the medium (fuel units / heat units). `initial` is a fill fraction 0..1, default 0. */
 export interface BufferDef { capacity: number; initial?: number }
@@ -151,7 +156,7 @@ export interface ModuleDef {
   weapon?: { kind: WeaponKind; range: number; rate: number; dmg: number; ammo?: { res: ResId; per: number }; splash?: number; effect?: WeaponEffect; color?: string };
   process?: { input: Partial<Record<ResId, number>>; output: Partial<Record<ResId, number>>; every: number; heatLoving?: boolean };
   // ---- M3 physical annotations (all optional; defaults preserve existing content) ----
-  /** Physical footprint in cells. Default 1×1; 2×1 and 2×2 are supported. Rotation quarter-turns 1/3 swap w/h. */
+  /** Physical footprint in tiles. Every base-content part must set this explicitly; there is no silent 1×1 default (the registry warns). Rotation quarter-turns 1/3 swap w/h. */
   footprint?: Footprint;
   /** Height in cells above the deck (shadows, occlusion, cat perches). Default low (1). */
   height?: number;
@@ -220,15 +225,29 @@ export interface ShellHints {
 }
 
 /**
- * Edge-mounted boundary items (walls, partitions, railings, doorways). These are separate
- * content entries (not ModuleDefs): they live on a cell boundary, do not consume a cell's
- * interior, and carry their own blocking semantics.
+ * Edge-mounted boundary items (walls, partitions, railings, doorways, doors, windows).
+ * These are separate content entries (not ModuleDefs): they live on a cell boundary, do
+ * not consume a cell's interior, and carry their own blocking semantics. Doors and
+ * windows are exterior `hull` openings; walls/partitions/doorways/railings are `interior`
+ * boundaries (M0 keeps railings interior; hull mounts arrive with the shaped hull).
  */
-export type EdgeKind = 'wall' | 'partition' | 'doorway' | 'railing';
+export type EdgeKind = 'wall' | 'partition' | 'doorway' | 'railing' | 'door' | 'window';
+/** Direction of a boundary from the cell that owns it (interior canonical: e/s; hull: all four). */
+export type EdgeSide = 'n' | 'e' | 's' | 'w';
+/** Where an edge item may be fitted: an interior cell boundary or the hull rim. */
+export type EdgeMount = 'interior' | 'hull';
 
 export interface EdgeItemDef {
   id: string; name: string; kind: EdgeKind; desc: string; color: string;
   cost?: Cost;
+  /** Where the fitting may be placed. Defaults to 'interior' for walls/partitions/doorways/railings, 'hull' for door/window. */
+  mount?: EdgeMount;
+  /** Station kind an opening provides (door/window); defaults from `kind`. */
+  station?: 'door' | 'window';
+  /** Weight added to the house when fitted (doors/windows consume no floor tile but still weigh). */
+  weight?: number;
+  /** Comfort added when fitted (a window keeps its +1 comfort). */
+  comfort?: number;
   /** whether the driver may cross this edge */
   blocksDriver: boolean;
   /** whether the cat may cross this edge (a railing with climbable lets the cat climb over) */
@@ -251,6 +270,8 @@ export interface FrameDef {
   id: string; name: string; desc: string; cost: Cost;
   /** weight per cell */ wpc: number; /** hull per cell */ hpc: number; /** regen per cell */ rpc?: number;
   comfort?: number; solarMul?: number;
+  /** Maximum deck size in tiles this frame can carry. Defaults to the design envelope. */
+  support?: number;
   floor: string; floor2: string; rim: string; pattern: FramePattern; shop?: Shop;
 }
 

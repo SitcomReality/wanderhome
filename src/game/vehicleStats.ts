@@ -1,5 +1,5 @@
-import { LOCO, FRAME, ModuleDef, Res } from '../content/index';
-import { cellX, cellY, computeLayout } from './sim/vehicle/layout';
+import { EDGE, FRAME, LOCO, ModuleDef, Res } from '../content/index';
+import { cellX, cellY, computeLayout, type EdgePlacement } from './sim/vehicle/layout';
 import { buildTopology, type NetworkTopology } from './sim/vehicle/network';
 
 export interface Note { text: string; good: boolean }
@@ -17,10 +17,10 @@ export interface Stats {
   network: NetworkTopology;
 }
 
-export function computeStats(grid: (string | null)[], gw: number, gh: number, locoId: string, frameId: string, gridRot: Record<number, number> = {}): Stats {
+export function computeStats(grid: (string | null)[], gw: number, gh: number, locoId: string, frameId: string, gridRot: Record<number, number> = {}, edgeLayer: EdgePlacement[] = []): Stats {
   const frame = FRAME[frameId] ?? FRAME.f_timber;
   const loco = LOCO[locoId] ?? LOCO.wheels;
-  const layout = computeLayout(grid, gridRot, gw, gh);
+  const layout = computeLayout(grid, gridRot, gw, gh, edgeLayer);
   const cells = new Map<number, CellEff>();
   const s: Stats = {
     // Base hold, not counting crates. The furnished starter has no cargo crate, and the
@@ -104,6 +104,13 @@ export function computeStats(grid: (string | null)[], gw: number, gh: number, lo
     if (d.preserve) s.preserve = true;
     if (d.weapon) s.dps += d.weapon.dmg * d.weapon.rate * e.rate * (d.weapon.splash ? 1.6 : 1);
     if (d.burns) s.upkeep[d.burns.res] = (s.upkeep[d.burns.res] ?? 0) + d.burns.rate * e.burn;
+  }
+  // Edge fittings (doors/windows) consume no floor cell but still weigh and comfort.
+  for (const e of layout.edgeItems) {
+    const d = EDGE[e.id];
+    if (!d) continue;
+    if (d.weight) s.weight += d.weight;
+    if (d.comfort) s.comfort += d.comfort;
   }
   s.maxHp = Math.max(30, Math.round(s.maxHp));
   s.comfort = Math.round(s.comfort * 10) / 10;

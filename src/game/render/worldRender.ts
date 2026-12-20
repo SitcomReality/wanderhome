@@ -1,8 +1,8 @@
 // Draws one frame of the world: terrain, objects, critters, the house, lighting, particles and popups.
 import type { Game } from '../engine';
 import type { Mob } from '../core/types';
-import { TAU } from '../core/constants';
-import { NODE, RES_INFO } from '../../content/index';
+import { CELL, TAU } from '../core/constants';
+import { EDGE, NODE, RES_INFO } from '../../content/index';
 import { drawAvatar } from '../art/vehicle/avatarArt';
 import { drawMob } from '../art/world/mobArt';
 import { drawShadow } from '../art/primitives';
@@ -12,7 +12,7 @@ import { drawCat } from '../art/world/catArt';
 import { drawLandmark } from '../art/world/landmarkArt';
 import { drawSkyFx } from '../art/vehicle/houseArt';
 import { setSpriteDeviceScale } from '../art/spriteCache';
-import { skyState, type SkyState } from '../art/palette';
+import { SCALE, skyState, type SkyState } from '../art/palette';
 import { syncLightingLayers, collectLights, applyAmbientMultiply, drawLightPools, beamSurface, drawEmissiveCores, recordLightingTiming } from './lighting';
 import { drawShadowPass } from './shadows';
 import { drawHeadlightBeams } from './headlights';
@@ -25,14 +25,14 @@ interface SortItem { y: number; draw: () => void; fade?: OccluderBounds }
 
 /** Tall node art's screen-space rect, for the occluder fade. Uses the same extents as
  *  nodeArt's cached boxes; low/ground-cover shapes have no fade bounds. */
-function nodeFadeBounds(n: ResNode): OccluderBounds | null {
+export function nodeFadeBounds(n: ResNode): OccluderBounds | null {
   const s = n.size, x = n.x, y = n.y;
   switch (NODE[n.kind]?.shape) {
-    case 'tree': return { x0: x - 7 * s, y0: y - 15 * s, x1: x + 7 * s, y1: y + 1, baseY: y };
-    case 'bigtree': return { x0: x - 11 * s, y0: y - 22 * s, x1: x + 11 * s, y1: y + 1, baseY: y };
-    case 'pine': return { x0: x - 6.5 * s, y0: y - 17 * s, x1: x + 6.5 * s, y1: y + 1, baseY: y };
-    case 'dead': return { x0: x - 5.5 * s, y0: y - 12 * s, x1: x + 4.5 * s, y1: y + 1, baseY: y };
-    case 'palm': return { x0: x - 8 * s, y0: y - 17 * s, x1: x + 8 * s, y1: y + 1, baseY: y };
+    case 'tree': return { x0: x - 16 * s, y0: y - 34 * s, x1: x + 16 * s, y1: y + 1, baseY: y };
+    case 'bigtree': return { x0: x - 24 * s, y0: y - 56 * s, x1: x + 24 * s, y1: y + 1, baseY: y };
+    case 'pine': return { x0: x - 12 * s, y0: y - 34 * s, x1: x + 12 * s, y1: y + 1, baseY: y };
+    case 'dead': return { x0: x - 12 * s, y0: y - 28 * s, x1: x + 10 * s, y1: y + 1, baseY: y };
+    case 'palm': return { x0: x - 16 * s, y0: y - 34 * s, x1: x + 16 * s, y1: y + 1, baseY: y };
     case 'cactus': return { x0: x - 5.5 * s, y0: y - 12 * s, x1: x + 5.5 * s, y1: y + 1, baseY: y };
     case 'ruin': return { x0: x - 6 * s, y0: y - 6.5 * s, x1: x + 6 * s, y1: y + 1, baseY: y };
     default: return null;
@@ -170,9 +170,9 @@ export function render(g: Game, ctx: CanvasRenderingContext2D, W: number, H: num
     sorted.push({
       y: a.y + 2,
       draw: () => {
-        drawAvatar(ctx, a.x, a.y, a.facing, a.walk, a.flash > 0, 1, false, t);
-        if (a.hp < a.maxHp) { ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.fillRect(a.x - 5, a.y - 14, 10, 1.4); ctx.fillStyle = '#2ecc71'; ctx.fillRect(a.x - 5, a.y - 14, (10 * a.hp) / a.maxHp, 1.4); }
-        if (a.returning) { ctx.fillStyle = '#fff'; ctx.font = '5px sans-serif'; ctx.textAlign = 'center'; ctx.fillText('💤', a.x + 5, a.y - 13 - Math.sin(t * 3) * 1.5); }
+        drawAvatar(ctx, a.x, a.y, a.facing, a.walk, a.flash > 0, SCALE.adultHeight / 10, false, t);
+        if (a.hp < a.maxHp) { ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.fillRect(a.x - 4, a.y - 11.5, 8, 1.2); ctx.fillStyle = '#2ecc71'; ctx.fillRect(a.x - 4, a.y - 11.5, (8 * a.hp) / a.maxHp, 1.2); }
+        if (a.returning) { ctx.fillStyle = '#fff'; ctx.font = '5px sans-serif'; ctx.textAlign = 'center'; ctx.fillText('💤', a.x + 4, a.y - 11 - Math.sin(t * 3) * 1.5); }
       },
     });
   }
@@ -493,20 +493,27 @@ function drawVehicleWindowCores(
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.imageSmoothingEnabled = false;
   ctx.globalCompositeOperation = 'lighter';
-  for (const e of g.st.cells.values()) {
-    const def = e.def; if (!def) continue;
-    if (def.id !== 'window' && def.id !== 'door') continue;
-    const p = g.cellLocal(e.idx);
-    const w = g.toWorld(p.x, p.y);
+  // Doors/windows are hull-edge items; paint their warm cores at the edge midpoint so
+  // roof-on homes still glow in the right place at any size.
+  for (const e of g.edgeLayer) {
+    const def = EDGE[e.id];
+    if (!def || (def.kind !== 'door' && def.kind !== 'window')) continue;
+    const p = g.cellLocal(e.cell);
+    const half = CELL / 2;
+    const lx = p.x + (e.side === 'e' ? half : e.side === 'w' ? -half : 0);
+    const ly = p.y + (e.side === 's' ? half : e.side === 'n' ? -half : 0);
+    const w = g.toWorld(lx, ly);
     const cx = sx(w.x), cy = sy(w.y);
-    if (def.id === 'window') {
-      ctx.fillStyle = '#ffe9a8'; ctx.globalAlpha = alpha * 0.5;
-      ctx.fillRect(cx - 4 * z, cy - 4 * z, 8 * z, 8 * z);
-      ctx.fillStyle = '#fff3d6'; ctx.globalAlpha = alpha * 0.85;
-      ctx.fillRect(cx - 2.5 * z, cy - 2.5 * z, 5 * z, 5 * z);
+    if (def.kind === 'window') {
+      const h = SCALE.windowSize * z;
+      ctx.fillStyle = '#ffe9a8'; ctx.globalAlpha = alpha * 0.45;
+      ctx.fillRect(cx - h * 0.9, cy - h * 0.9, h * 1.8, h * 1.8);
+      ctx.fillStyle = '#fff3d6'; ctx.globalAlpha = alpha * 0.8;
+      ctx.fillRect(cx - h * 0.55, cy - h * 0.55, h * 1.1, h * 1.1);
     } else {
+      const h = SCALE.doorWidth * z;
       ctx.fillStyle = '#ffd166'; ctx.globalAlpha = alpha * 0.6;
-      ctx.fillRect(cx - 3.5 * z, cy - 3.5 * z, 7 * z, 7 * z);
+      ctx.fillRect(cx - h * 0.8, cy - h * 0.8, h * 1.6, h * 1.6);
     }
   }
   ctx.restore();

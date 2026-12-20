@@ -1,17 +1,18 @@
 // Saving and loading the current run (the family meta is saved separately).
 import type { Game } from '../engine';
 import { SAVE_KEY, noCaps, zeroRes } from '../core/constants';
-import { BIOME, EDGE, FRAME, GRID_MAX_H, GRID_MAX_W, LOCO, MOD, PART, RESIDENT_ROLES, RESIDENT_TRAITS, RES_LIST, Res, ResidentDef, STARTER_PARTS, TERRAIN_INFO } from '../../content/index';
+import { BIOME, EDGE, FRAME, GRID_MAX_H, GRID_MAX_W, LOCO, MOD, PART, RESIDENT_ROLES, RESIDENT_TRAITS, RES_LIST, Res, ResidentDef, STARTER_GRID_H, STARTER_GRID_W, STARTER_PARTS, TERRAIN_INFO } from '../../content/index';
 import { meta, saveMeta } from '../family/meta';
 import { applyOfflineProgress } from './offline';
 import { validGoal } from './vehicle/plan';
+import { edgePlacementValid, edgeMountOf, type EdgePlacement } from './vehicle/layout';
 import { normalizeDressing } from './vehicle/dressing';
 import type { JourneyEntry, PanelPrefs } from '../core/types';
 
 export function save(g: Game) {
   if ((globalThis as any).__wanderhausNoSave) return;
   const data = {
-    v: 12, gen: meta.generation, seedStr: g.seedStr, coins: g.coins, res: g.res, keep: g.keep, collectCap: g.collectCap, goal: g.goal, seenRes: g.seenRes, gridW: g.gridW, gridH: g.gridH, grid: g.grid, gridRot: g.gridRot ?? {}, edgeLayer: g.edgeLayer ?? [], roofMode: g.roofMode ?? 'auto',
+    v: 13, gen: meta.generation, seedStr: g.seedStr, coins: g.coins, res: g.res, keep: g.keep, collectCap: g.collectCap, goal: g.goal, seenRes: g.seenRes, gridW: g.gridW, gridH: g.gridH, grid: g.grid, gridRot: g.gridRot ?? {}, edgeLayer: g.edgeLayer ?? [], roofMode: g.roofMode ?? 'auto',
     mediaBuffers: g.mediaBuffers ?? {}, networkSeen: g.networkSeen ?? [], dressing: g.dressing ?? [],
     loco: g.loco, ownedLocos: g.ownedLocos, frame: g.frame, ownedFrames: g.ownedFrames, known: g.known, locker: g.locker, lockerFrom: g.lockerFrom, gridFrom: g.gridFrom, pins: g.pins, rumors: g.rumors,
     vx: g.v.x, vy: g.v.y, angle: g.v.angle, hp: g.v.hp,
@@ -43,10 +44,15 @@ export function applySave(g: Game, s: any) {
   }
   g.seenRes = Array.isArray(s.seenRes) ? s.seenRes.filter((r: string) => RES_LIST.includes(r as Res)) : RES_LIST.filter((r) => g.res[r] > 0);
   for (const r of ['wood', 'stone', 'fiber'] as Res[]) if (!g.seenRes.includes(r)) g.seenRes.push(r);
-  g.gridW = s.gridW; g.gridH = s.gridH;
-  g.grid = (s.grid as (string | null)[]).map((id) => (id === 'lamp' ? 'lava' : id && MOD[id] ? id : null));
+  // The 6×4 starter is the safe fallback for a damaged/absent deck size.
+  const w = Number.isInteger(s.gridW) && s.gridW >= 1 && s.gridW <= GRID_MAX_W ? s.gridW : STARTER_GRID_W;
+  const h = Number.isInteger(s.gridH) && s.gridH >= 1 && s.gridH <= GRID_MAX_H ? s.gridH : STARTER_GRID_H;
+  g.gridW = w; g.gridH = h;
+  const rawGrid: (string | null)[] = Array.isArray(s.grid) ? s.grid : [];
+  g.grid = rawGrid.map((id) => (id === 'lamp' ? 'lava' : id && MOD[id] ? id : null));
   while (g.grid.length < GRID_MAX_W * GRID_MAX_H) g.grid.push(null);
-  // v10 layout fields: rotation per anchor and edge placements.
+  if (g.grid.length > GRID_MAX_W * GRID_MAX_H) g.grid.length = GRID_MAX_W * GRID_MAX_H;
+  // Layout fields: rotation per anchor and edge placements (four-sided, hull or interior).
   g.gridRot = {};
   if (s.gridRot && typeof s.gridRot === 'object') {
     for (const k of Object.keys(s.gridRot)) {
@@ -60,8 +66,10 @@ export function applySave(g: Game, s: any) {
     for (const e of s.edgeLayer) {
       if (!e || typeof e !== 'object') continue;
       if (typeof e.id !== 'string' || !EDGE[e.id]) continue;
-      if (typeof e.cell !== 'number' || e.cell < 0 || e.cell >= GRID_MAX_W * GRID_MAX_H) continue;
-      if (e.side !== 'e' && e.side !== 's') continue;
+      if (!Number.isInteger(e.cell) || e.cell < 0 || e.cell >= GRID_MAX_W * GRID_MAX_H) continue;
+      if (e.side !== 'n' && e.side !== 'e' && e.side !== 's' && e.side !== 'w') continue;
+      // Validate mount/boundary shape; repairLayout prunes again after load.
+      if (!edgePlacementValid(e as EdgePlacement, edgeMountOf(EDGE[e.id]), w, h)) continue;
       const from = e.from === 'crafted' || e.from === 'bought' || e.from === 'gifted' || e.from === 'found' ? e.from : 'crafted';
       g.edgeLayer.push({ id: e.id, cell: e.cell, side: e.side, from });
     }
@@ -85,7 +93,7 @@ export function applySave(g: Game, s: any) {
     }
   }
   g.networkSeen = Array.isArray(s.networkSeen) ? s.networkSeen.filter((x: unknown) => typeof x === 'string').slice(0, 64) : [];
-  // v12 stat-free dressing layer: quarter-cell props, independent of the grid.
+  // v13: quarter-cell dressing layer survives M0; free tile positions arrive with M2.
   g.dressing = normalizeDressing(g, s.dressing);
   if (!g.grid.includes('cockpit')) g.grid[g.cellIndex(g.gridW - 1, 0)] = 'cockpit';
   g.goal = validGoal(g, s.goal) ? s.goal : null;

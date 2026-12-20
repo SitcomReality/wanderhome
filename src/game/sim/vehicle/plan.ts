@@ -2,7 +2,7 @@
 // sell-floor that keeps plan materials from being auto-sold. Costs are always derived
 // from content so a balance change cannot leave a stale plan behind.
 import type { Game } from '../../engine';
-import { Cost, FRAME, GRID_MAX_H, GRID_MAX_W, LOCO, MOD, RES_INFO, RES_LIST, Res, alcoveCost, expandCost } from '../../../content/index';
+import { Cost, FRAME, GRID_MAX_H, GRID_MAX_W, LOCO, MOD, RES_INFO, RES_LIST, Res, alcoveCost, canExpand, expandCost } from '../../../content/index';
 import type { BuildGoal, BuildGoalKind } from '../../core/types';
 
 export type PlanNeeds = Partial<Record<Res, number>>;
@@ -12,8 +12,8 @@ function costFor(g: Game, goal: BuildGoal): Cost | null {
   if (goal.kind === 'module') return MOD[goal.id]?.cost ?? null;
   if (goal.kind === 'frame') return FRAME[goal.id]?.cost ?? null;
   if (goal.kind === 'loco') return LOCO[goal.id]?.cost ?? null;
-  if (goal.kind === 'expand') return g.gridW < GRID_MAX_W || g.gridH < GRID_MAX_H ? expandCost(g.gridW, g.gridH) : null;
-  if (goal.kind === 'alcove') return g.gridW < GRID_MAX_W ? alcoveCost(g.gridW, g.gridH) : null;
+  if (goal.kind === 'expand') return canExpand(g, 'w') || canExpand(g, 'h') ? expandCost(g.gridW, g.gridH) : null;
+  if (goal.kind === 'alcove') return canExpand(g, 'alcove') ? alcoveCost(g.gridW, g.gridH) : null;
   return null;
 }
 
@@ -24,8 +24,8 @@ export function validGoal(g: Game, goal: unknown): goal is BuildGoal {
   if (x.kind === 'module') return !!MOD[x.id] && (typeof x.site !== 'number' || (x.site >= 0 && x.site < GRID_MAX_W * GRID_MAX_H));
   if (x.kind === 'frame') return !!FRAME[x.id];
   if (x.kind === 'loco') return !!LOCO[x.id];
-  if (x.kind === 'expand') return x.id === 'next' && (g.gridW < GRID_MAX_W || g.gridH < GRID_MAX_H);
-  if (x.kind === 'alcove') return x.id === 'alcove' && g.gridW < GRID_MAX_W;
+  if (x.kind === 'expand') return x.id === 'next' && (canExpand(g, 'w') || canExpand(g, 'h'));
+  if (x.kind === 'alcove') return x.id === 'alcove' && canExpand(g, 'alcove');
   return false;
 }
 

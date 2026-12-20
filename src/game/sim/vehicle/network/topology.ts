@@ -75,20 +75,22 @@ function portPoint(layout: Layout, cell: number, side: PortSide): { x: number; y
   return { x: cx + CELL / 2, y: cy };
 }
 
-/** Active cells/sides a content port covers after the part's rotation. */
+/**
+ * Active cells/sides a content port covers after the part's rotation.
+ *
+ * M0: omitting `cell` is ONE logical port on that side of the footprint, not one per
+ * footprint cell. With a 2×2 machine that keeps a side's connection deterministic and
+ * prevents ports multiplying as footprints grow. Explicit `cell` coordinates add more.
+ */
 function portTargets(a: PartAnchor, port: { side: PortSide; cell?: { x: number; y: number } }): { cell: number; side: PortSide }[] {
   const side = rotatePortSide(port.side, a.rot);
   if (port.cell) return [{ cell: anchorLocalCell(a, port.cell.x, port.cell.y), side }];
-  const out: { cell: number; side: PortSide }[] = [];
-  for (const c of a.cells) {
-    const gx = cellX(c), gy = cellY(c);
-    const onSide = side === 'n' ? gy === a.y
-      : side === 's' ? gy === a.y + a.fp.h - 1
-      : side === 'w' ? gx === a.x
-      : gx === a.x + a.fp.w - 1;
-    if (onSide) out.push({ cell: c, side });
-  }
-  return out;
+  // One anchor cell per side in the rotated footprint: n/w -> top-left, e -> top-right,
+  // s -> bottom-left. (1×1 parts make all four the same cell.)
+  const cell = side === 'e' ? cellIndex(a.x + a.fp.w - 1, a.y)
+    : side === 's' ? cellIndex(a.x, a.y + a.fp.h - 1)
+    : cellIndex(a.x, a.y);
+  return [{ cell, side }];
 }
 
 export function buildTopology(layout: Layout, rev = 0): NetworkTopology {

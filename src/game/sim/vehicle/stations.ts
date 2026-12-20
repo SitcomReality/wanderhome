@@ -3,15 +3,17 @@
 // footprint rotation, gives each a small default pose/mood, and works out where the
 // driver has to stand to use one (on the cell when it is walkable, otherwise on a
 // walkable cardinal neighbour for solid furniture like a boiler or smelter).
-import type { ModuleDef, StationDef, StationKind } from '../../../content/types';
-import { anchorLocalCell, cellX, cellY, cellIndex, walkableCell, type Layout, type PartAnchor } from './layout';
+import { EDGE } from '../../../content/index';
+import type { EdgeItemDef, EdgeSide, ModuleDef, StationDef, StationKind } from '../../../content/types';
+import { anchorLocalCell, cellX, cellY, cellIndex, edgeStationOf, walkableCell, type Layout, type PartAnchor } from './layout';
 
 export interface StationSpot {
   /** Stable per-layout key: `${anchorIdx}:${stationIndex}:${id ?? kind}`. */
   key: string;
   kind: StationKind;
+  /** Anchor index, or -1 for a door/window station supplied by a hull-edge item. */
   anchorIdx: number;
-  def: ModuleDef;
+  def: ModuleDef | EdgeItemDef;
   station: StationDef;
   /** Cell the station itself occupies (the part's authored interaction cell). */
   cell: number;
@@ -23,6 +25,8 @@ export interface StationSpot {
   vignette: string;
   /** Human-readable name for messages. */
   label: string;
+  /** Set for door/window edge stations: the boundary the opening sits on. */
+  edge?: { cell: number; side: EdgeSide };
 }
 
 const KIND_POSE: Partial<Record<StationKind, string>> = {
@@ -33,7 +37,7 @@ const KIND_VIGNETTE: Partial<Record<StationKind, string>> = {
 };
 
 /** Default vignette for a station, keeping the authored home-life moods for common furniture. */
-export function stationVignette(spot: { def: ModuleDef; kind: StationKind; station: StationDef }): string {
+export function stationVignette(spot: { def: ModuleDef | EdgeItemDef; kind: StationKind; station: StationDef }): string {
   if (spot.station.vignette) return spot.station.vignette;
   if (spot.station.mood) return spot.station.mood;
   // The hearth is tagged/stationed as a boiler but was always the fireplace ('🔥') in the
@@ -62,6 +66,9 @@ export interface DriverGoal {
 }
 
 /** All stations in a layout, in stable grid order (anchor order, then station order). */
+/** Local facing of a hull edge: the direction a person looks when facing out. */
+const EDGE_FACING: Record<EdgeSide, number> = { e: 0, s: Math.PI / 2, w: Math.PI, n: -Math.PI / 2 };
+
 export function collectStations(layout: Layout, kinds?: StationKind[]): StationSpot[] {
   const out: StationSpot[] = [];
   for (const a of layout.anchors) {
@@ -82,6 +89,28 @@ export function collectStations(layout: Layout, kinds?: StationKind[]): StationS
         label: a.def.name,
       });
     }
+  }
+  // Doors and windows live on the hull edge layer; their station is the interior cell
+  // beside the opening. These replace the old floor-door/window stations.
+  for (const e of layout.edgeItems) {
+    const def = EDGE[e.id];
+    if (!def) continue;
+    const kind = edgeStationOf(def);
+    if (!kind || (kinds && !kinds.includes(kind))) continue;
+    const station: StationDef = { id: def.id, kind, x: 0, y: 0, facing: EDGE_FACING[e.side] };
+    out.push({
+      key: `edge:${e.cell}:${e.side}:${kind}`,
+      kind,
+      anchorIdx: -1,
+      def,
+      station,
+      cell: e.cell,
+      facing: EDGE_FACING[e.side],
+      pose: stationPose({ kind, station }),
+      vignette: stationVignette({ def, kind, station }),
+      label: def.name,
+      edge: { cell: e.cell, side: e.side },
+    });
   }
   return out;
 }

@@ -35,10 +35,10 @@ export interface SettlementTierInfo {
 }
 
 export const SETTLEMENT_TIERS: Record<SettlementTier, SettlementTierInfo> = {
-  hamlet: { label: 'hamlet', icon: '🏚️', radius: TOWN_RADIUS.hamlet, arms: 4, plaza: 11, lanes: 2, blurb: 'a handful of roofs and a well that knows everyone' },
-  village: { label: 'village', icon: '🏡', radius: TOWN_RADIUS.village, arms: 5, plaza: 15, lanes: 3, blurb: 'a green, a workshop, and opinions about beans' },
-  town: { label: 'town', icon: '🏘️', radius: TOWN_RADIUS.town, arms: 6, plaza: 20, lanes: 3, blurb: 'a proper little tangle of streets and chimney smoke' },
-  city: { label: 'city', icon: '🏙️', radius: TOWN_RADIUS.city, arms: 8, plaza: 27, lanes: 4, blurb: 'a sprawl of lanes, market awnings and lit windows' },
+  hamlet: { label: 'hamlet', icon: '🏚️', radius: TOWN_RADIUS.hamlet, arms: 4, plaza: 14, lanes: 2, blurb: 'a handful of roofs and a well that knows everyone' },
+  village: { label: 'village', icon: '🏡', radius: TOWN_RADIUS.village, arms: 5, plaza: 19, lanes: 3, blurb: 'a green, a workshop, and opinions about beans' },
+  town: { label: 'town', icon: '🏘️', radius: TOWN_RADIUS.town, arms: 6, plaza: 26, lanes: 3, blurb: 'a proper little tangle of streets and chimney smoke' },
+  city: { label: 'city', icon: '🏙️', radius: TOWN_RADIUS.city, arms: 8, plaza: 34, lanes: 4, blurb: 'a sprawl of lanes, market awnings and lit windows' },
 };
 
 export function settlementTier(t: Town): SettlementTierInfo { return SETTLEMENT_TIERS[t.tier] ?? SETTLEMENT_TIERS.village; }

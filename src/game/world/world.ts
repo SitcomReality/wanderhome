@@ -25,7 +25,8 @@ export interface ResNode {
 /** Settlements come in four sizes, from a couple of cottages to a walled city. */
 export type SettlementTier = 'hamlet' | 'village' | 'town' | 'city';
 /** Footprint radii, shared by layout, town art and the vegetation clearing around a settlement. */
-export const TOWN_RADIUS: Record<SettlementTier, number> = { hamlet: 54, village: 82, town: 124, city: 182 };
+// M0: ~20% larger than the 54/82/124/182 baseline to fit 20–28 px cottages and yards.
+export const TOWN_RADIUS: Record<SettlementTier, number> = { hamlet: 65, village: 98, town: 149, city: 218 };
 export interface Town {
   key: string; name: string; x: number; y: number; tx: number; ty: number; biome: string; mod: number; seedv: number;
   tier: SettlementTier; pop: number;
@@ -235,7 +236,7 @@ export class World {
   }
 
   /** Pick a clustered motif for a pixel (replaces the 1px TV-static specks). */
-  private motifFor(bd: BiomeDef, wx: number, wy: number, s: number): { color: string; shape: string } | null {
+  private motifFor(bd: BiomeDef, wx: number, wy: number, s: number): { color: string; shape: string; size: number } | null {
     const ms = bd.texture.motifs;
     if (!ms?.length) return null;
     const h = hash2(wx, wy, s + 23);
@@ -346,13 +347,28 @@ export class World {
         const wx = ox + px, wy = oy + py;
         const m = this.motifFor(bd, wx, wy, s);
         if (!m) continue;
-        const base = (baseRow + px) * 4;
         const [mr, mg, mb] = hexRgb(m.color);
-        const write = (di: number) => { if (di >= 0 && di + 2 < d.length) { d[di] = mr; d[di + 1] = mg; d[di + 2] = mb; } };
-        write(base);
-        if (m.shape === 'blade' && py + 1 < CHUNK_PX) write(base + CHUNK_PX * 4);
-        else if (m.shape === 'fleck' && px + 1 < CHUNK_PX) write(base + 4);
-        else if (m.shape === 'drift') { if (px + 1 < CHUNK_PX) write(base + 4); if (px + 2 < CHUNK_PX) write(base + 8); }
+        // M0: ground motifs are ~0.25–0.5H = 2–4 px, not 1 px noise. Map the authored
+        // size 1..3 onto 2..4 px and paint small clusters that stay inside the chunk.
+        const sz = Math.min(4, Math.max(2, Math.round(m.size) + 1));
+        const writeAt = (dx: number, dy: number) => {
+          const nx = px + dx, ny = py + dy;
+          if (nx < 0 || ny < 0 || nx >= CHUNK_PX || ny >= CHUNK_PX) return;
+          const di = (ny * CHUNK_PX + nx) * 4;
+          if (di >= 0 && di + 2 < d.length) { d[di] = mr; d[di + 1] = mg; d[di + 2] = mb; }
+        };
+        if (m.shape === 'blade') {
+          for (let k = 0; k < sz; k++) writeAt(0, -k);
+          if (sz >= 3) writeAt(1, -1);
+        } else if (m.shape === 'drift') {
+          const half = Math.floor(sz / 2);
+          for (let k = -half; k <= half; k++) { writeAt(k, 0); if (sz >= 4) writeAt(k, 1); }
+        } else if (m.shape === 'fleck') {
+          for (let k = 0; k < sz; k++) { writeAt(k, 0); if (k < sz - 1) writeAt(k, 1); }
+        } else {
+          // dot: 2×2 minimum, 3×3 for the largest dots
+          for (let k = 0; k < Math.min(3, sz); k++) for (let j = 0; j < Math.min(3, sz); j++) writeAt(k, j);
+        }
       }
     }
 
@@ -452,6 +468,9 @@ export class World {
     if (!b) return null;
     // Keep the settlement footprint clear: no tree growing through the town hall.
     const wx = (tx + 0.5) * TILE, wy = (ty + 0.5) * TILE;
+    // M0: also keep the spawn clearing free of nodes so a 6×4–14×10 home does not
+    // start with a tree through its floor (14×10 half-diagonal is ~78 px).
+    if (Math.hypot(wx - (this.spawnTX + 0.5) * TILE, wy - (this.spawnTY + 0.5) * TILE) < 86) return null;
     if (this.homeTown && Math.hypot(wx - this.homeTown.x, wy - this.homeTown.y) < TOWN_RADIUS[this.homeTown.tier] + 46) return null;
     const rx = Math.floor(tx / REGION), ry = Math.floor(ty / REGION);
     for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {

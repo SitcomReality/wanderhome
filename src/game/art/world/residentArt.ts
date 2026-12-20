@@ -2,8 +2,23 @@
 // The little animations matter: a hoe swing, a seated break, a head turned to watch the treeline.
 import type { Resident } from '../../core/types';
 import { C, TAU, drawShadow } from '../primitives';
+import { SCALE } from '../palette';
 
 export function drawResident(ctx: C, r: Resident, t: number) {
+  if (r.indoors) return;
+  const kid = r.def.role === 'kid';
+  // M0: one adult = H = 8 world px; a child = 0.75H = 6. The local adult art is
+  // ~11.7 px tall and the local kid art (s=0.84) is ~9.8 px, so scale each to its target.
+  const base = kid ? SCALE.childHeight / (11.7 * 0.84) : SCALE.adultHeight / 11.7;
+  ctx.save();
+  ctx.translate(r.x, r.y);
+  ctx.scale(base, base);
+  drawResidentLocal(ctx, { ...r, x: 0, y: 0 } as Resident, t);
+  ctx.restore();
+}
+
+/** Original tiny-resident art, drawn at local origin (0,0) = the resident's feet. */
+function drawResidentLocal(ctx: C, r: Resident, t: number) {
   if (r.indoors) return;
   const kid = r.def.role === 'kid';
   const s = kid ? 0.84 : 1;

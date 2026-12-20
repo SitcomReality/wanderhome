@@ -52,13 +52,13 @@ export function narrativeLine(g: Game): string | null {
         const def = anchor.def;
         const name = def.name.toLowerCase();
         const hot = !!def.tags?.includes('hot') || !!def.burns || def.id === 'hearth';
-        // Near a window (within two cells) and daylight -> sun spot.
+        // Near a window (within two cells) and daylight -> sun spot. Windows are
+        // hull-edge items; compare against the interior cell beside each opening.
         let nearWindow = false;
         if (cat.perchCell !== null) {
           const cx = cellX(cat.perchCell), cy = cellY(cat.perchCell);
-          for (const a of layout.anchors) {
-            if (a.def.id !== 'window' && !(a.def.stations ?? []).some((s) => s.kind === 'window')) continue;
-            if (Math.max(Math.abs(a.x - cx), Math.abs(a.y - cy)) <= 2) { nearWindow = true; break; }
+          for (const e of layout.windows) {
+            if (Math.max(Math.abs(cellX(e.cell) - cx), Math.abs(cellY(e.cell) - cy)) <= 2) { nearWindow = true; break; }
           }
         }
         if (day > 0.5 && nearWindow) lines.push('☀️ The cat found the sun spot by the window.');

@@ -1,7 +1,8 @@
-// M4 acceptance: the driver and the cat are physical agents on the deck.
-// Covers: direct-control collision/sliding, walking around a solid footprint to the helm,
-// door-only exit, cat walking + jumping onto a perch without teleporting, cat `!` reaction
-// when its perch is removed, state-derived narrative, and an occlusion/look screenshot.
+// M0/M4 acceptance: the driver and the cat are physical agents on a 6×4+ tile home.
+// Covers: direct-control collision/sliding, walking around a solid 2×2 footprint to the
+// helm, hull-edge door-only exit/enter, cat walking + jumping onto a perch without
+// teleporting, cat `!` reaction when its perch is removed, state-derived narrative, and
+// an occlusion/look screenshot.
 export default async function ({ page, assert, screenshot, log }) {
   await page.waitFor("!!document.querySelector('h1')");
   await page.evaluate('globalThis.__wanderhausNoSave = true');
@@ -17,11 +18,13 @@ export default async function ({ page, assert, screenshot, log }) {
   // ---------------------------------------------------------------- (a) driver collision + helm
   const driver = await page.evaluate(`(() => {
     const g = window.__wanderhaus;
-    const c = (x, y) => y * 7 + x;
-    g.grid = new Array(7 * 5).fill(null); g.gridRot = {}; g.gridFrom = {}; g.edgeLayer = [];
-    g.gridW = 5; g.gridH = 3;
-    // Cockpit at the far corner, a 2x1 vault blocking the middle row, door bottom-left.
-    g.grid[c(4, 0)] = 'cockpit'; g.grid[c(0, 2)] = 'door'; g.grid[c(2, 1)] = 'hold'; g.gridRot[c(2, 1)] = 0;
+    const S = 14;
+    const c = (x, y) => y * S + x;
+    g.grid = new Array(14 * 10).fill(null); g.gridRot = {}; g.gridFrom = {}; g.edgeLayer = [];
+    g.gridW = 8; g.gridH = 4;
+    // 2x2 cockpit at the far corner, 2x2 vault blocking the middle lanes, door on south hull.
+    g.grid[c(6, 0)] = 'cockpit'; g.grid[c(2, 1)] = 'hold';
+    g.edgeLayer = [{ id: 'door', cell: c(0, 3), side: 's', from: 'crafted' }];
     g.av.inside = true; g.av.lx = g.cellLocal(c(1, 1)).x; g.av.ly = g.cellLocal(c(1, 1)).y; g.av.idleT = 0;
     g.computeStats(); g.relocateDriver();
     g.v.angle = 0; g.v.speed = 0; g.speedNow = 0;
@@ -33,71 +36,79 @@ export default async function ({ page, assert, screenshot, log }) {
     for (let i = 0; i < 80; i++) {
       g.update(0.05);
       const cell = g.driverCell();
-      if (cell !== null && g.layout.walkableAt(cell % 7, Math.floor(cell / 7)) === 'block') enteredSolid = true;
+      if (cell !== null && g.layout.walkableAt(cell % S, Math.floor(cell / S)) === 'block') enteredSolid = true;
       if (g.av.lx > maxX) maxX = g.av.lx;
     }
     g.keys.clear();
     const afterDirect = { cell: g.driverCell(), x: g.av.lx, y: g.av.ly, maxX };
-    // Autopilot steering: the driver walks around the vault to the helm.
+    // Autopilot steering: the driver walks around the vault to the 2x2 cockpit helm.
     g.parked = false; g.parkUntil = 0; g.av.idleT = 0;
     let enteredSolid2 = false, helm = null;
     const pathCells = [];
-    for (let i = 0; i < 500; i++) {
+    for (let i = 0; i < 700; i++) {
       g.update(0.05);
       const cell = g.driverCell();
       if (cell !== null) {
         pathCells.push(cell);
-        if (g.layout.walkableAt(cell % 7, Math.floor(cell / 7)) === 'block') enteredSolid2 = true;
+        if (g.layout.walkableAt(cell % S, Math.floor(cell / S)) === 'block') enteredSolid2 = true;
       }
-      if (g.driverGoal && g.driverGoal.pose === 'helm' && g.av.sitting && g.driverGoal.cell === c(4, 0)) {
+      if (g.driverGoal && g.driverGoal.pose === 'helm' && g.av.sitting && g.driverGoal.cell === c(6, 0)) {
         helm = { cell: g.driverCell(), x: g.av.lx, y: g.av.ly, i, goalCell: g.driverGoal.cell, pose: g.driverGoal.pose };
         break;
       }
     }
-    return { start, afterDirect, enteredSolid, enteredSolid2, helm, pathCells };
+    return { start, afterDirect, enteredSolid, enteredSolid2, helm, pathCells, vaultLeft: g.cellLocal(c(2, 1)).x, access: window.__wanderhausDebug.layoutProbe().access };
   })()`);
   log('driver: ' + JSON.stringify({ ...driver, pathCells: driver.pathCells.length }));
+  assert.equal(driver.access.ok, true, 'the 8×4 test deck has helm/door access');
   assert.equal(driver.enteredSolid, false, 'direct control never enters a solid footprint');
-  assert.ok(driver.afterDirect.maxX < -5.5, 'the vault stops the driver sliding east');
+  assert.ok(driver.afterDirect.maxX < driver.vaultLeft - 0.5, 'the 2×2 vault stops the driver sliding east');
   assert.equal(driver.enteredSolid2, false, 'the helm route never crosses a solid cell');
   assert.ok(driver.helm, 'the driver walks around the vault to the helm');
   assert.equal(driver.helm.pose, 'helm', 'the helm goal is the helm station');
   assert.notEqual(driver.helm.cell, null, 'the driver is on the deck at the helm');
 
-  // ---------------------------------------------------------------- (b) exit/enter only through the door
+  // ---------------------------------------------------------------- (b) exit/enter only through the hull door
   const door = await page.evaluate(`(() => {
     const g = window.__wanderhaus;
-    const c = (x, y) => y * 7 + x;
-    g.grid = new Array(7 * 5).fill(null); g.gridRot = {}; g.gridFrom = {}; g.edgeLayer = [];
-    g.gridW = 5; g.gridH = 2;
-    g.grid[c(4, 0)] = 'cockpit'; g.grid[c(3, 1)] = 'door'; g.grid[c(0, 0)] = 'hold';
-    g.av.inside = true; g.av.lx = g.cellLocal(c(1, 0)).x; g.av.ly = g.cellLocal(c(1, 0)).y; g.av.idleT = 0;
+    const S = 14;
+    const c = (x, y) => y * S + x;
+    g.grid = new Array(14 * 10).fill(null); g.gridRot = {}; g.gridFrom = {}; g.edgeLayer = [];
+    g.gridW = 6; g.gridH = 4;
+    g.grid[c(4, 0)] = 'cockpit'; g.grid[c(0, 0)] = 'hold';
+    g.edgeLayer = [{ id: 'door', cell: c(2, 3), side: 's', from: 'crafted' }];
+    g.av.inside = true; g.av.lx = g.cellLocal(c(3, 2)).x; g.av.ly = g.cellLocal(c(3, 2)).y; g.av.idleT = 0;
     g.computeStats(); g.relocateDriver();
     g.v.angle = 0; g.v.speed = 0; g.speedNow = 0;
     g.park(600);
     g.exitVehicle();
     let steps = 0;
     for (let i = 0; i < 800 && g.av.inside; i++) { g.update(0.05); steps++; }
-    const outside = { inside: g.av.inside, steps, local: g.toLocal(g.av.x, g.av.y), hw: g.hw, hh: g.hh };
+    const outside = { inside: g.av.inside, steps, local: g.toLocal(g.av.x, g.av.y), hw: g.hw, hh: g.hh, doorLocal: g.cellLocal(c(2, 3)) };
     g.enterVehicle();
     const back = { inside: g.av.inside, cell: g.driverCell() };
-    return { outside, back };
+    return { outside, back, doorCell: c(2, 3) };
   })()`);
   log('door: ' + JSON.stringify(door));
   assert.equal(door.outside.inside, false, 'the driver steps outside');
-  assert.ok(door.outside.local.y > door.outside.hh + 2, 'the exit point is beyond the hull at the door');
-  assert.ok(Math.abs(door.outside.local.x - 9) < 2, 'the exit is lined up with the bottom-row door');
+  assert.ok(door.outside.local.y > door.outside.hh + 2, 'the exit point is beyond the hull at the south door');
+  assert.ok(Math.abs(door.outside.local.x - door.outside.doorLocal.x) < 2, 'the exit is lined up with the 2×2 grid door cell');
   assert.equal(door.back.inside, true, 'the driver steps back in through the door');
-  assert.equal(door.back.cell, 1 * 7 + 3, 'entering lands on the door cell');
+  assert.equal(door.back.cell, door.doorCell, 'entering lands on the door’s interior cell');
 
   // ---------------------------------------------------------------- (c) blocked path feedback
   const blocked = await page.evaluate(`(() => {
     const g = window.__wanderhaus;
-    const c = (x, y) => y * 7 + x;
-    g.grid = new Array(7 * 5).fill(null); g.gridRot = {}; g.gridFrom = {}; g.edgeLayer = [];
-    g.gridW = 5; g.gridH = 2;
-    g.grid[c(4, 0)] = 'cockpit'; g.grid[c(0, 1)] = 'door'; g.grid[c(2, 1)] = 'window';
-    g.av.inside = true; g.av.lx = g.cellLocal(c(2, 0)).x; g.av.ly = g.cellLocal(c(2, 0)).y; g.av.idleT = 0;
+    const S = 14;
+    const c = (x, y) => y * S + x;
+    g.grid = new Array(14 * 10).fill(null); g.gridRot = {}; g.gridFrom = {}; g.edgeLayer = [];
+    g.gridW = 6; g.gridH = 4;
+    g.grid[c(4, 0)] = 'cockpit';
+    g.edgeLayer = [
+      { id: 'door', cell: c(0, 3), side: 's', from: 'crafted' },
+      { id: 'window', cell: c(2, 0), side: 'n', from: 'crafted' },
+    ];
+    g.av.inside = true; g.av.lx = g.cellLocal(c(3, 2)).x; g.av.ly = g.cellLocal(c(3, 2)).y; g.av.idleT = 0;
     g.computeStats(); g.relocateDriver();
     g.v.angle = 0; g.v.speed = 0; g.speedNow = 0;
     g.park(600);
@@ -107,10 +118,10 @@ export default async function ({ page, assert, screenshot, log }) {
       Math.random = () => 0; // window first
       g.update(0.05);
       goalBefore = g.driverGoal && { key: g.driverGoal.key, pose: g.driverGoal.pose, cell: g.driverGoal.cell };
-      // Isolate the window with three walls (the helm and door stay reachable).
+      // Isolate the window's interior cell (2,0) with three interior walls; helm and door stay reachable.
       const walls = [
-        g.placeEdge('wall', c(1, 1), 'e'),
-        g.placeEdge('wall', c(2, 1), 'e'),
+        g.placeEdge('wall', c(1, 0), 'e'),
+        g.placeEdge('wall', c(2, 0), 'e'),
         g.placeEdge('wall', c(2, 0), 's'),
       ];
       g.update(0.05);
@@ -121,6 +132,7 @@ export default async function ({ page, assert, screenshot, log }) {
         blockedLog: g.log.some((m) => m.msg.includes('blocked') && m.msg.includes('window')),
         inside: g.av.inside,
         cell: g.driverCell(),
+        access: window.__wanderhausDebug.layoutProbe().access,
       };
     } finally { Math.random = orig; }
   })()`);
@@ -131,33 +143,33 @@ export default async function ({ page, assert, screenshot, log }) {
   assert.ok(String(blocked.lastPlaceError).includes('blocked'), 'the Workshop warning explains the blocked path');
   assert.equal(blocked.blockedLog, true, 'the journal gets a readable line about the blocked path');
   assert.equal(blocked.inside, true, 'the driver stays safely on the deck');
+  assert.equal(blocked.access.ok, true, 'the helm and door remain reachable');
 
   // ---------------------------------------------------------------- (d) cat: walk + jump to a perch
   const cat = await page.evaluate(`(() => {
     const g = window.__wanderhaus;
-    const c = (x, y) => y * 7 + x;
-    g.grid = new Array(7 * 5).fill(null); g.gridRot = {}; g.gridFrom = {}; g.edgeLayer = [];
-    g.gridW = 5; g.gridH = 2;
-    g.grid[c(4, 0)] = 'cockpit'; g.grid[c(3, 1)] = 'door'; g.grid[c(1, 1)] = 'window';
-    g.av.inside = true; g.av.lx = g.cellLocal(c(2, 1)).x; g.av.ly = g.cellLocal(c(2, 1)).y; g.av.idleT = 0;
+    const S = 14;
+    const c = (x, y) => y * S + x;
+    g.grid = new Array(14 * 10).fill(null); g.gridRot = {}; g.gridFrom = {}; g.edgeLayer = [];
+    g.gridW = 6; g.gridH = 4;
+    g.grid[c(4, 0)] = 'cockpit'; g.grid[c(0, 0)] = 'hold';
+    g.edgeLayer = [{ id: 'door', cell: c(2, 3), side: 's', from: 'crafted' }];
+    g.av.inside = true; g.av.lx = g.cellLocal(c(3, 2)).x; g.av.ly = g.cellLocal(c(3, 2)).y; g.av.idleT = 0;
     g.computeStats(); g.relocateDriver();
     g.park(600);
     window.__wanderhausDebug.adoptDebugCat();
     for (let i = 0; i < 30; i++) g.update(0.05);
     const before = window.__wanderhausDebug.catProbe();
     // Put the cat far from the coming perch so it has to walk before it jumps.
-    const far = g.cellLocal(c(4, 1));
+    const far = g.cellLocal(c(4, 3));
     g.cat.x = far.x; g.cat.y = far.y; g.cat.z = 0; g.cat.mode = 'idle'; g.cat.modeT = 0;
     g.cat.onPerch = false; g.cat.perchAnchor = null; g.cat.perchCell = null;
     g.cat.pendingPerch = null; g.cat.path = null; g.cat.pathI = 0; g.cat.jump = null; g.cat.planT = 0;
-    // Add a solid 2x1 vault (perches on both cells); it must be jumped onto.
-    g.res.metal = 999; g.res.stone = 999;
-    if (!g.known.includes('hold')) g.known.push('hold');
-    const placed = g.placeModule(c(0, 0), 'hold', 0);
+    // The 2×2 vault has perches on its two top cells; the cat must jump onto it.
     let maxStep = 0, sawWalk = false, sawJump = false, badGround = false;
     let prev = { x: g.cat.x, y: g.cat.y };
     let reached = null;
-    for (let i = 0; i < 800; i++) {
+    for (let i = 0; i < 900; i++) {
       g.update(0.05);
       const s = g.cat;
       const step = Math.hypot(s.x - prev.x, s.y - prev.y);
@@ -166,8 +178,8 @@ export default async function ({ page, assert, screenshot, log }) {
       if (s.mode === 'walk') sawWalk = true;
       if (s.jump) sawJump = true;
       if (!s.jump && !s.onPerch) {
-        const cell = g.layoutCache ? (Math.floor(s.y / 9 + 1) * 7 + Math.floor(s.x / 9 + 2.5)) : null;
-        if (cell !== null && g.layout.walkableAt(cell % 7, Math.floor(cell / 7)) === 'block') badGround = true;
+        const cell = Math.floor(s.y / 9 + g.gridH / 2) * S + Math.floor(s.x / 9 + g.gridW / 2);
+        if (cell >= 0 && cell < S * 10 && g.layout.walkableAt(cell % S, Math.floor(cell / S)) === 'block') badGround = true;
       }
       if (s.onPerch && s.perchAnchor === c(0, 0)) {
         reached = { anchor: s.perchAnchor, cell: s.perchCell, mode: s.mode };
@@ -179,7 +191,7 @@ export default async function ({ page, assert, screenshot, log }) {
     const unfit = g.unfitModule(c(0, 0));
     let alertSeen = false, maxStep2 = 0;
     prev = { x: g.cat.x, y: g.cat.y };
-    for (let i = 0; i < 160; i++) {
+    for (let i = 0; i < 180; i++) {
       g.update(0.05);
       const s = g.cat;
       const step = Math.hypot(s.x - prev.x, s.y - prev.y);
@@ -187,21 +199,20 @@ export default async function ({ page, assert, screenshot, log }) {
       prev = { x: s.x, y: s.y };
       if (s.alertT > 0 || s.bubble === '!') alertSeen = true;
       if (!s.jump && !s.onPerch) {
-        const cell = Math.floor(s.y / 9 + 1) * 7 + Math.floor(s.x / 9 + 2.5);
-        if (g.layout.walkableAt(cell % 7, Math.floor(cell / 7)) === 'block') badGround = true;
+        const cell = Math.floor(s.y / 9 + g.gridH / 2) * S + Math.floor(s.x / 9 + g.gridW / 2);
+        if (cell >= 0 && cell < S * 10 && g.layout.walkableAt(cell % S, Math.floor(cell / S)) === 'block') badGround = true;
       }
     }
     const final = window.__wanderhausDebug.catProbe();
     const finalCell = final.cell;
     return {
-      before, placed, sawWalk, sawJump, maxStep, reached, after, badGround,
+      before, sawWalk, sawJump, maxStep, reached, after, badGround,
       unfit, alertSeen, maxStep2, final,
-      finalWalkable: finalCell === null ? false : g.layout.walkableAt(finalCell % 7, Math.floor(finalCell / 7)) !== 'block',
+      finalWalkable: finalCell === null ? false : g.layout.walkableAt(finalCell % S, Math.floor(finalCell / S)) !== 'block',
     };
   })()`);
   log('cat: ' + JSON.stringify({ ...cat, before: cat.before && cat.before.mode, final: cat.final && { mode: cat.final.mode, onPerch: cat.final.onPerch, alertT: cat.final.alertT } }));
   assert.equal(cat.before.ready, true, 'the cat agent is alive');
-  assert.equal(cat.placed, true, 'the vault with perches is fitted');
   assert.equal(cat.sawWalk, true, 'the cat walks across the deck');
   assert.equal(cat.sawJump, true, 'the cat jumps in an arc onto the perch');
   assert.ok(cat.maxStep < 2.5, 'the cat never teleports while travelling');
@@ -238,14 +249,18 @@ export default async function ({ page, assert, screenshot, log }) {
   // ---------------------------------------------------------------- (f) look: cutaway, cat on a perch, driver at the window
   await page.evaluate(`(() => {
     const g = window.__wanderhaus;
-    const c = (x, y) => y * 7 + x;
+    const S = 14;
+    const c = (x, y) => y * S + x;
     g.legacyOn = false;
-    g.grid = new Array(7 * 5).fill(null); g.gridRot = {}; g.gridFrom = {}; g.edgeLayer = [];
-    g.gridW = 5; g.gridH = 2;
-    g.grid[c(0, 0)] = 'hold'; g.grid[c(2, 0)] = 'steam'; g.grid[c(4, 0)] = 'cockpit';
-    g.grid[c(0, 1)] = 'bunk'; g.grid[c(1, 1)] = 'window'; g.grid[c(3, 1)] = 'door';
-    g.gridRot[c(0, 0)] = 0; g.gridRot[c(2, 0)] = 0;
-    g.av.inside = true; g.av.lx = g.cellLocal(c(1, 1)).x; g.av.ly = g.cellLocal(c(1, 1)).y; g.av.idleT = 0;
+    g.grid = new Array(14 * 10).fill(null); g.gridRot = {}; g.gridFrom = {}; g.edgeLayer = [];
+    g.gridW = 6; g.gridH = 4;
+    g.grid[c(0, 0)] = 'steam'; g.grid[c(0, 2)] = 'hold'; g.grid[c(2, 0)] = 'bunk';
+    g.grid[c(4, 0)] = 'cockpit';
+    g.edgeLayer = [
+      { id: 'door', cell: c(4, 3), side: 's', from: 'crafted' },
+      { id: 'window', cell: c(3, 0), side: 'n', from: 'crafted' },
+    ];
+    g.av.inside = true; g.av.lx = g.cellLocal(c(3, 2)).x; g.av.ly = g.cellLocal(c(3, 2)).y; g.av.idleT = 0;
     g.computeStats(); g.relocateDriver();
     g.roofMode = 'cutaway';
     g.v.angle = 0; g.v.speed = 0; g.speedNow = 0;

@@ -1,7 +1,9 @@
-// M6 acceptance: fabrication, expansion as a project, the dressing layer and save v12.
+// M6 acceptance: fabrication, expansion as a project, the dressing layer and save v13.
+// (M0 revision: stride 14 grids, 6×4 starter growing through explicit footprints, growth
+// costs rebased to the 24-tile starter, hull-edge doors/windows, dressing still quarter-cell.)
 // Covers crafting from recipes/fallbacks without learning the blueprint, refined-material
 // growth costs and staging, the stat-free quarter-cell dressing layer, a Workshop UI check,
-// a dressed-caravan capture, and a v12 save round-trip that repairs invalid dressing data.
+// a dressed-caravan capture, and a v13 save round-trip that repairs invalid dressing data.
 export default async function ({ page, assert, screenshot, log }) {
   await page.waitFor("!!document.querySelector('h1')");
   await page.evaluate('globalThis.__wanderhausNoSave = true');
@@ -52,10 +54,10 @@ export default async function ({ page, assert, screenshot, log }) {
     // Core parts are not craftable; basic starter parts use their normal cost.
     const cockpit = g.craftPart('cockpit');
     const cockpitCost = g.craftCost('cockpit');
-    const windowCost = g.craftCost('window');
-    const beforeWindow = g.locker.window ?? 0;
-    const windowCraft = g.craftPart('window');
-    const afterWindow = g.locker.window ?? 0;
+    const crateCost = g.craftCost('crate');
+    const beforeCrate = g.locker.crate ?? 0;
+    const crateCraft = g.craftPart('crate');
+    const afterCrate = g.locker.crate ?? 0;
     // Reading a cost never spends anything.
     const beforeCall = { coins: g.coins, stone: g.res.stone, metal: g.res.metal };
     g.craftCost('steam');
@@ -63,7 +65,7 @@ export default async function ({ page, assert, screenshot, log }) {
     return {
       costFallback, fallback, afterFallback, costRecipe, beforeRecipe, recipe, afterRecipe,
       criticalFallback, rocketCost, rocket, rocketReason, beforeRocket, afterRocket,
-      cockpit, cockpitCost, windowCost, beforeWindow, windowCraft, afterWindow,
+      cockpit, cockpitCost, crateCost, beforeCrate, crateCraft, afterCrate,
       beforeCall, afterCall, gridHasSmelter: g.grid.includes('smelter'),
     };
   })()`);
@@ -95,17 +97,20 @@ export default async function ({ page, assert, screenshot, log }) {
   assert.equal(craft.afterRocket, craft.beforeRocket, 'a refused craft never adds a locker part');
   assert.equal(craft.cockpit, false, 'the cockpit cannot be crafted');
   assert.equal(craft.cockpitCost, null, 'the cockpit has no crafting recipe');
-  assert.ok(craft.windowCost && craft.windowCost.improvised === false, 'a basic starter part is craftable from its normal cost');
-  assert.deepEqual(craft.windowCost.cost, { wood: 6, fiber: 4 }, 'the basic crafting recipe defaults to the part cost');
-  assert.equal(craft.windowCraft, true, 'the basic part craft succeeds');
-  assert.equal(craft.afterWindow, craft.beforeWindow + 1, 'the basic craft lands in the locker');
+  assert.ok(craft.crateCost && craft.crateCost.improvised === false, 'a basic starter part is craftable from its normal cost');
+  assert.deepEqual(craft.crateCost.cost, { wood: 12 }, 'the basic crafting recipe defaults to the part cost');
+  assert.equal(craft.crateCraft, true, 'the basic part craft succeeds');
+  assert.equal(craft.afterCrate, craft.beforeCrate + 1, 'the basic craft lands in the locker');
   assert.deepEqual(craft.beforeCall, craft.afterCall, 'asking for a craft cost is side-effect free');
   assert.equal(craft.gridHasSmelter, false, 'crafting never changes the fitted grid');
 
   // ---------------------------------------------------------------- (b) dressing layer + expansion
+  // The 6×4 starter grows three rear columns: 6×4 -> 7×4 -> 8×4 -> 9×4. The first expansion
+  // from 24 tiles costs exactly {coins 40, wood 28, stone 34}; refined goods (rope) enter
+  // the growth curve only from 32 tiles (n = 8).
   const expansion = await page.evaluate(`(() => {
     const g = window.__wanderhaus;
-    const c = (x, y) => y * 7 + x;
+    const c = (x, y) => g.cellIndex(x, y);
     const cell = c(1, 1);
     const before = { weight: g.st.weight, cargoCap: g.st.cargoCap, powerMax: g.st.powerMax, joints: g.st.network.joints.length };
     const placed = ['mug', 'books', 'lamp', 'plant'].map((id, i) => g.placeDressing(id, cell, i));
@@ -122,26 +127,37 @@ export default async function ({ page, assert, screenshot, log }) {
     const oldCell = g.dressing.find((d) => d.id === 'mug').cell;
     g.res = Object.fromEntries(Object.keys(g.res).map((k) => [k, 500]));
     g.coins = 5000;
+    const wallet1 = { coins: g.coins, wood: g.res.wood, stone: g.res.stone };
     const expand1 = g.expand('w');
+    const cost1 = { coins: wallet1.coins - g.coins, wood: wallet1.wood - g.res.wood, stone: wallet1.stone - g.res.stone };
     const after1 = {
       gridW: g.gridW, gridH: g.gridH, cell: g.dressing.find((d) => d.id === 'mug').cell,
       fx: g.expandFxT, dir: g.expandFxDir, particles: g.particles.length,
       log: g.log.some((m) => m.msg.includes('Chassis expanded')),
     };
     g.planGoal('expand', 'next');
-    const goalCost = g.goalCost();
+    const goalCost1 = g.goalCost();
     const planned = g.goal && g.goal.kind;
     const coinsBefore2 = g.coins;
-    const ropeBefore = g.res.rope ?? 0;
     const expand2 = g.expand('w');
     const after2 = {
       gridW: g.gridW, cell: g.dressing.find((d) => d.id === 'mug').cell,
-      coinsSpent: coinsBefore2 - g.coins, ropeSpent: ropeBefore - (g.res.rope ?? 0),
+      coinsSpent: coinsBefore2 - g.coins, ropeSpent: 500 - (g.res.rope ?? 0),
+      fx: g.expandFxT, goal: g.goal,
+    };
+    g.planGoal('expand', 'next');
+    const goalCost2 = g.goalCost();
+    const ropeBefore3 = g.res.rope ?? 0;
+    const coinsBefore3 = g.coins;
+    const expand3 = g.expand('w');
+    const after3 = {
+      gridW: g.gridW, cell: g.dressing.find((d) => d.id === 'mug').cell,
+      coinsSpent: coinsBefore3 - g.coins, ropeSpent: ropeBefore3 - (g.res.rope ?? 0),
       fx: g.expandFxT, goal: g.goal,
     };
     return {
       before, placed, dup, badId, badSlot, badCell, countAfterPlace, removed, removedAgain, countAfterRemove,
-      after, oldCell, expand1, after1, goalCost, planned, expand2, after2, dressing: g.dressing,
+      after, oldCell, expand1, cost1, after1, goalCost1, planned, expand2, after2, goalCost2, expand3, after3, dressing: g.dressing,
     };
   })()`);
   log('expansion: ' + JSON.stringify(expansion));
@@ -156,22 +172,30 @@ export default async function ({ page, assert, screenshot, log }) {
   assert.equal(expansion.countAfterRemove, 3, 'the dressing layer shrinks on removal');
   assert.deepEqual(expansion.before, expansion.after, 'dressing is stat-free: weight, cargo, power and topology are unchanged');
   assert.equal(expansion.expand1, true, 'the first width expansion succeeds');
-  assert.equal(expansion.after1.gridW, 4, 'the deck grows to 4 wide');
-  assert.equal(expansion.after1.gridW * expansion.after1.gridH, 8, 'the room is 4×2');
+  assert.equal(expansion.after1.gridW, 7, 'the deck grows to 7 wide');
+  assert.equal(expansion.after1.gridW * expansion.after1.gridH, 28, 'the room is 7×4');
+  assert.deepEqual(expansion.cost1, { coins: 40, wood: 28, stone: 34 }, 'the first expansion from the 6×4 starter costs the rebased raw price');
   assert.equal(expansion.after1.cell, expansion.oldCell + 1, 'width growth shifts dressing props with the deck');
   assert.ok(expansion.after1.fx > 0, 'the expansion starts a short staging effect');
   assert.equal(expansion.after1.dir, 'w', 'the staging remembers the growth direction');
   assert.ok(expansion.after1.particles > 0, 'the expansion throws a little dust');
   assert.equal(expansion.after1.log, true, 'the expansion is logged');
   assert.ok(expansion.planned === 'expand', 'a generic expansion plan is set');
-  assert.ok((expansion.goalCost.rope ?? 0) > 0, 'growth at 4×2 asks for refined rope');
+  assert.ok(expansion.goalCost1 && !expansion.goalCost1.rope && !expansion.goalCost1.iron && !expansion.goalCost1.gears, 'growth at 7×4 is still raw-material only');
   assert.equal(expansion.expand2, true, 'the second width expansion succeeds');
-  assert.equal(expansion.after2.gridW, 5, 'the deck reaches 5 wide');
-  assert.ok(expansion.after2.ropeSpent > 0, 'the second growth spends its refined rope');
+  assert.equal(expansion.after2.gridW, 8, 'the deck reaches 8 wide');
+  assert.equal(expansion.after2.ropeSpent, 0, 'the 7×4→8×4 growth still asks no refined goods');
   assert.ok(expansion.after2.coinsSpent > 0, 'growth spends its coins');
   assert.equal(expansion.after2.cell, expansion.oldCell + 2, 'dressing shifts again with the second width growth');
   assert.ok(expansion.after2.fx > 0, 'the second expansion also plays staging');
   assert.equal(expansion.after2.goal, null, 'growing clears the expansion plan');
+  assert.equal(expansion.goalCost2 && expansion.goalCost2.rope, 1, 'growth at 8×4 asks for refined rope');
+  assert.equal(expansion.expand3, true, 'the third width expansion succeeds');
+  assert.equal(expansion.after3.gridW, 9, 'the deck reaches 9 wide');
+  assert.equal(expansion.after3.ropeSpent, 1, 'the 8×4→9×4 growth spends its refined rope');
+  assert.ok(expansion.after3.coinsSpent > 0, 'the refined stage also spends coins');
+  assert.equal(expansion.after3.cell, expansion.oldCell + 3, 'dressing shifts once more with the third width growth');
+  assert.equal(expansion.after3.goal, null, 'the third expansion also clears its plan');
 
   // ---------------------------------------------------------------- (c) Workshop crafting + dressing UI
   await page.evaluate(`(() => {
@@ -245,17 +269,18 @@ export default async function ({ page, assert, screenshot, log }) {
   await page.pause(450);
   await screenshot('factory-progression.png');
 
-  // ---------------------------------------------------------------- (d) save v12 round-trip with dressing repair
+  // ---------------------------------------------------------------- (d) save v13 round-trip with dressing repair
   const saved = await page.evaluate(`(() => {
     const g = window.__wanderhaus;
-    const c = (x, y) => y * 7 + x;
+    const c = (x, y) => g.cellIndex(x, y);
     g.placeDressing('bowl', c(1, 0), 1);
     const valid = g.dressing.map((d) => ({ ...d }));
+    const mugCell = g.dressing.find((d) => d.id === 'mug').cell;
     // Corrupt entries must be dropped on load, not crash or duplicate a quarter slot.
     g.dressing.push({ id: 'not-a-prop', cell: c(1, 0), slot: 0 });
-    g.dressing.push({ id: 'mug', cell: c(6, 4), slot: 0 });
+    g.dressing.push({ id: 'mug', cell: c(12, 4), slot: 0 }); // outside the 9×4 active deck
     g.dressing.push({ id: 'mug', cell: c(1, 0), slot: 9 });
-    g.dressing.push({ id: 'books', cell: c(3, 1), slot: 0 });
+    g.dressing.push({ id: 'books', cell: mugCell, slot: 0 }); // duplicates the mug's slot
     g.networkSeen = ['heat:0-2-3-7-8'];
     globalThis.__wanderhausNoSave = false;
     g.save();
@@ -263,30 +288,32 @@ export default async function ({ page, assert, screenshot, log }) {
     return { v: JSON.parse(localStorage.getItem('wanderhaus-save-v1')).v, valid, rawDressing: g.dressing.length };
   })()`);
   log('saved: ' + JSON.stringify({ v: saved.v, valid: saved.valid.length, rawDressing: saved.rawDressing }));
-  assert.equal(saved.v, 12, 'the run save is version 12');
+  assert.equal(saved.v, 13, 'the run save is version 13');
   await page.reload();
   await page.waitFor('window.__APP_READY__ === true');
   await page.pause(500);
   const round = await page.evaluate(`(() => {
     const g = window.__wanderhaus;
     return {
-      gridW: g.gridW, gridH: g.gridH, grid: g.grid.join(','),
+      gridW: g.gridW, gridH: g.gridH,
+      anchors: [g.grid[g.cellIndex(7, 0)], g.grid[g.cellIndex(3, 0)], g.grid[g.cellIndex(5, 0)], g.grid[g.cellIndex(8, 2)]],
+      edges: g.edgeLayer.map((e) => [e.id, e.cell, e.side]),
       dressing: g.dressing.map((d) => ({ ...d })),
       networkSeen: g.networkSeen.slice(),
-      row0: [0, 1, 2, 3, 4].map((x) => g.grid[x]),
-      row1: [0, 1, 2, 3, 4].map((x) => g.grid[7 + x]),
     };
   })()`);
-  log('round-trip: ' + JSON.stringify({ gridW: round.gridW, gridH: round.gridH, dressing: round.dressing, networkSeen: round.networkSeen }));
-  assert.equal(round.gridW, 5, 'save v12 keeps the expanded deck width');
-  assert.equal(round.gridH, 2, 'save v12 keeps the deck height');
+  log('round-trip: ' + JSON.stringify({ gridW: round.gridW, gridH: round.gridH, anchors: round.anchors, edges: round.edges, dressing: round.dressing, networkSeen: round.networkSeen }));
+  assert.equal(round.gridW, 9, 'save v13 keeps the expanded deck width');
+  assert.equal(round.gridH, 4, 'save v13 keeps the deck height');
+  assert.deepEqual(round.anchors, ['cockpit', 'bunk', 'crate', 'claw'], 'save v13 keeps the shifted stride-14 anchors');
+  assert.deepEqual(round.edges.map(([id, , side]) => [id, side]), [['door', 's'], ['window', 'n']], 'save v13 keeps the hull door and window, shifted with the deck');
   const expect = saved.valid.map((d) => `${d.id}@${d.cell}:${d.slot}`).sort();
   const got = round.dressing.map((d) => `${d.id}@${d.cell}:${d.slot}`).sort();
   assert.deepEqual(got, expect, 'eligible dressing props survive save/load in their quarter slots');
   assert.equal(round.dressing.length, saved.valid.length, 'invalid or duplicate dressing entries are dropped on load');
   assert.equal(round.dressing.every((d) => ['mug', 'books', 'lamp', 'pot', 'plant', 'bowl'].includes(d.id)), true, 'every restored dressing prop is a known content id');
   assert.equal(round.dressing.some((d) => d.id === 'not-a-prop'), false, 'unknown dressing ids are repaired away');
-  assert.ok(round.networkSeen.includes('heat:0-2-3-7-8'), 'network completion guards still round-trip at v12');
+  assert.ok(round.networkSeen.includes('heat:0-2-3-7-8'), 'network completion guards still round-trip at v13');
 
   console.log(JSON.stringify({ craft, expansion, ui, round }));
 }

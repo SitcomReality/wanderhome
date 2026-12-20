@@ -7,18 +7,41 @@
 import { CELL, DAY } from '../core/constants';
 
 // ---------------------------------------------------------------- scale calibration
-/** Logical world scale is fixed (CELL = 9 world px); these calibrate art *within* it. */
+/**
+ * M0 scale contract (docs/home-rework/scale.md, D1/D2). Everything human/settlement/tree/
+ * building is derived from H = 8 world px. Do not bury a new one-off scale ratio in a draw
+ * function: consume these fields or a documented local ratio.
+ */
 export const SCALE = {
-  /** One vehicle grid cell in world px. */
+  /** One vehicle tile in world px (one adult fits with clearance). */
   cell: CELL,
-  /** Driver height inside the house (world px) — matches the 0.72 avatar scale in use. */
-  driverHeight: 7.5,
+  /** One adult human (driver and town adults share this height). */
+  adultHeight: 8,
+  /** Driver height alias (the driver is the reference adult, not a larger species). */
+  driverHeight: 8,
+  /** A child is 0.75H; age, not role, changes height. */
+  childHeight: 6,
   /** Cat height, about half the driver. */
   catHeight: 4,
+  /** A real door opening: 1H high, ~0.6H wide. */
+  doorHeight: 8,
+  doorWidth: 5,
+  /** Window: ~0.6H square. */
+  windowSize: 5,
+  /** One storey is one adult height. */
+  storeyHeight: 8,
   /** Small props/critters read at roughly this height. */
   propHeight: 3,
-  /** Houses and trees must stay clearly larger than residents (see docs/art-biomes-scale). */
-  houseMinHeight: 8,
+  /** Ground motifs (grass tufts, pebbles) are sized against H, not a 1px noise field. */
+  groundMotif: { min: 2, max: 4 },
+  /** Cottage ranges: 2.5–3.5H wide, 1.5–2H to eaves, 2.8–3.8H to ridge. */
+  cottage: { minWidth: 20, maxWidth: 28, minEaves: 12, maxEaves: 16, minRidge: 22, maxRidge: 30 },
+  /** Shop/civic ranges: 3.5–5H wide, 4–5.5H tall; must read larger than a cottage. */
+  civic: { minWidth: 28, maxWidth: 40, minHeight: 32, maxHeight: 44 },
+  /** Trees: 3–5H normal, 5–7.5H hero/large. */
+  tree: { minHeight: 24, maxHeight: 40, heroMinHeight: 40, heroMaxHeight: 60 },
+  /** Minimum settlement building height (legacy convenience; keeps houses clearly larger than people). */
+  houseMinHeight: 22,
 } as const;
 
 // ---------------------------------------------------------------- material families

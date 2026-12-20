@@ -3,6 +3,7 @@
 // and refusal reasons from `game.lastPlaceError`.
 import { useCallback, useEffect, useRef } from 'react';
 import { EDGE, EDGE_ITEMS, FRAMES, GRID_MAX_W, LOCOS, MOD, DRESSING_DEF } from '../../content/index';
+import type { EdgeSide } from '../../content/types';
 import { drawDressing } from '../../game/art/vehicle/dressingArt';
 import { drawPart } from '../../game/art/vehicle/moduleArt';
 import { setSpriteDeviceScale } from '../../game/art/spriteCache';
@@ -69,23 +70,31 @@ export function Workbench({
   const flushHover = () => { flushRef.current = 0; setHover(hoverRef.current); };
   useEffect(() => () => { cancelAnimationFrame(flushRef.current); }, []);
 
-  /** Canonical edge boundary (`cell`, side 'e'|'s') nearest the point inside cell `idx`. */
-  const boundaryFromPoint = useCallback((idx: number | null, lx: number, ly: number): { cell: number; side: 'e' | 's' } | null => {
+  /** Is this boundary on the hull rim (vs. between two active cells)? */
+  const isHullBoundary = useCallback((cell: number, side: EdgeSide): boolean => {
+    const gx = cellX(cell), gy = cellY(cell);
+    return (side === 'n' && gy === 0) || (side === 's' && gy === game.gridH - 1)
+      || (side === 'w' && gx === 0) || (side === 'e' && gx === game.gridW - 1);
+  }, [game]);
+
+  /**
+   * Boundary nearest the point inside cell `idx`, in the canonical form:
+   * interior west cell + 'e' / north cell + 's'; hull rims use all four sides.
+   */
+  const boundaryFromPoint = useCallback((idx: number | null, lx: number, ly: number): { cell: number; side: EdgeSide } | null => {
     if (idx === null) return null;
     const gx = cellX(idx), gy = cellY(idx);
     const p = game.cellLocal(idx);
     const fx = (lx - p.x + CELL / 2) / CELL; // 0..1 across the cell
     const fy = (ly - p.y + CELL / 2) / CELL;
     const dWest = fx, dEast = 1 - fx, dNorth = fy, dSouth = 1 - fy;
-    if (dWest <= dEast && dWest <= dNorth && dWest <= dSouth && gx > 0)
-      return { cell: cellY(idx) * GRID_MAX_W + (gx - 1), side: 'e' };
-    if (dEast <= dWest && dEast <= dNorth && dEast <= dSouth && gx < game.gridW - 1)
+    if (dWest <= dEast && dWest <= dNorth && dWest <= dSouth)
+      return gx > 0 ? { cell: gy * GRID_MAX_W + (gx - 1), side: 'e' } : { cell: idx, side: 'w' };
+    if (dEast <= dWest && dEast <= dNorth && dEast <= dSouth)
       return { cell: idx, side: 'e' };
-    if (dNorth <= dWest && dNorth <= dEast && dNorth <= dSouth && gy > 0)
-      return { cell: (gy - 1) * GRID_MAX_W + gx, side: 's' };
-    if (dSouth <= dWest && dSouth <= dEast && dSouth <= dNorth && gy < game.gridH - 1)
-      return { cell: idx, side: 's' };
-    return null;
+    if (dNorth <= dWest && dNorth <= dEast && dNorth <= dSouth)
+      return gy > 0 ? { cell: (gy - 1) * GRID_MAX_W + gx, side: 's' } : { cell: idx, side: 'n' };
+    return { cell: idx, side: 's' };
   }, [game]);
 
   // canvas workbench
@@ -127,32 +136,39 @@ export function Workbench({
       // the interaction layers; inert (and invisible) when the medium is 'off'.
       if (netRef.current !== 'off') drawNetworkOverlay(ctx, game, pv ? pv.st : game.st, netRef.current, t);
 
-      // ---- edge layer: draw existing edges + hover boundary target ----
+      // ---- edge layer: draw existing edges + hover boundary target (all four sides) ----
+      const strokeBoundary = (cell: number, side: EdgeSide) => {
+        const cp = game.cellLocal(cell);
+        ctx.beginPath();
+        if (side === 'e') { ctx.moveTo(cp.x + CELL / 2, cp.y - CELL / 2); ctx.lineTo(cp.x + CELL / 2, cp.y + CELL / 2); }
+        else if (side === 'w') { ctx.moveTo(cp.x - CELL / 2, cp.y - CELL / 2); ctx.lineTo(cp.x - CELL / 2, cp.y + CELL / 2); }
+        else if (side === 's') { ctx.moveTo(cp.x - CELL / 2, cp.y + CELL / 2); ctx.lineTo(cp.x + CELL / 2, cp.y + CELL / 2); }
+        else { ctx.moveTo(cp.x - CELL / 2, cp.y - CELL / 2); ctx.lineTo(cp.x + CELL / 2, cp.y - CELL / 2); }
+        ctx.stroke();
+      };
       if (em) {
         for (const e of game.edgeLayer) {
           const def = EDGE[e.id];
           if (!def) continue;
           const cp = game.cellLocal(e.cell);
-          if (e.side === 'e') {
-            ctx.beginPath(); ctx.moveTo(cp.x + CELL / 2, cp.y - CELL / 2); ctx.lineTo(cp.x + CELL / 2, cp.y + CELL / 2);
-          } else {
-            ctx.beginPath(); ctx.moveTo(cp.x - CELL / 2, cp.y + CELL / 2); ctx.lineTo(cp.x + CELL / 2, cp.y + CELL / 2);
-          }
-          ctx.strokeStyle = def.color; ctx.lineWidth = 0.55; ctx.globalAlpha = 0.9; ctx.stroke();
+          ctx.strokeStyle = def.color; ctx.lineWidth = def.kind === 'door' || def.kind === 'window' ? 1.6 : 0.55; ctx.globalAlpha = 0.95;
+          strokeBoundary(e.cell, e.side);
           ctx.fillStyle = def.color;
-          ctx.fillRect(e.side === 'e' ? cp.x + CELL / 2 - 0.6 : cp.x - 0.6, e.side === 's' ? cp.y + CELL / 2 - 0.6 : cp.y - 0.6, 1.2, 1.2);
+          const bx = e.side === 'e' ? cp.x + CELL / 2 : e.side === 'w' ? cp.x - CELL / 2 : cp.x;
+          const by = e.side === 's' ? cp.y + CELL / 2 : e.side === 'n' ? cp.y - CELL / 2 : cp.y;
+          ctx.fillRect(bx - 0.6, by - 0.6, 1.2, 1.2);
         }
         ctx.globalAlpha = 1;
         const hb = boundaryFromPoint(hv, hoverPtRef.current.x, hoverPtRef.current.y);
         if (hb) {
-          const cp = game.cellLocal(hb.cell);
           const taken = game.edgeLayer.some((e) => e.cell === hb.cell && e.side === hb.side);
-          if (hb.side === 'e') {
-            ctx.beginPath(); ctx.moveTo(cp.x + CELL / 2, cp.y - CELL / 2); ctx.lineTo(cp.x + CELL / 2, cp.y + CELL / 2);
-          } else {
-            ctx.beginPath(); ctx.moveTo(cp.x - CELL / 2, cp.y + CELL / 2); ctx.lineTo(cp.x + CELL / 2, cp.y + CELL / 2);
-          }
-          ctx.strokeStyle = taken ? '#f87171' : '#7fd1e8'; ctx.lineWidth = 1; ctx.setLineDash([5, 5]); ctx.stroke(); ctx.setLineDash([]);
+          const hull = isHullBoundary(hb.cell, hb.side);
+          const pickDef = edgePick ? EDGE[edgePick] : null;
+          const wantsHull = pickDef?.kind === 'door' || pickDef?.kind === 'window';
+          const wrong = !!pickDef && wantsHull !== hull;
+          ctx.strokeStyle = taken || wrong ? '#f87171' : '#7fd1e8'; ctx.lineWidth = 1; ctx.setLineDash([5, 5]);
+          strokeBoundary(hb.cell, hb.side);
+          ctx.setLineDash([]);
         }
       }
 
@@ -408,7 +424,7 @@ export function Workbench({
         const ok = game.placeEdge(edgePick, b.cell, b.side);
         setPlaceError(ok ? null : game.lastPlaceError ?? 'That edge cannot be placed there.');
       } else {
-        setPlaceError('Pick a wall, partition, doorway or railing from the edge list first.');
+        setPlaceError('Pick a door, window, wall, partition, doorway or railing from the edge list first.');
       }
       setSel(null); setSiteFocus(null); refresh(); return;
     }

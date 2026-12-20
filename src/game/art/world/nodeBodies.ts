@@ -15,35 +15,37 @@ const circle = (ctx: C, x: number, y: number, r: number, color: string) => { ctx
 // places the logical origin (ax, ay) at the object's base. Stamping at world
 // (x, y) puts the base at (x, y).
 
+// M0 scale: normal trees are 3–5H (24–40 px at s=1), hero trees 5–7.5H (40–60 px).
+// s comes from node spawn (0.75–1.25), so the base art is ~30–32 px (normal) and ~50 px (hero).
 export function drawTreeNode(ctx: C, x: number, y: number, s: number, c: string[], seedv: number) {
-  ctx.fillStyle = c[0]; ctx.fillRect(x - 1, y - 5 * s, 2, 5 * s + 1);
-  circle(ctx, x - 3 * s, y - 7 * s, 4 * s, c[1]); circle(ctx, x + 3 * s, y - 7 * s, 4 * s, c[1]);
-  circle(ctx, x, y - 10 * s, 5 * s, c[2]); circle(ctx, x - 1.5 * s, y - 11.5 * s, 2.2 * s, c[3]);
-  if (c[4] && seedv > 0.75) { circle(ctx, x + 2 * s, y - 8 * s, 0.9, c[4]); circle(ctx, x - 2 * s, y - 9 * s, 0.9, c[4]); }
+  ctx.fillStyle = c[0]; ctx.fillRect(x - 1.2 * s, y - 12 * s, 2.4 * s, 12 * s + 1);
+  circle(ctx, x - 6 * s, y - 16 * s, 7 * s, c[1]); circle(ctx, x + 6 * s, y - 16 * s, 7 * s, c[1]);
+  circle(ctx, x, y - 22 * s, 8 * s, c[2]); circle(ctx, x - 2.5 * s, y - 25 * s, 3.5 * s, c[3]);
+  if (c[4] && seedv > 0.75) { circle(ctx, x + 4 * s, y - 18 * s, 1.5, c[4]); circle(ctx, x - 3.5 * s, y - 20 * s, 1.5, c[4]); }
 }
 
 export function drawBigtreeBody(ctx: C, x: number, y: number, s: number, c: string[]) {
-  ctx.fillStyle = c[0]; ctx.fillRect(x - 2, y - 8 * s, 4, 8 * s + 1);
-  circle(ctx, x - 5 * s, y - 11 * s, 6 * s, c[1]); circle(ctx, x + 5 * s, y - 11 * s, 6 * s, c[1]);
-  circle(ctx, x, y - 15 * s, 7 * s, c[2]); circle(ctx, x - 2 * s, y - 17 * s, 3 * s, c[3]);
+  ctx.fillStyle = c[0]; ctx.fillRect(x - 2.4 * s, y - 19 * s, 4.8 * s, 19 * s + 1);
+  circle(ctx, x - 9 * s, y - 26 * s, 12 * s, c[1]); circle(ctx, x + 9 * s, y - 26 * s, 12 * s, c[1]);
+  circle(ctx, x, y - 37 * s, 15 * s, c[2]); circle(ctx, x - 4 * s, y - 42 * s, 5.5 * s, c[3]);
 }
 
 export function drawPineBody(ctx: C, x: number, y: number, s: number, c: string[]) {
-  ctx.fillStyle = c[0]; ctx.fillRect(x - 1, y - 3 * s, 2, 3 * s + 1);
+  ctx.fillStyle = c[0]; ctx.fillRect(x - 1.2 * s, y - 7 * s, 2.4 * s, 7 * s + 1);
   for (let i = 0; i < 3; i++) {
-    const w = (6 - i * 1.6) * s, yy = y - 3 * s - i * 4 * s;
+    const w = (10 - i * 2.6) * s, yy = y - 7 * s - i * 7 * s;
     ctx.fillStyle = i % 2 ? c[2] : c[1];
-    ctx.beginPath(); ctx.moveTo(x - w, yy); ctx.lineTo(x + w, yy); ctx.lineTo(x, yy - 6 * s); ctx.fill();
-    if (c[3]) { ctx.fillStyle = c[3]; ctx.fillRect(x - w * 0.5, yy - 1.2, w, 1); }
+    ctx.beginPath(); ctx.moveTo(x - w, yy); ctx.lineTo(x + w, yy); ctx.lineTo(x, yy - 11 * s); ctx.fill();
+    if (c[3]) { ctx.fillStyle = c[3]; ctx.fillRect(x - w * 0.5, yy - 1.8, w, 1.6); }
   }
 }
 
 export function drawDeadBody(ctx: C, x: number, y: number, s: number, c: string[], seedv: number) {
-  ctx.strokeStyle = c[0]; ctx.lineWidth = 1.6; ctx.lineCap = 'round';
-  ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x, y - 10 * s);
-  ctx.moveTo(x, y - 6 * s); ctx.lineTo(x - 4 * s, y - 9 * s);
-  ctx.moveTo(x, y - 8 * s); ctx.lineTo(x + 3.5 * s, y - 11 * s); ctx.stroke();
-  if (c[1] && seedv > 0.6) circle(ctx, x - 4 * s, y - 9.5 * s, 1.2, c[1]);
+  ctx.strokeStyle = c[0]; ctx.lineWidth = 1.8 * s; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x, y - 22 * s);
+  ctx.moveTo(x, y - 13 * s); ctx.lineTo(x - 8 * s, y - 19 * s);
+  ctx.moveTo(x, y - 17 * s); ctx.lineTo(x + 7 * s, y - 24 * s); ctx.stroke();
+  if (c[1] && seedv > 0.6) circle(ctx, x - 8 * s, y - 20 * s, 1.8, c[1]);
 }
 
 export function drawBushBody(ctx: C, x: number, y: number, s: number, c: string[]) {
@@ -126,23 +128,23 @@ export function nodeSpriteRequest(kind: string, s: number, seedv: number): NodeS
   switch (d?.shape) {
     case 'tree': return {
       key: `node:${kind}:${q}:${c?.[4] && seedv > 0.75 ? 'fruit' : 'plain'}`,
-      w: axis(15), h: axis(17), ax: axis(7.5), ay: axis(15.5),
+      w: axis(30), h: axis(34), ax: axis(15), ay: axis(32),
       draw: (ctx: C) => drawTreeNode(ctx, 0, 0, s, c!, seedv),
       variant: c?.[4] && seedv > 0.75 ? 'fruit' : 'plain', mask: true,
     };
     case 'bigtree': return {
       key: `node:${kind}:${q}:`,
-      w: axis(23), h: axis(24), ax: axis(11.5), ay: axis(22.5),
+      w: axis(44), h: axis(54), ax: axis(22), ay: axis(52),
       draw: (ctx: C) => drawBigtreeBody(ctx, 0, 0, s, c!), variant: '', mask: true,
     };
     case 'pine': return {
       key: `node:${kind}:${q}:`,
-      w: axis(13), h: axis(19), ax: axis(6.5), ay: axis(17.5),
+      w: axis(20), h: axis(34), ax: axis(10), ay: axis(32),
       draw: (ctx: C) => drawPineBody(ctx, 0, 0, s, c!), variant: '', mask: true,
     };
     case 'dead': return {
       key: `node:${kind}:${q}:${c?.[1] && seedv > 0.6 ? 'berry' : 'plain'}`,
-      w: axis(13), h: axis(15), ax: axis(6.5), ay: axis(13.5),
+      w: axis(22), h: axis(28), ax: axis(11), ay: axis(26),
       draw: (ctx: C) => drawDeadBody(ctx, 0, 0, s, c!, seedv),
       variant: c?.[1] && seedv > 0.6 ? 'berry' : 'plain', mask: true,
     };

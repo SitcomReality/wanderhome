@@ -1,6 +1,7 @@
 // Completion flourish: the once-per-run "network live" celebration when a network closes.
 // The title preview never celebrates or records a network (guarded on g.legacyOn).
 import type { Game } from '../../../engine';
+import { GRID_MAX_W } from '../../../../content/index';
 import { sfx } from '../../../sfx';
 import type { NetComponent, NetMedia, NetworkSummary, NetworkTopology } from './topology';
 import { layoutOf } from './partState';
@@ -13,7 +14,8 @@ function celebrate(g: Game, comp: NetComponent, media: NetMedia): void {
   sfx('zap', 0.55);
   sfx('pop', 1.1);
   g.flourishT = 2.6;
-  g.flourishCells = comp.anchors.slice().sort((a, b) => (a % 7) - (b % 7) || a - b);
+  // Lamp wake order runs left-to-right across the deck (stride = GRID_MAX_W).
+  g.flourishCells = comp.anchors.slice().sort((a, b) => (a % GRID_MAX_W) - (b % GRID_MAX_W) || a - b);
   const layout = layoutOf(g);
   for (const idx of comp.anchors.slice(0, 6)) {
     const p = layout.anchorByIdx.get(idx);

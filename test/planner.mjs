@@ -11,7 +11,7 @@ export default async function ({ page, assert, screenshot, log }) {
   await page.evaluate("[...document.querySelectorAll('button')].find(b => b.textContent.includes('Workshop'))?.click()");
   await page.waitFor("document.body.innerText.toLowerCase().includes('chassis')");
   await page.evaluate("[...document.querySelectorAll('button')].find(b => b.textContent.trim() === 'Chassis')?.click()");
-  await page.waitFor("document.body.innerText.includes('Max 7×5')");
+  await page.waitFor("document.body.innerText.includes('Max 14×10')");
   await page.evaluate("[...document.querySelectorAll('button')].find(b => b.textContent.trim() === '🎯 Plan')?.click()");
   await page.waitFor("document.body.innerText.includes('🎯 Planned')");
   await page.evaluate("[...document.querySelectorAll('button')].find(b => b.textContent.trim() === '✕')?.click()");

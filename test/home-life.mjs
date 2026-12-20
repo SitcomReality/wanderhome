@@ -35,12 +35,12 @@ export default async function ({ page, assert, screenshot, log }) {
       g.update(0.2); // picks the window (first authored spot) and starts walking there
       g.av.lx = g.av.tx; g.av.ly = g.av.ty;
       g.update(0.1); // arrives and settles
-      const winIdx = g.grid.findIndex((id, i) => id === 'window' && i % 7 < g.gridW && Math.floor(i / 7) < g.gridH);
-      const p = winIdx >= 0 ? g.cellLocal(winIdx) : null;
+      const winEdge = g.edgeLayer.find((e) => e.id === 'window');
+      const p = winEdge ? g.cellLocal(winEdge.cell) : null;
       return {
         vignette: g.av.vignette, sitting: g.av.sitting, idleSit: g.av.idleSit,
         atWindow: !!p && Math.abs(g.av.lx - p.x) < 1 && Math.abs(g.av.ly - p.y) < 1,
-        hasWindow: winIdx >= 0,
+        hasWindow: !!winEdge,
       };
     } finally { Math.random = orig; }
   })()`);
@@ -84,7 +84,7 @@ export default async function ({ page, assert, screenshot, log }) {
   // No authored furniture -> graceful fallback to an ordinary cell with no mood.
   const fallback = await page.evaluate(`(() => {
     const g = window.__wanderhaus;
-    g.grid.fill(null); g.grid[g.cellIndex(2, 0)] = 'cockpit'; g.computeStats();
+    g.grid.fill(null); g.edgeLayer = []; g.grid[g.cellIndex(2, 0)] = 'cockpit'; g.gridRot = {}; g.gridFrom = {}; g.computeStats();
     const orig = Math.random;
     try {
       Math.random = () => 0;

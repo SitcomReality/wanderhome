@@ -1,8 +1,20 @@
 // Biscuit, the Homeport cat. Small, opinionated, and usually asleep somewhere inconvenient.
 import type { TownCat } from '../../core/types';
 import { C, TAU, drawShadow } from '../primitives';
+import { SCALE } from '../palette';
 
 export function drawCat(ctx: C, c: TownCat, t: number) {
+  // M0: the cat is ~0.5H (4 world px). The local cat art is ~9 px tall at its tallest,
+  // so draw the whole pose at a uniform scale around the feet.
+  ctx.save();
+  ctx.translate(c.x, c.y);
+  ctx.scale(SCALE.catHeight / 8, SCALE.catHeight / 8);
+  drawCatLocal(ctx, { ...c, x: 0, y: 0 } as TownCat, t);
+  ctx.restore();
+}
+
+/** Original world-cat pose art at local origin (0,0) = the cat's feet. */
+function drawCatLocal(ctx: C, c: TownCat, t: number) {
   const moving = c.state === 'wander' || c.state === 'follow' || c.state === 'startle';
   const bob = moving ? Math.abs(Math.sin(c.walk * 7)) * 0.6 : 0;
   const x = c.x, y = c.y - bob;

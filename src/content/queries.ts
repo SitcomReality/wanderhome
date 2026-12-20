@@ -2,7 +2,7 @@
 import { hash2 } from '../game/world/noise';
 import { BIOME_TAGS } from './world/biomes';
 import { CAT_INFO } from './vehicle/parts';
-import { BIOME, GROUND, LOCO, MOD, PartRef, RES_INFO, RES_LIST, rebuild } from './registry';
+import { BIOME, FRAME, GROUND, GRID_MAX_H, GRID_MAX_W, LOCO, MOD, PartRef, RES_INFO, RES_LIST, STARTER_TILES, rebuild } from './registry';
 import { BiomeDef, BuffDef, Cost, ModuleDef, SiteKind, Where } from './types';
 
 // ------------------------------------------------------------ helpers
@@ -37,13 +37,36 @@ export const BUFF_LABEL: Record<string, string> = { speed: 'speed', yield: 'harv
 
 export function describeBuff(b: BuffDef) { return `×${b.mult} ${BUFF_LABEL[b.stat] ?? b.stat}`; }
 
+/**
+ * Maximum deck size (tiles) the current frame can carry. Frames are the "support" limit:
+ * the envelope is 14×10, but a light frame caps growth earlier. The starter timber frame
+ * supports the full envelope so 14×10 is reachable.
+ */
+export function frameSupport(frameId: string): number {
+  return FRAME[frameId]?.support ?? GRID_MAX_W * GRID_MAX_H;
+}
+
+/** Can the house grow one column/row (or the rear alcove) without exceeding the envelope or frame support? */
+export function canExpand(g: { gridW: number; gridH: number; frame: string }, dir: 'w' | 'h' | 'alcove'): boolean {
+  if (dir === 'w' && g.gridW >= GRID_MAX_W) return false;
+  if (dir === 'h' && g.gridH >= GRID_MAX_H) return false;
+  const nextW = g.gridW + (dir === 'w' || dir === 'alcove' ? 1 : 0);
+  const nextH = g.gridH + (dir === 'h' ? 1 : 0);
+  return nextW * nextH <= frameSupport(g.frame);
+}
+
+/**
+ * Growth cost for the current deck. The curve is anchored to the 6×4 starter: the first
+ * expansion from 24 tiles uses the old first-expansion price (n = 6), and reaching the
+ * 14×10 envelope (140 tiles) costs roughly what the old 7×5 maximum did (n = 35).
+ */
 export function expandCost(w: number, h: number): Cost {
-  const n = w * h;
-  const c: Cost = { coins: Math.round(40 * Math.pow(1.35, n - 6)), wood: 10 + n * 3, stone: 10 + n * 4 };
-  if (n >= 10) c.iron = (n - 8) * 3;
-  if (n >= 18) c.metal = (n - 16) * 2;
-  // Early rooms (and the first alcove at n = 6) stay raw-material affordable; later growth
-  // also asks for refined goods from the workshop machines (loom, tinker, kiln).
+  const n = 6 + Math.max(0, w * h - STARTER_TILES) / 4;
+  const c: Cost = { coins: Math.round(40 * Math.pow(1.35, n - 6)), wood: Math.round(10 + n * 3), stone: Math.round(10 + n * 4) };
+  if (n >= 10) c.iron = Math.round((n - 8) * 3);
+  if (n >= 18) c.metal = Math.round((n - 16) * 2);
+  // Early rooms (and the first alcove from the 6×4 starter, n = 6) stay raw-material
+  // affordable; later growth also asks for refined goods from the workshop machines.
   if (n >= 8) c.rope = Math.ceil((n - 6) / 2);
   if (n >= 12) c.gears = Math.max(1, Math.floor((n - 10) / 2));
   if (n >= 16) c.glass = Math.max(1, Math.floor((n - 14) / 2));
@@ -59,7 +82,7 @@ export function partSite(def: ModuleDef): SiteKind {
 
 /**
  * Building a rear alcove is a lighter job than a full expansion: the same growth curve as
- * expandCost scaled down, tuned so the first one (3×2 → 4×2, n = 6) costs {coins 30, wood 20,
+ * expandCost scaled down, tuned so the first one (6×4 → 7×4, n = 6) costs {coins 30, wood 20,
  * stone 20} — reachable around a first ordinary town visit.
  */
 export function alcoveCost(w: number, h: number): Cost {
