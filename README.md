@@ -30,7 +30,7 @@ npm run build
 
 - `src/game/` — simulation: driving, navigation, harvest, weapons, critters, towns, exploration, work orders, the parts locker, workshop, offline, persistence.
 - `src/game/family/` — the persistent layer: generations, Legacy Sparks, Scrapbook, postcards, milestones, visitors, coffee, family shelf.
-- `src/content/` — all game data (27 biomes, 15 critters, 22 landmarks, 41 nodes, 77 modules, 9 locomotion types, 6 frames, procedural settlement residents). See `src/content/MODDING.md`.
+- `src/content/` — all game data (27 biomes, 15 critters, 22 landmarks, 41 nodes, 79 modules, 9 locomotion types, 6 frames, procedural settlement residents). See `src/content/MODDING.md`.
 - `src/components/` — React UI: HUD, workshop and cutaway workbench, town/journal, family, settings, command palette, title/offline screens.
 - `docs/architecture.md` — code map, runtime lifecycle and invariants.
 
@@ -44,7 +44,7 @@ The user-facing name is **Wanderhome**, but the localStorage keys and exported s
 - `wanderhaus-meta-v1`
 - export bundle `format: "wanderhaus"`
 
-The run format is at version 9. The keys and export format stay stable so the current save and export files keep working. Old run-save versions are not a compatibility target; see [`docs/saves.md`](docs/saves.md).
+The run format is at version 13. The keys and export format stay stable so the current save and export files keep working. Old run-save versions are not a compatibility target — pre-rework (pre-v13) saves are backed up and replaced with a fresh starter; see [`docs/saves.md`](docs/saves.md).
 
 ## Tests
 
@@ -70,7 +70,7 @@ Detailed docs live in [`docs/`](docs/):
 - [`docs/testing.md`](docs/testing.md) — build, harness, scenario tests
 - [`docs/saves.md`](docs/saves.md) — save format, version, offline time
 - [`docs/gameplay.md`](docs/gameplay.md) — systems and design rules
-- [`docs/home-rework/README.md`](docs/home-rework/README.md) — the planned home rework (not yet implemented)
+- [`docs/home-rework/README.md`](docs/home-rework/README.md) — the home rework: G0 approved (2026-12-20), M0 scale foundation implemented (2026-12-21), M1–M7 pending
 
 Historical notes: [`docs/performance-ui-review.md`](docs/performance-ui-review.md) and [`docs/art-biomes-scale.md`](docs/art-biomes-scale.md).
 

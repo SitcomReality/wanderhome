@@ -1,8 +1,10 @@
 # Architecture
 
-> **Current state vs. planned rework.** This file describes the code as it exists today.
-> The next major redesign — scale, tile grid, Workshop, hull, rooms, routes, and interface —
-> is in [home-rework/README.md](home-rework/README.md). Where they differ, this file is the
+> **Current state vs. planned rework.** This file describes the code as it exists today,
+> including the implemented M0 scale foundation: the person-scale world, the 6×4 starter
+> growing to a 14×10 envelope, explicit footprints, and hull-edge doors and windows. The
+> remaining home rework (rooms, routes, interface; M1–M7) is planned in
+> [home-rework/README.md](home-rework/README.md). Where they differ, this file is the
 > current behavior, not the target.
 
 Wanderhome is a React shell around a mutable simulation. `Game` owns all run state; focused
@@ -66,13 +68,21 @@ world. The vehicle draws a continuous deck, footprint-aware parts, driver/cat an
 items in internal world-base-Y order, then a closed exterior shell/roof; `roofMode` and
 parked/moving/zoom state choose the closed caravan or cutaway reading. Vehicle fitting is
 physical: `grid` stores a part only at its anchor, `gridRot` its quarter-turn, and
-footprints/coverage/occupancy/walkability are derived in `sim/vehicle/layout.ts`. Interior
-boundary items live in `edgeLayer` and can block crossing while leaving the cell usable.
-Placement validates that the driver, helm and at least one door stay connected, returns
+footprints/coverage/occupancy/walkability are derived in `sim/vehicle/layout.ts` (every
+module declares an explicit object-derived footprint; the padded grid is 14×10 with stride
+`y * GRID_MAX_W + x` and a fresh run is 6×4). Boundary items live in `edgeLayer` as
+`{ id, cell, side }` placements: interior walls/partitions/doorways/railings mount interior
+boundaries (canonical west cell + `'e'`, north cell + `'s'`), while doors and windows are
+hull-edge items on the rim and are not floor modules. Doors are the only access point —
+`checkAccess` requires a walkable door cell connected to the helm, the last-door guard lives
+in `removeEdge`, `doorGate` exits through the door's actual side, and the auto-enter radius
+is hull-relative — and edge windows feed the window seat, cat sunspot and inhabitant
+narrative. Placement validates that the driver, helm and at least one door stay connected, returns
 conflicting saved footprints to the locker on load, and relocates a driver whose cell
 becomes solid. The driver and cat are stateful agents: `layoutRev` invalidates the fine
 `nav.ts` grid and driver A* paths; the driver walks to content-defined stations
-(`sim/vehicle/stations.ts`) and to the helm whenever the house is steering, and enters/exits
+(`sim/vehicle/stations.ts`, which also synthesizes stations for hull-edge doors/windows) and
+to the helm whenever the house is steering, and enters/exits
 only through the door. The cat (`sim/cat.ts`, identity from `meta.cat`) uses the coarse deck
 graph plus jump arcs onto scored perches; its transient position/state is not saved. A
 blocked driver route sets `lastPlaceError` (shown in the Workshop) and logs a readable line;
@@ -88,7 +98,7 @@ compatible facing ports across cell boundaries, and wire/pipe/duct conduits) and
 per-part status/factors. Power keeps a helm reserve first, then allocates shields, weapons,
 tools, processors and comfort in priority order, returning surplus to traction; heat and
 fuel throttle proportionally. Fuel buffers live in `Game.mediaBuffers` and persist in the
-run save (now v12); topology and throttle state re-derive on load. Stored fuel can be built by a
+run save (v13); topology and throttle state re-derive on load. Stored fuel can be built by a
 connected distiller, held by a tank, and burned by a connected combustion engine; an
 unconnected network-aware consumer keeps working at its standalone baseline. A once-only
 completion flourish is guarded by `Game.networkSeen` (persisted) and never runs on the title
@@ -100,12 +110,19 @@ M6 progression adds **fabrication** and a **dressing** layer. `craftPart` in
 `sim/vehicle/workshop.ts` consumes a content `recipe` (default: the part's normal cost) into
 the locker when the blueprint is known, or an always-available `fallbackRecipe` for critical
 machines when the blueprint is missing; it never teaches a blueprint and never fits the part.
-Growth cost formulas in `content/queries.ts` keep the first alcove raw-material affordable
-and add refined rope/gears/glass to later tiles; `Workshop.expand`/`expandAlcove` set a short
+Growth is anchored to the 6×4 starter: `expandCost`/`alcoveCost` in `content/queries.ts`
+rebase the curve to the starter's 24 tiles (the first expansion from 6×4 costs the old
+first-expansion price, and 14×10 costs about what the old 7×5 maximum did) and add refined
+rope/gears/glass to later tiles. Each frame declares a tile `support` cap
+(`frameSupport`/`canExpand`); growth and `buildFrame` refuse with a readable
+`lastPlaceError` when the frame cannot carry the next tiles, and frame `wpc` weights are
+scaled so the larger starter's weight/speed stays near the old feel. An alcove adds a
+rear-hull window edge rather than a floor window, and rear-hull door/window edges move to
+the new hull when the deck grows. `Workshop.expand`/`expandAlcove` set a short
 transient `expandFxT` staging effect (bolts, plating, dust) and shift the dressing layer with
 the rest of the deck. `Game.dressing` is an independent list of `{ id, cell, slot }` quarter
 props (slot 0–3 in a 2×2 grid per cell) with no effect on stats, occupancy or pathing; it is
-saved (v12), validated/deduped on load, rendered in the world Y-sort, and placed/removed in
+saved (v13), validated/deduped on load, rendered in the world Y-sort, and placed/removed in
 the Workshop's Dress mode. The vehicle also has a small visual-only lean into turns and a
 frame-dependent suspension wobble; it never changes handling.
 
@@ -146,7 +163,8 @@ src/
       mobs.ts                 critters
       landmarks.ts            points of interest and rewards
     vehicle/                  vehicle data
-      edges.ts                boundary edge items (walls, partitions, railings, doorways)
+      edges.ts                boundary edge items: interior walls/partitions/doorways/railings
+                              and hull-mounted doors/windows
       locomotion.ts           wheels/legs/fins per-ground speed
       frames.ts               chassis floors
       parts/                  vehicle modules, one file per category
@@ -263,24 +281,28 @@ src/
     screens/                  TitleScreen.tsx, OfflineReport.tsx
   utils/cn.ts               className merge helper
 test/                       browser scenarios; see docs/testing.md
+  m0-grid.mjs               M0 acceptance: 6×4 starter, 14×10 envelope, footprints, hull
+                            edges, last-door guard, frame support, v13 round-trip, door exit
+  m0-scale.mjs              M0 acceptance: SCALE contract, measured houses/watch/trees,
+                            6×4 and 14×10 captures
   firsts.mjs                first-postcard toast
   planner.mjs               plans, HUD goal bar, collection limits
   park.mjs                  manual waypoint and park/resume
   settlements.mjs           residents, moving day, town growth and tiers
-  settlement-save.mjs       legacy save migration and mover/offer round-trip
+  settlement-save.mjs       v13 settlement round-trip; pre-v13 (v12) save backed up, fresh starter
   settlements-visual.mjs    settlement visual captures
   workorder.mjs             docked work orders, stale fits and plan replacement
   palette.mjs               command palette
   locker.mjs                locker, finished parts and save round-trip
-  journal.mjs               journal filters/sort/group/pin-hide, intel and panel prefs
-  home.mjs                  site kinds, furnished starter and rear alcove
+  journal.mjs               journal filters/sort/group/pin-hide, intel and panel prefs (v13)
+  home.mjs                  6×4 starter, site kinds, rear alcove with rear-hull window
   home-life.mjs             cutaway driver vignettes
-  home-physics.mjs          footprints, walls/door, driver path, cat perch/jump (M3/M4 notes)
+  home-physics.mjs          footprints, walls/door, driver path, cat perch/jump, v13 save
   inhabitants.mjs           M4 driver collision/helm/door, cat walk+jump/perch loss, narrative
-  factory-network.mjs       M5 auto-coupling/conduits, power priority, heat/fuel chains, offline, save
-  factory-progression.mjs   M6 crafting/fallbacks, refined growth, dressing, Workshop UI, save v12
+  factory-network.mjs       M5 auto-coupling/conduits, power priority, heat/fuel chains, offline, v13 save
+  factory-progression.mjs   M6 crafting/fallbacks, refined growth, dressing, Workshop UI, v13 save
   parts.mjs                 workshop catalogue search, recents and site-aware fitting
-  world-life.mjs            town variety, celebration/reputation and journey strip
+  world-life.mjs            town variety, celebration/reputation and journey strip (v13)
   world-health.mjs          terrain/town/road/errand/mover regressions
 ```
 
@@ -312,6 +334,10 @@ shared state or create cycles.
   locomotion/frame ids, pins, rumours, journey entries and known blueprints reference content
   ids. Old save versions are not a compatibility target; if you rename or remove an id and
   choose to keep a current save, map that save's ids in `applySave()`.
+- **The deck is a padded 14×10 grid; doors and windows are hull-edge items.** The grid
+  keeps stride `y * GRID_MAX_W + x` and every module has an explicit footprint; edge doors
+  and windows live in `edgeLayer` with hull mounts and never in `MOD`/`known`/the locker.
+  A home always keeps at least one door edge.
 - **One offline path.** Away time is credited only by `applyOfflineProgress`, which tracks
   `game.offlineClock` so a span cannot be credited twice. See [saves.md](saves.md).
 - **Preview is inert.** Family events (discoveries, postcards, milestones, visitors) only run

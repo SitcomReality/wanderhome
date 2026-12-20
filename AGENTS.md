@@ -13,7 +13,8 @@ This file is the entry point. Keep it short; details live in [`docs/`](docs/).
   `render/` and `art/`, worldgen in `world/`, persistent meta in `family/`.
 - `src/content/` — all game data as typed lists; add content here, not in the engine.
 - `src/components/` — React UI. `src/app/` — boot, game loop, session keeper, hotkeys.
-- `docs/` — architecture, conventions, testing, saves, gameplay, and the planned home rework.
+- `docs/` — architecture, conventions, testing, saves, gameplay, and the home rework
+  (G0 approved; M0 scale foundation implemented; M1–M7 pending).
 
 ## Commands
 
@@ -37,14 +38,14 @@ node ../webgame-tools/bin/webgame-harness.mjs run --scenario test/firsts.mjs
 | Type-check, build, browser smoke tests | [docs/testing.md](docs/testing.md) |
 | Save shape, version, offline time | [docs/saves.md](docs/saves.md) |
 | Game systems and design rules | [docs/gameplay.md](docs/gameplay.md) |
-| Planned home rework (not yet implemented) | [docs/home-rework/README.md](docs/home-rework/README.md) |
+| Home rework status (G0 approved; M0 implemented; M1–M7 pending) | [docs/home-rework/README.md](docs/home-rework/README.md) |
 | Adding or editing game content | [src/content/MODDING.md](src/content/MODDING.md) |
 
 ## Non-negotiables
 
 - **Current saves round-trip; old versions do not have to.** Keep the `wanderhaus-*`
   localStorage keys and the `format: "wanderhaus"` export format so the current save and
-  export files keep working. The run format is version 12. Old save versions are not a
+  export files keep working. The run format is version 13. Old save versions are not a
   compatibility target: do not spend complexity on migrations solely to keep them loading.
   See [docs/saves.md](docs/saves.md).
 - **The build stays self-contained.** `dist/index.html` must not load anything over the

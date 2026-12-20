@@ -67,7 +67,7 @@ function settlementAnchors(g: Game, t: Town, center: SettlementPoint, radius: nu
 }
 
 /** Place houses in an organic cluster around an anchor point. */
-function clusterHouses(g: Game, anchor: SettlementPoint, count: number, r: (n: number) => number, spread: number): SettlementHouse[] {
+function clusterHouses(g: Game, anchor: SettlementPoint, count: number, r: (n: number) => number, spread: number, avoid: SettlementPoint[] = []): SettlementHouse[] {
   const houses: SettlementHouse[] = [];
   const placed: SettlementPoint[] = [];
   for (let i = 0; i < count && i < 60; i++) {
@@ -75,7 +75,8 @@ function clusterHouses(g: Game, anchor: SettlementPoint, count: number, r: (n: n
     const rad = (r(200 + i) * 0.5 + 0.25) * spread;
     const p = { x: anchor.x + Math.cos(a) * rad, y: anchor.y + Math.sin(a) * rad };
     if (!landAt(g, p.x, p.y)) continue;
-    if (placed.some((q) => Math.hypot(q.x - p.x, q.y - p.y) < 26)) continue;
+    if (placed.some((q) => Math.hypot(q.x - p.x, q.y - p.y) < 38)) continue;
+    if (avoid.some((q) => Math.hypot(q.x - p.x, q.y - p.y) < 34)) continue;
     houses.push({ x: p.x, y: p.y, door: { x: p.x, y: p.y + 4 }, seed: r(300 + i) });
     placed.push(p);
   }
@@ -153,13 +154,13 @@ function planHamlet(g: Game, t: Town, center: SettlementPoint, radius: number, p
   const { well, workshop, green, watch, gate, field, wild } = settlementAnchors(g, t, center, radius, r);
   const hamletTarget = t.key === 'home' ? t.pop : 2 + Math.floor(r(10) * 3);
   // M0: cottages are 20–28 px wide, so a hamlet clearing needs room for 2–6 of them.
-  const houses = clusterHouses(g, well, hamletTarget, r, Math.max(plaza * 1.8, radius * 0.45));
+  const houses = clusterHouses(g, well, hamletTarget, r, Math.max(plaza * 1.8, radius * 0.45), [workshop, green, watch]);
   const placed: SettlementPoint[] = [];
   for (const h of houses) placed.push({ x: h.x, y: h.y });
-  placed.push(well, workshop);
+  placed.push(well, workshop, green, watch, gate);
   if (houses.length < hamletTarget) {
     fillRemainingHouses(g, houses, placed, hamletTarget, well, r, {
-      limit: radius * 0.68, minRadius: 4, startSpacing: 24, passes: 4, attemptsPerPass: 120,
+      limit: radius * 0.7, minRadius: 4, startSpacing: 34, passes: 4, attemptsPerPass: 120,
     });
   }
   if (houses.length === 0) {
@@ -188,7 +189,8 @@ function planVillage(g: Game, t: Town, center: SettlementPoint, radius: number, 
   const spine = catmullRom([center, at(a0, R * 0.5), at(a0 + 1.2, R * 0.85), at(a0 + 2.4, R)], 8);
   const houseTarget = t.key === 'home' ? t.pop : 4 + Math.floor(r(10) * 3);
   const houses: SettlementHouse[] = [];
-  const placed: SettlementPoint[] = [];
+  // Anchor buildings count as occupied for house spacing (no house under the workshop/well/watch).
+  const placed: SettlementPoint[] = [well, workshop, green, watch, gate];
   const perSide = Math.ceil(houseTarget / 2);
   for (let s = 0; s < 2 && houses.length < houseTarget; s++) {
     const side = s === 0 ? -1 : 1;
@@ -197,17 +199,16 @@ function planVillage(g: Game, t: Town, center: SettlementPoint, radius: number, 
       const base = spine[idx];
       const nxt = spine[Math.min(idx + 1, spine.length - 1)];
       const ang = Math.atan2(nxt.y - base.y, nxt.x - base.x);
-      const p = { x: base.x + side * Math.cos(ang + Math.PI / 2) * 22, y: base.y + side * Math.sin(ang + Math.PI / 2) * 22 + (r(400 + i) - 0.5) * 6 };
+      const p = { x: base.x + side * Math.cos(ang + Math.PI / 2) * 26, y: base.y + side * Math.sin(ang + Math.PI / 2) * 26 + (r(400 + i) - 0.5) * 6 };
       if (!landAt(g, p.x, p.y)) continue;
-      if (placed.some((q) => Math.hypot(q.x - p.x, q.y - p.y) < 28)) continue;
+      if (placed.some((q) => Math.hypot(q.x - p.x, q.y - p.y) < 42)) continue;
       houses.push({ x: p.x, y: p.y, door: { x: p.x - side * Math.cos(ang + Math.PI / 2) * 6, y: p.y - side * Math.sin(ang + Math.PI / 2) * 6 }, seed: r(500 + s * 100 + i) });
       placed.push(p);
     }
   }
-  placed.push(well, workshop);
   if (houses.length < houseTarget) {
     fillRemainingHouses(g, houses, placed, houseTarget, center, r, {
-      limit: R * 0.9, minRadius: 26, startSpacing: 26, passes: 4, attemptsPerPass: 120,
+      limit: R * 0.95, minRadius: 30, startSpacing: 42, passes: 4, attemptsPerPass: 120,
       biasAngle: a0, laneOffset: 16,
     });
   }
@@ -235,7 +236,7 @@ function planTown(g: Game, t: Town, center: SettlementPoint, radius: number, pla
   // A paved market square at the centre with 2-3 winding lanes leading out.
   const houseTarget = t.key === 'home' ? t.pop : t.pop + 3;
   const houses: SettlementHouse[] = [];
-  const placed: SettlementPoint[] = [];
+  const placed: SettlementPoint[] = [center, well, workshop, green, watch, gate];
   // Cottages cluster in blocks around the square.
   for (let i = 0; i < houseTarget && i < 60; i++) {
     const a = r(100 + i) * Math.PI * 2;
@@ -243,14 +244,13 @@ function planTown(g: Game, t: Town, center: SettlementPoint, radius: number, pla
     const p = { x: center.x + Math.cos(a) * rad, y: center.y + Math.sin(a) * rad };
     if (!landAt(g, p.x, p.y)) continue;
     if (Math.hypot(p.x - center.x, p.y - center.y) < plaza * 0.55) continue; // keep the square clear
-    if (placed.some((q) => Math.hypot(q.x - p.x, q.y - p.y) < 28)) continue;
+    if (placed.some((q) => Math.hypot(q.x - p.x, q.y - p.y) < 40)) continue;
     houses.push({ x: p.x, y: p.y, door: { x: p.x, y: p.y + 4 }, seed: r(300 + i) });
     placed.push(p);
   }
-  placed.push(center, well);
   if (houses.length < houseTarget) {
     fillRemainingHouses(g, houses, placed, houseTarget, center, r, {
-      limit: radius * 0.48, minRadius: plaza * 0.6, startSpacing: 26, passes: 4, attemptsPerPass: 120,
+      limit: radius * 0.48, minRadius: plaza * 0.6, startSpacing: 40, passes: 4, attemptsPerPass: 120,
     });
   }
   if (houses.length === 0) {
@@ -278,14 +278,14 @@ function planCity(g: Game, t: Town, center: SettlementPoint, radius: number, pla
   // Dense district around a central market plaza, plus a caravan apron outside the gate.
   const houseTarget = t.key === 'home' ? t.pop : t.pop + Math.ceil(t.pop * 0.45);
   const houses: SettlementHouse[] = [];
-  const placed: SettlementPoint[] = [];
+  const placed: SettlementPoint[] = [center, well, workshop, green, watch, gate];
   for (let i = 0; i < houseTarget && i < 90; i++) {
     const a = r(100 + i) * Math.PI * 2;
     const rad = (0.48 + r(200 + i) * 0.42) * R;
     const p = { x: center.x + Math.cos(a) * rad, y: center.y + Math.sin(a) * rad };
     if (!landAt(g, p.x, p.y)) continue;
     if (Math.hypot(p.x - center.x, p.y - center.y) < plaza * 0.6) continue; // keep the plaza clear
-    if (placed.some((q) => Math.hypot(q.x - p.x, q.y - p.y) < 28)) continue;
+    if (placed.some((q) => Math.hypot(q.x - p.x, q.y - p.y) < 40)) continue;
     houses.push({ x: p.x, y: p.y, door: { x: p.x, y: p.y + 4 }, seed: r(300 + i) });
     placed.push(p);
   }

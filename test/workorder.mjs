@@ -11,7 +11,7 @@ export default async function ({ page, assert, screenshot, log }) {
   await page.evaluate('globalThis.__wanderhausNoSave = true');
   await page.evaluate('localStorage.removeItem("wanderhaus-save-v1");');
   const href = await page.evaluate('location.href');
-  await page.goto(href.split('?')[0] + '?debug=1');
+  await page.goto(href.split('?')[0] + '?debug=1&seed=mossy-teapot-42');
   await page.waitFor('window.__APP_READY__ === true');
   await page.evaluate("[...document.querySelectorAll('button')].find(b => b.textContent.includes('Begin'))?.click()");
   await page.pause(500);
@@ -45,16 +45,18 @@ export default async function ({ page, assert, screenshot, log }) {
   assert.ok(setup.stock.length > 0, 'Homeport should stock blueprints');
   assert.ok(setup.sites.length > 0, 'there should be a free fitting site');
 
-  const site = setup.sites[0];
-  // Cheap module part that quotes at the chosen site and is known/affordable.
-  const part = await page.evaluate(`(() => {
+  // Pick a stocked module blueprint and a site whose whole footprint fits it.
+  const choice = await page.evaluate(`(() => {
     const g = window.__wanderhaus;
     for (const id of ${JSON.stringify(setup.stock)}) {
-      if (g.known.includes(id) && g.quoteWorkOrder(id, ${site})) return id;
+      if (!g.known.includes(id)) continue;
+      for (let i = 0; i < g.grid.length; i++) if (g.validSite(i) && g.quoteWorkOrder(id, i)) return { id, site: i };
     }
     return null;
   })()`);
-  assert.ok(part, 'found a stocked module blueprint that fits at the chosen site');
+  assert.ok(choice, 'found a stocked module blueprint that fits at an available site');
+  const part = choice.id;
+  const site = choice.site;
 
   // Open the town panel and enter the work order for `part` at `site`. Retry if the
   // docking race makes the first open read as the journal instead of the town.
@@ -110,18 +112,21 @@ export default async function ({ page, assert, screenshot, log }) {
   log('(a) stale fit leaves coins, resources, grid and plan unchanged');
 
   // ---- (b) plan replacement blocked until confirmation; confirmed fit clears old plan ----
-  const otherPart = await sim(`(() => {
+  const other = await sim(`(() => {
     const g = window.__wanderhaus;
-    for (const id of ${JSON.stringify(setup.stock)}) {
-      if (id !== ${JSON.stringify(part)} && g.known.includes(id) && g.quoteWorkOrder(id, ${site})) return id;
+    for (const id of g.known) {
+      if (id === ${JSON.stringify(part)} || !g.quoteWorkOrder(id, ${site})) continue;
+      for (let i = 0; i < g.grid.length; i++) {
+        if (i !== ${site} && g.validSite(i) && g.quoteWorkOrder(id, i)) return { id, site: i };
+      }
     }
     return null;
   })()`);
-  assert.ok(otherPart, 'found a second stocked module blueprint');
+  assert.ok(other, 'found a second known module blueprint that fits a site');
+  const otherPart = other.id;
   await sim(`(() => {
     const g = window.__wanderhaus;
-    const sites = [...Array(g.grid.length).keys()].filter(i => g.validSite(i) && i !== ${site});
-    g.planGoal('module', ${JSON.stringify(otherPart)}, sites[0]);
+    g.planGoal('module', ${JSON.stringify(otherPart)}, ${other.site});
   })()`);
   let goalB = await sim('window.__wanderhaus.goal');
   assert.ok(goalB && goalB.id === otherPart, '(b) a different plan is active first');

@@ -27,7 +27,9 @@ export default async function ({ page, assert, screenshot, log }) {
   await page.evaluate(`(() => {
     const g = window.__wanderhaus;
     const t = g.world.homeTown;
-    g.v.x = t.x - 30; g.v.y = t.y + 20; g.v.angle = 0; g.cam.x = t.x; g.cam.y = t.y - 10; g.cam.zoom = 3;
+    // Keep the home at its spawn (outside the town) so the town capture is unobstructed.
+    g.v.x = g.homeX; g.v.y = g.homeY; g.v.angle = 0;
+    g.cam.x = t.x; g.cam.y = t.y - 10; g.cam.zoom = 3;
     g.time = 12.5 * 48; // noon
   })()`);
   await page.pause(900);

@@ -78,7 +78,8 @@ export default async function ({ page, assert, screenshot, log }) {
 }
 ```
 
-See `test/firsts.mjs`, `test/planner.mjs`, `test/park.mjs`, `test/settlements.mjs`,
+See `test/m0-grid.mjs` and `test/m0-scale.mjs` (the M0 acceptance scenarios), plus
+`test/firsts.mjs`, `test/planner.mjs`, `test/park.mjs`, `test/settlements.mjs`,
 `test/settlement-save.mjs`, `test/settlements-visual.mjs`, `test/workorder.mjs`,
 `test/palette.mjs`, `test/locker.mjs`, `test/journal.mjs`, `test/home.mjs`,
 `test/home-life.mjs`, `test/home-physics.mjs`, `test/inhabitants.mjs`, `test/factory-network.mjs`, `test/factory-progression.mjs`, `test/parts.mjs`, `test/world-life.mjs`, `test/world-health.mjs`,
@@ -88,6 +89,8 @@ working versions:
 
 ```bash
 V="node ../webgame-tools/bin/webgame-harness.mjs"
+$V run --scenario test/m0-grid.mjs
+$V run --scenario test/m0-scale.mjs
 $V run --scenario test/firsts.mjs
 $V run --scenario test/planner.mjs
 $V run --scenario test/park.mjs
@@ -134,17 +137,34 @@ tree strip plus a swept second frame; and, after simulating a 2x DPR in the page
 samples frame pacing with beams forced and logs lighting/shadow timing. It reuses the
 `window.__wanderhausDebug` hooks only.
 
+`test/m0-grid.mjs` is the M0 acceptance scenario for the home itself: the 6×4 starter and
+14×10 envelope, all 79 explicit module footprints (stations/perches/ports inside them, no
+door/window floor modules), hull-edge door/window placement rules (hull-only mounts, window
++1 comfort) and the last-door guard, rear door/window remapping on growth and the alcove's
+rear-hull window, reaching 14×10 with access intact and a wicker frame refusing at its 96-tile
+support, a v13 save round-trip at 14×10, and the driver exiting/entering through the hull
+door on a fresh page.
+
+`test/m0-scale.mjs` is the M0 acceptance scenario for world scale: the `SCALE` contract
+values (people/cat/door/window/tree/cottage/civic ranges), measured Homeport cottages and
+civic buildings against those ranges, door/window opening sizes, the ~52 px watchtower,
+measured normal/hero tree heights, and captures of the 6×4 starter (54×36 world px) and the
+14×10 envelope (126×90) at the reference zoom, plus a day and night town view.
+
 `test/workorder.mjs` covers a docked work order: a stale/failed fit changes nothing, plan
 replacement waits for confirmation, "Buy what's here" buys only what coins/cargo allow, and
 "Gather instead" leaves a site ghost. `test/palette.mjs` covers the `K` search palette.
 `test/locker.mjs` covers buying a finished part without its blueprint, install → unfit →
 refit → move → salvage, and a save/reload round-trip. `test/journal.mjs` covers town intel,
-journal filters/sort/grouping/pin/hide, remembered panel state and Supplies chips.
-`test/home.mjs` covers site kinds, the furnished starter and the rear alcove;
-`test/home-life.mjs` covers the cutaway driver vignette (now parked, since the driver keeps
+journal filters/sort/grouping/pin/hide, remembered panel state and Supplies chips (on a v13
+save). `test/home.mjs` covers the furnished 6×4 starter (2×2 cockpit, 1×2 bunk, crate, claw,
+hull-edge door/window, 16 free floor tiles), site rules, the rear alcove at 6×4 — cost
+{coins 30, wood 20, stone 20}, anchors shifted one column, a rear-hull window edge and no
+floor window — and generic expansion clearing the alcove plan; `test/home-life.mjs` covers
+the cutaway driver vignette (now parked, since the driver keeps
 the helm while autopilot is steering). `test/home-physics.mjs` covers M3
 footprint/rotation/occupancy, edge blocking and doorways, reachability and last-door guards,
-driver relocation, the closed-roof/cutaway caravan prototype and a v12 save round-trip.
+driver relocation, the closed-roof/cutaway caravan prototype and a v13 save round-trip.
 `test/inhabitants.mjs` is the M4 acceptance scenario: direct-control sliding against a vault,
 the driver walking around it to the helm under autopilot, door-only exit/entry, a blocked
 route's readable journal line and Workshop warning, the cat walking then jumping onto a
@@ -154,14 +174,20 @@ scenario: auto-coupled and wire-bridged power, the helm/shield/processor priorit
 throttle, an 80% standalone processor, a boiler serving two smelters throttled to 8/12 with
 the boiler named as bottleneck and fixed by a hearth, a distiller → tank → combustion-engine
 chain that names its starved/full-tank bottlenecks and raises power/travel, sampled-rate
-offline buffer credit with no double credit, the read-only title preview, and a v12 save
+offline buffer credit with no double credit, the read-only title preview, and a v13 save
 round-trip of stored fuel and flourish guards. `test/factory-progression.mjs` is the M6
 acceptance scenario: improvised and efficient crafting into the locker without teaching a
-blueprint, fallback recipes for critical machines, refined-material growth at 4×2, quarter-cell
+blueprint, fallback recipes for critical machines, refined-material growth at 8×4 (credit at 9×4), quarter-cell
 dressing (placement, removal, stat-free, growth shift), the Workshop Craft/Dress UI, a dressed
-cutaway capture, and a v12 save round-trip that repairs invalid and duplicate dressing
+cutaway capture, and a v13 save round-trip that repairs invalid and duplicate dressing
 entries. `test/parts.mjs` covers catalogue search, recents and site-aware fitting. `test/world-life.mjs` covers varied starting
-prosperity, the first-visit celebration/road reputation and the journey strip.
+prosperity, the first-visit celebration/road reputation and the journey strip (on a v13
+save).
+
+`test/settlement-save.mjs` covers settlement memory on a current v13 save: town wealth,
+memory, bonds and docked passengers/offers round-trip, and a pre-rework (v12) save is copied
+to `wanderhaus-save-unreadable-backup` with its run data intact before a fresh 6×4 starter
+home is built.
 
 `test/world-health.mjs` covers the terrain/town/errand/road/mover-goal regression:
 rawTerrain vs fieldSample/biomeFromFields agreement, towns on walkable land with matching
@@ -175,9 +201,15 @@ and journal journey strip.
 
 Several scenarios open the page with `?debug=1`, which exposes a
 `window.__wanderhaus` handle for probing layouts, resident routes and save round-trips. The
-debug launch also adds `window.__wanderhausDebug` (frame pacing, sprite-cache stats,
+debug launch also adds `window.__wanderhausDebug`: frame pacing, sprite-cache stats,
 light-layer sizes, chunk-bake timings, shadow timing/counters, forced-headlight helpers,
-M3 layout/reachability probes, a debug cat adoption helper, `skyAt(t)`) and accepts `&seed=NAME` to pin a fresh world's seed. These handles are absent
+a debug cat adoption helper, `skyAt(t)`, plus the M0 probes — `contentAudit()` (per-module
+footprint/station/port checks and the edge-item list with mount/station/weight/comfort),
+`scaleProbe()` (the `SCALE` contract values plus measured Homeport house/watchtower/tree
+geometry), `layoutProbe()` (driver cell, reach, `doors`/`windows` station cells,
+`doorEdges`/`windowEdges` with their hull sides, `edges`, access, blocked edges, overlaps)
+and `layoutProbeEdge(id, cell, side)` for what-if edge placements. The debug launch also
+accepts `&seed=NAME` to pin a fresh world's seed. These handles are absent
 in normal play and are only used by tests; no debug UI is drawn.
 `test/visual-baselines.mjs` is the reference for a clean, fixed-seed capture.
 
@@ -204,10 +236,19 @@ stop autosave and unload handlers from writing the test run to the browser profi
 - **UI:** the HUD, workshop, town, Supplies & Plans, memories, and family panels all open and
   close; the game still works with the UI hidden (`H`) and at a narrow width. `K` opens the
   command palette, which searches towns, parts, resources and panels.
-- **Home:** a new house has the furnished starter (bunk, door, window, claw, cockpit and one
-  clear bay); an exterior fitting cannot be placed indoors; a rear alcove shows its dashed
-  outline before purchase and adds a second window; the workshop cutaway shows low walls and
-  the driver, who takes authored idle spots (window seat, bunk, smelter/door).
+- **Home:** a new house has the furnished 6×4 starter — a 2×2 cockpit at the front, a 1×2
+  bunk and a crate in the room, a claw on the front rail, a hull-edge door on the south rim
+  and a hull-edge window on the north rim, with 16 free floor tiles — and the driver can
+  reach the helm and the door. The cutaway shows low walls and the driver taking authored
+  idle spots (window seat by an edge window, bunk, smelter/door).
+- **Edges:** the Workbench Edge palette offers Door and Window; both mount on the hull rim
+  only (a window refuses an interior boundary, walls/partitions/doorways/railings mount
+  interior boundaries only). Removing the last door is refused with a readable message, and
+  the driver still exits/enters through the door's actual side.
+- **Growth:** the Chassis tab shows the 14×10 maximum and the frame's support; growth is
+  refused when the frame cannot carry the next tiles (wicker stops at 96). A rear alcove
+  shows its dashed outline before purchase and lights a second window on the new rear hull
+  (no floor window); a rear door/window stays on the hull when the deck grows.
 - **Locker:** buy a finished part in a town workshop without knowing its blueprint; place,
   store, refit and deliberately salvage it. Unfitting never adds cargo/coins and auto-sell
   never touches the locker.
@@ -225,8 +266,10 @@ stop autosave and unload handlers from writing the test run to the browser profi
 - **Town watch:** park near a town with critters around; the town should fire, no new critters
   should spawn inside its ring, and a parked house inside the ring should not take contact hits.
 - **Settlement scale:** find a hamlet and a city; the city should have many more houses,
-  roads, taller buildings, a wall, a bigger safe ring and more people. Most settlements should
-  be small. No trees should grow through the streets or fields.
+  roads, taller buildings, a wall, a bigger safe ring and more people. Houses read at person
+  scale: adults are 8 px tall, cottage doors ~5×8 with real window openings, cottages
+  20–28 px wide against a watchtower around 52 px, and trees 24–40 px (heroes 40–60).
+  Most settlements should be small. No trees should grow through the streets or fields.
 - **Residents everywhere:** dock at a few towns; each panel should list its own names, roles,
   traits, quirks and activities. Watch them follow the paths rather than walk through houses.
   Let a day roll over and confirm work spots and break times are not identical. Honk while

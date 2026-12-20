@@ -1,6 +1,11 @@
 # Implementation guide
 
-**Status:** proposed implementation constraints; not implemented.
+**Status:** implementation constraints. The M0 set is implemented and verified
+(2026-12-21): the `SCALE` contract, the 6×4 → 14×10 tile grid with frame support caps,
+explicit part footprints, the hull-edge door/window model, one port per footprint side,
+spawn-clearing world scale, and save v13. The later-milestone constraints below (one
+workshop state, project/Build/Run, hull mask, rooms/routes) still apply to milestones that
+have not started; M0–M3 human review is still ahead.
 **Use:** read with the design docs. This file says how to build the rework without
 recreating the old accidental systems.
 
@@ -39,6 +44,14 @@ recreating the old accidental systems.
 grid is 6×4, and the maximum design envelope is 14×10. The physical home is larger; the
 tile itself does not become a half-cell mini-grid.
 
+**Landed in M0 (2026-12-21):** `CELL = 9`; starter 6×4 (24 tiles, 8 furnished — G0's 7 plus
+the claw the idle harvest loop needs) and envelope 14×10 (140 tiles) in
+`src/content/registry.ts`, with the stride `y * GRID_MAX_W + x` over the padded deck; frame
+`support` caps growth (timber 140, wicker 96, bone 120, iron 140, living 132, glass 112)
+through `frameSupport`/`canExpand` with a readable refusal at the cap; frame weights scaled
+`wpc × 0.3`; growth costs rebased to the 6×4 starter; growth remaps rear-hull door/window
+edges and the alcove adds a rear-hull window.
+
 - Footprints, stations, perches, edge keys, ports, and dressing positions are in tile units.
 - One adult's collision footprint fits one tile with clearance. Keep a derived navigation
   sub-grid (the existing 3×3 fine nav is a useful start) so the driver is not locked to tile
@@ -56,19 +69,27 @@ tile itself does not become a half-cell mini-grid.
 
 - A part's `footprint` is chosen intentionally (D2). Content validation warns if a footprint
   exceeds the allowed envelope, has out-of-range stations/perches/ports, or falls back to a
-  stale 1×1 default without an explicit choice. The 92 existing parts are placeholders to
-  reclassify.
+  stale 1×1 default without an explicit choice. **Landed in M0:** every one of the 79 floor
+  modules carries an explicit object-derived footprint (including the 1×1s), and the
+  registry warns on missing/invalid footprints, footprints over the envelope, and
+  out-of-footprint stations/perches/ports.
 - Doors, windows, and railings are edge items, not floor parts. A front door is an exterior
   edge and an access point; windows are wall/exterior fittings. Extend the existing edge
   definitions and driver/cat access code rather than special-casing a `door` part id in the
-  Workshop.
+  Workshop. **Landed in M0:** door/window are hull-edge items (`mount: 'hull'`) with real
+  ~5 px openings, weight/comfort stats, no floor tile, and no station in the module list;
+  walls/partitions/doorways/railings keep interior mounts; access, the last-door guard,
+  entry/exit, window light, window seat, and cat perch derive from the edge layer.
 - A port is an edge connection, not a property of every tile in a multi-tile footprint.
   Audit the current “every footprint cell on every side” helper. If a large machine needs
   more than one logical port per side, make those ports explicit; do not multiply ports
-  accidentally when the footprint grows.
+  accidentally when the footprint grows. **Landed in M0:** `portTargets` defaults to one
+  logical port per footprint side (n/w → (0,0), e → (w-1,0), s → (0,h-1)); an explicit
+  `cell` adds more.
 - Dressing becomes a position inside a tile (a continuous offset with gentle snapping, not
   four exclusive slot numbers). Keep it stat-free and non-blocking unless a specific prop is
-  made functional later.
+  made functional later. **(M2, pending; the stat-free quarter-cell slots remain until
+  then.)**
 - The content registry remains the cross-reference validator. Add checks for tile footprint,
   edge/access references, port sides, stations, perches, and scale-related warnings.
 
@@ -136,8 +157,8 @@ functions rather than duplicating the solver. Leaving Run discards it.
 
 ## Hull, roof, and routes
 
-- M0 keeps rectangular bounds around the tile home; M4 introduces the active hull mask and
-  replaces Lengthen/Widen. Keep coordinate and rendering code ready for the mask.
+- M0 keeps rectangular bounds around the tile home (landed); M4 introduces the active hull
+  mask and replaces Lengthen/Widen. Keep coordinate and rendering code ready for the mask.
 - Roof items are a separate layer over hull tiles. They persist across travel, cast shadows,
   and some interact with the simulation (light, heat, comfort). Do not special-case them in
   the network solver; expose their normal effects through existing stats/fields.
@@ -169,6 +190,13 @@ The palette/type/spacing rules are in [visual-language.md](visual-language.md).
 
 Add fields explicitly to `sim/persistence.ts` and safe defaults to `applySave()`, then bump
 the save version. Do not rely on JSON shape accidents.
+
+**Landed in M0:** the run format is **v13**. Pre-v13 saves are not migrated (D15): boot
+backs up the raw save and starts a fresh starter, and bundles older than v13 are rejected
+with a clear message. The v13 save round-trips the grid (stride 14), gridRot, edgeLayer
+(all four sides), dressing, media buffers, networkSeen, provenance, and goal; `applySave`
+validates edge sides/mounts and `repairLayout` prunes invalid edges and guarantees a door
+edge.
 
 Things that need saved form when they become real:
 
@@ -209,6 +237,13 @@ relying on screenshots alone:
 The harness must continue to set `window.__APP_READY__`. Do not remove the one-shot guards or
 the title preview boundary to make a screenshot easier.
 
+**Landed in M0:** `test/m0-grid.mjs` (6×4 starter, 14×10 envelope and frame support caps,
+footprint audit, hull-edge door/window access and last-door guard, growth remapping, v13
+save round-trip, driver exit/enter through the hull door) and `test/m0-scale.mjs`
+(fixed-seed, UI-hidden captures plus in-game measurements of people/door/window/tree/house
+ranges against the approved sheet). The full 24-scenario suite passes with re-run
+visual-baseline/lighting/shadow checks.
+
 ## Likely file touch points
 
 | Area | Likely files |
@@ -228,7 +263,8 @@ owner should review all changes touching shared grid/scale state.
 
 1. Read [decisions.md](decisions.md), [scale.md](scale.md), and the relevant topic doc
    before changing anything.
-2. Work one gate/milestone at a time. G0 is a design gate, not a coding milestone.
+2. Work one gate/milestone at a time. G0 was a design gate, not a coding milestone — it is
+   approved (2026-12-20); M0 is implemented (2026-12-21); continue in order from M1.
 3. Do not bundle M4–M7 into the vertical-slice goal.
 4. Keep docs authoritative: if a decision changes, edit [decisions.md](decisions.md) and the
    affected docs first. Update [architecture.md](../architecture.md), [gameplay.md](../gameplay.md),

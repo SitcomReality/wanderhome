@@ -1,6 +1,7 @@
 # Roadmap
 
-**Status:** proposed implementation order. Milestones are not started.
+**Status:** implementation order. G0 is approved (2026-12-20) and M0 is implemented and
+verified (2026-12-21); M1–M7 are pending, and the M0–M3 human review is still ahead.
 **Use:** follow this order. A milestone ends with its exit checks; the next one does not
 start until they pass. M0–M3 are the vertical slice. M4 onward wait for a human review of
 that slice.
@@ -14,7 +15,7 @@ constraints are in [engineering.md](engineering.md).
 | ID | Name | What it proves | Status |
 | --- | --- | --- | --- |
 | G0 | Scale lineup | The new human, home, building, tree, and vehicle scale read as one world. | Approved (2026-12-20) — [lineup](reference/scale-lineup-g0.png) |
-| M0 | Scale and tile foundation | The game is at its final scale: H = 8, 6×4/14×10 tile home, new footprints and building proportions. | Pending |
+| M0 | Scale and tile foundation | The game is at its final scale: H = 8, 6×4/14×10 tile home, new footprints and building proportions. | Implemented (2026-12-21) — [m0-grid](../../test/m0-grid.mjs), [m0-scale](../../test/m0-scale.mjs), full scenario suite |
 | M1 | Visual language and stage | The home looks like a home and the workshop starts looking like its drawing table. | Pending |
 | M2 | One hand | Building is direct, mode-free, and safely undoable. | Pending |
 | M3 | Imagine and build | Planning is free, one project commits it, Run explains it, and the crew builds it. | Pending |
@@ -85,6 +86,31 @@ the scale contract. One integrator must own the final merge and the shared const
 14×10 envelope is reachable without layout crashes; all parts have intentional footprints;
 driver/cat pathing and room/edge access survive; scale/circle/visual tests pass; no old
 3×2/7×5 assumptions remain in placement, navigation, rendering, or tests.
+
+**Implemented (2026-12-21).** Both workstreams landed and every exit check passes. The
+lineup's proportions hold in-game (`test/m0-scale.mjs` checks the `SCALE` contract and measures
+doors, windows, cottages, civic buildings, the watchtower, and trees against the approved sheet); the 6×4
+starter (24 tiles, 8 occupied) is playable from a new game; the 14×10 envelope is reachable
+without layout crashes, with growth capped per frame (`support`: timber 140, wicker 96,
+bone 120, iron 140, living 132, glass 112 — `frameSupport`/`canExpand` refuse with a
+readable error); all 79 floor modules carry explicit object-derived footprints and the
+registry warns on missing/invalid footprints and out-of-footprint stations/perches/ports;
+doors and windows are hull-edge items with real ~5 px openings that consume no floor tile,
+and the last-door guard, entry/exit, window light, window seat, and cat perch all derive
+from the edge layer; driver/cat pathing and room/edge access survive at the new scale; the
+scale/circle/visual tests pass; no old 3×2/7×5 assumptions remain in placement, navigation,
+rendering, or tests. Evidence: `test/m0-grid.mjs`, `test/m0-scale.mjs`, and the full
+24-scenario suite green (visual baselines, lighting, and shadows re-run); captures live
+under `.artifacts/m0/evidence/` / `.artifacts/webgame/`, with the scenario names as the
+durable evidence.
+
+One transparent deviation from the approved G0 lineup: the starter furnishes **8 of 24
+tiles, not G0's 7** — the claw is installed from new game because the idle harvest loop
+needs it. The starter is a 2×2 cockpit at (4,0), a 1×2 bunk at (0,0), a crate at (2,0), and
+that claw at (5,2); the door (south rim) and window (north rim) are edge items. Growth
+costs are rebased to the 6×4 starter (first expansion {coins 40, wood 28, stone 34}; first
+alcove {coins 30, wood 20, stone 20}), and the save format moved to v13 with pre-rework
+saves treated as disposable (backed up, then a fresh starter).
 
 ## M1 — Visual language and stage
 

@@ -52,17 +52,22 @@ longer commits to a spot it can never stand on.
 
 ### A home you can picture
 
-The starter house is furnished: a cockpit, a claw, a bunk, a front door, a window and one clear
-floor bay. Parts are physical now: each has a footprint and rotation (some machines and storage
+A new house is a furnished 6×4 deck (24 tiles): a 2×2 cockpit at the front, a 1×2 bunk and a
+crate in the room, a claw on the front rail, and 16 free floor tiles. The front door and the
+window are **hull-edge items** — real openings on the rim of the shell, not floor modules —
+placed on the south rim and north rim of the starter. Parts are physical: each has an
+explicit footprint and rotation (some machines and storage
 take 2×1 or 2×2 cells), plus walkability, workmanship and visual hints. A part's **site kind**
 still matters. Exterior fittings — tools, weapons and plating — need the hull edge, so a claw
 visibly hangs over a rail. Floor bays hold furniture and machines; small domestic spots hold
-comfort decor such as plants, lamps and trinkets. Interior walls, partitions, railings and
-doorways are separate boundary items placed in the Workbench's Edge mode; they block or open
-crossings without consuming the cell. The Workshop's Roof toggle (Auto / Closed / Cutaway) and
+comfort decor such as plants, lamps and trinkets. Boundary items live in the Workbench's Edge
+mode: walls, partitions, railings and doorways mount interior boundaries and block or open
+crossings without consuming the cell, while doors and windows mount the hull rim only. The
+Workshop's Roof toggle (Auto / Closed / Cutaway) and
 the world's closed-roof caravan view show the same house as a roof-off cutaway with low walls,
 sorted interior, driver and cat. Placement previews the whole footprint and refuses layouts that
-would cut the driver off from the helm or door; a driver on a cell that becomes solid steps
+would cut the driver off from the helm or door (the door edge is the only way in or out; the
+last one cannot be removed); a driver on a cell that becomes solid steps
 aside.
 
 Hovering or moving a part previews short labels at each affected neighbour ("Smelter: faster
@@ -92,7 +97,9 @@ sun spot by the window", "napping by the warm boiler" — rather than unrelated 
 ### Machines that talk to each other
 
 From M5, parts have **ports** on their footprint edges: copper wires carry **power**, tin
-ducts carry **heat**, and copper pipes carry **liquid fuel**. Compatible ports facing each other
+ducts carry **heat**, and copper pipes carry **liquid fuel**. A port covers one logical
+connection per footprint side by default (an explicit `cell` adds more), so ports never
+multiply as a footprint grows. Compatible ports facing each other
 across a cell boundary couple automatically; wire, pipe and duct parts bridge longer runs.
 The Workshop's **Net** overlay shows one medium at a time — port nubs, animated connectors,
 buffer bars and status lamps — and the network panel names supply, demand, storage, throttle
@@ -110,15 +117,16 @@ connected tank buffers instead of the hold, a Fuel Tank stores it, and a Combust
 burns it from the pipe to add its 15 power. Empty tanks starve the engine, a full tank stalls
 the refiller with a clear reason, and freeing room lets it resume.
 
-Network buffers and the once-only completion guards are saved (run format v12). Away time
+Network buffers and the once-only completion guards are saved (run format v13). Away time
 credits buffered fuel/heat from the same sampled-rate path as the hold, capped by free tank
 space, so a connected chain cannot double-credit on save/load. The title-screen preview is
 read-only for network buffers and never plays the completion flourish.
 
 The first expansion is a **rear alcove**. Its plan shows a dashed future column attached to the
-rear of the house; building it moves the rear wall back one bay, lights a second window on the
-road and leaves a clear bay for a sleeping nook or a little metalworking corner. The first one
-is tuned to be affordable around a first ordinary town visit.
+rear of the house; building it moves the rear wall back one bay, lights a second window as a
+new rear-hull window edge (no floor tile is spent) and leaves a clear bay for a sleeping nook
+or a little metalworking corner. The first one is tuned to be affordable around a first
+ordinary town visit — {coins 30, wood 20, stone 20} from the 6×4 starter.
 
 ### The locker
 
@@ -146,17 +154,22 @@ town's unlucky blueprint stock. Towns still sell both blueprints and finished pa
 tinker still leaves gifts. Crafting never teaches a blueprint (even an improvised one), and a refusal
 explains itself in the Workshop bar.
 
-Chassis growth is now a small project too. The first rear alcove still costs its familiar
-raw materials, but later columns/rows ask for refined goods (rope from the loom, gears from
-the tinker bench, glass from the kiln, then metal). Paying completes the expansion immediately
+Chassis growth is a small project too. The deck can reach 14×10 (140 tiles) from the 6×4
+starter, and costs are rebased to that starter: the first expansion costs the familiar raw
+materials, later columns/rows ask for refined goods (rope from the loom, gears from the
+tinker bench, glass from the kiln, then metal). Each frame also carries a **support** limit
+on how many deck tiles it can hold — timber and iron carry the full envelope, lighter frames
+cap growth earlier — and the Chassis tab shows the limit and refuses with a readable reason
+when the next tiles would exceed it. Paying completes the expansion immediately
 — no timer and no failure state — and for a moment bolts, plating strips and a little dust pick
-out the new bay. Dressing props move with the deck when a column is added.
+out the new bay. Rear doors and windows stay on the hull when the deck grows, and dressing
+props move with the deck when a column is added.
 
 The domestic layer is a saved, stat-free **dressing** layer of quarter-cell props: a mug,
 stack of books, tea light, copper pot, clay plant or fruit bowl. Each cell offers four
 quarter spots; props never touch occupancy, pathfinding, stats or the network and can be placed
 or removed in the Workshop's **Dress** mode. The title-screen preview, network buffers and
-dressing repairs all follow the same save (run format v12) and idle-safe rules.
+dressing repairs all follow the same save (run format v13) and idle-safe rules.
 
 The vehicle also leans gently into turns and gives a frame-specific suspension wobble at
 speed, purely for feel — handling stays with the driving model.
@@ -177,7 +190,9 @@ market square with winding lanes, and a city is a dense district with a caravan 
 plaza, well, workshop, watchtower and gate anchor every layout. Faint dirt roads are
 deterministically laid between neighbouring settlements and baked into the terrain, so a
 country road widens into the town's own streets. Each building has a footpath to the nearest
-street. Settlements are much farther apart than they once were — each region is 110 tiles
+street. Buildings read at person scale — adults are 8 px tall, doors and windows are real
+openings at that size, cottages run 20–28 px wide under a watchtower around 52 px, and trees
+stand 24–40 px tall with hero specimens up to 60 px overtopping the roofs. Settlements are much farther apart than they once were — each region is 110 tiles
 across — so reaching the next town is a journey rather than a stroll, and the house cruises
 about 20% faster while it is on a country road. Residents do not pathfind through walls: they
 walk to the nearest path node, follow the network toward their destination, leave it at the

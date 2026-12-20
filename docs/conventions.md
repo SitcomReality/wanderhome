@@ -54,6 +54,14 @@ hard gate, and the codebase is deliberately compact.
 - Every cross-reference must resolve. `content/registry.ts → validate()` prints console
   warnings for unknown resources, biomes, grounds, parts, and `where` targets. Fix warnings
   instead of ignoring them.
+- Every module declares an explicit, object-derived `footprint` (`1×1` is explicit too —
+  there is no silent default). The registry warns on missing or invalid footprints and on
+  stations, perches and ports placed outside the footprint; fix the warning, not the check.
+- Ports default to one logical port per footprint side (n/w → top-left, e → top-right,
+  s → bottom-left); an explicit `cell` adds extra ports rather than multiplying per tile.
+- Edge items (`EDGE_ITEMS`) are boundary content, not modules: walls/partitions/doorways/
+  railings mount interior boundaries, doors/windows mount the hull rim, and door/window
+  carry `weight`/`comfort` that `computeStats` adds when fitted.
 - Balance through data fields (`cost`, `rate`, `power`, `weight`, `tags`), not one-off
   branches in the simulation. A new behaviour exposed by `ModuleDef` belongs in
   `vehicleStats.ts` or the relevant `sim/` system.
@@ -83,9 +91,11 @@ hard gate, and the codebase is deliberately compact.
 - Mutate the `meta` singleton, then call `saveMeta()`. The run is saved by `game.save()`.
 - Every new `Meta` field needs a default in `freshMeta()` and handling in `normalizeMeta()`.
 - Every new saved run field needs a safe default in `applySave()`, a write in
-  `sim/persistence.ts`, and a bump of `SAVE_VERSION`. Old run-save versions are not a
-  compatibility target; add a `migrateRunSave()` step only when it is cheap and worthwhile,
-  not solely to keep old saves loading. See [saves.md](saves.md).
+  `sim/persistence.ts`, and a bump of `SAVE_VERSION` (both `saveTransfer.ts` and `v` in
+  `save()`). A version bump discards older saves by design: `migrateRunSave()` returns null
+  for `v < SAVE_VERSION`, boot backs the raw save up, and a fresh starter begins. Add a
+  `migrateRunSave()` step only when a cheap field-default is genuinely worthwhile, never
+  solely to keep old saves loading. See [saves.md](saves.md).
 - Never silently discard unreadable data: back it up first, following the existing backup
   keys.
 

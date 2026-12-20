@@ -1,6 +1,9 @@
 # The Home Rework
 
-**Status:** proposed, not implemented. This is the source of truth for the next major pass.
+**Status:** approved and under way. G0 (scale lineup) is approved (2026-12-20) and M0 — the
+scale and tile foundation — is implemented and verified (2026-12-21). M1–M7 are pending, and
+the M0–M3 vertical-slice review is still ahead. This remains the source of truth for the
+rest of the pass.
 **Use:** read this file, then [decisions.md](decisions.md), before changing the game's scale,
 vehicle, Workshop, or interface.
 
@@ -77,11 +80,14 @@ roadmap section, and engineering. Reading only the roadmap is not enough.
 **G0 — Scale lineup.** Before any implementation or final art, render the lineup in
 [scale.md](scale.md) at actual scale. Review it with the user. If the humans, door, cottage,
 shop, tree, and home do not look like one world, change the scale sheet and rerun the lineup.
-Do not start M0 until the lineup is approved.
+Do not start M0 until the lineup is approved. **Approved (2026-12-20);** see
+[reference/scale-lineup-g0.png](reference/scale-lineup-g0.png). M0 started only after that
+approval and is implemented (2026-12-21).
 
 **M0–M3 — The vertical slice.** This is where the scale foundation, the visual stage, the
-one-hand Workshop, and the free-project/Run loop are proven. Stop for a human review when
-M3 is done. Do not start M4 (shaped hull and roof) until the slice passes the gate in
+one-hand Workshop, and the free-project/Run loop are proven. M0 is implemented
+(2026-12-21); M1–M3 are not started. Stop for a human review when M3 is done. Do not start
+M4 (shaped hull and roof) until the slice passes the gate in
 [roadmap.md](roadmap.md#vertical-slice-gate).
 
 ## Working agreement
@@ -110,9 +116,15 @@ M3 is done. Do not start M4 (shaped hull and roof) until the slice passes the ga
 ## Status
 
 **G0 is approved** (2026-12-20); see the [approved scale lineup](reference/scale-lineup-g0.png).
-M0–M7 are pending. The roadmap's table is the progress tracker. When a milestone is
-approved, update its row and link the evidence (fixed captures, scenario names, or a short
-verification note). Do not mark a milestone done because code compiles.
+**M0 is implemented and verified** (2026-12-21): the world runs at H = 8 (child 6, cat 4),
+the home grid is 6×4 → 14×10 with frame support caps, all part footprints are explicit,
+doors/windows are hull-edge items, town houses and trees follow the scale contract, and the
+save format is v13. Evidence: [test/m0-grid.mjs](../../test/m0-grid.mjs),
+[test/m0-scale.mjs](../../test/m0-scale.mjs), and the full scenario suite. M1–M7 are
+pending, and the M0–M3 human review is still ahead. The roadmap's table is the progress
+tracker. When a milestone is approved, update its row and link the evidence (fixed captures,
+scenario names, or a short verification note). Do not mark a milestone done because code
+compiles.
 
 ## Definition of done
 

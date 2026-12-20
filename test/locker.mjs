@@ -12,7 +12,7 @@ export default async function ({ page, assert, screenshot, log }) {
   await page.evaluate('globalThis.__wanderhausNoSave = true');
   await page.evaluate('localStorage.removeItem("wanderhaus-save-v1"); localStorage.removeItem("__whPartId");');
   const href = await page.evaluate('location.href');
-  await page.goto(href.split('?')[0] + '?debug=1');
+  await page.goto(href.split('?')[0] + '?debug=1&seed=mossy-teapot-42');
   await page.waitFor('window.__APP_READY__ === true');
   await page.evaluate("[...document.querySelectorAll('button')].find(b => b.textContent.includes('Begin'))?.click()");
   await page.pause(400);
@@ -81,9 +81,10 @@ export default async function ({ page, assert, screenshot, log }) {
   // ---- (b) install → unfit → refit → move → salvage ----
   const freeCell = await sim(`(() => {
     const g = window.__wanderhaus;
-    return [...Array(g.grid.length).keys()].find(i => g.validSite(i));
+    // Pick a site whose whole footprint fits the stocked part (it may be 2×2).
+    return [...Array(g.grid.length).keys()].find(i => g.validSiteFor(i, ${JSON.stringify(part)}));
   })()`);
-  assert.ok(freeCell !== undefined, 'there is a free fitting site');
+  assert.ok(freeCell !== undefined, 'there is a free fitting site for the part footprint');
 
   const installed = await sim(`(() => window.__wanderhaus.installPart(${freeCell}, ${JSON.stringify(part)}))()`);
   assert.equal(installed, true, 'installing a locker part into a free cell works');
@@ -113,11 +114,15 @@ export default async function ({ page, assert, screenshot, log }) {
   // move to another empty cell
   const otherCell = await sim(`(() => {
     const g = window.__wanderhaus;
-    const sites = [...Array(g.grid.length).keys()].filter(i => g.validSite(i) && i !== ${freeCell});
-    return sites[0];
+    const sites = [...Array(g.grid.length).keys()].filter(i => g.validSiteFor(i, ${JSON.stringify(part)}) && i !== ${freeCell});
+    // Try footprint-valid candidates until one also keeps helm/door access.
+    for (const to of sites) {
+      const moved = g.moveModule(${freeCell}, to);
+      if (moved) return to;
+    }
+    return null;
   })()`);
-  assert.ok(otherCell !== undefined, 'a second free site exists');
-  await sim(`(() => window.__wanderhaus.moveModule(${freeCell}, ${otherCell}))()`);
+  assert.ok(otherCell !== null, 'a second free accessible site exists');
   const gridAtOther = await sim(`(() => window.__wanderhaus.grid[${otherCell}])()`);
   const gridAtFirst = await sim(`(() => window.__wanderhaus.grid[${freeCell}])()`);
   const fromAtOther = await sim(`(() => window.__wanderhaus.gridFrom[${otherCell}])()`);
