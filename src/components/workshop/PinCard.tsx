@@ -1,9 +1,15 @@
-// A wishlisted blueprint: where it's sold, or what it costs to build once known.
+// A wishlisted blueprint: where it's sold, or what it costs to build once known. Theme-
+// adaptive: reads the semantic surface vars so it works on the paper Workshop and the
+// warm-ink HUD.
 import { useMemo } from 'react';
 import { PART } from '../../content/index';
 import type { Game } from '../../game/engine';
 import { fmtNum } from '../../game/engine';
-import { Btn, CostView, PartIcon } from '../common/ui';
+import { PartIcon } from '../common/ui';
+import { Button, IconButton } from '../common/ui-kit';
+import { Icon } from '../common/icons';
+import { CostChip } from '../common/cost';
+import { CoinIcon } from '../common/resourceIcons';
 
 export function PinCard({ game, id, onChange, small = false }: { game: Game; id: string; onChange?: () => void; small?: boolean }) {
   const p = PART[id];
@@ -14,23 +20,41 @@ export function PinCard({ game, id, onChange, small = false }: { game: Game; id:
   const owned = (p.kind === 'loco' && game.ownedLocos.includes(id)) || (p.kind === 'frame' && game.ownedFrames.includes(id));
   const planned = game.goal?.kind === p.kind && game.goal.id === id;
   return (
-    <div className={`flex items-start gap-2 rounded-xl border border-sky-300/15 bg-sky-400/5 ${small ? 'p-1.5' : 'p-2'}`}>
+    <div className={`flex items-start gap-2 rounded-[var(--radius-md)] border border-[color:var(--line)] bg-[var(--card)] ${small ? 'p-1.5' : 'p-2'}`}>
       <PartIcon id={id} size={small ? 28 : 36} />
-      <div className="min-w-0 flex-1 text-[11px]">
+      <div className="min-w-0 flex-1 text-[length:var(--type-xs)]">
         <div className="flex items-center justify-between gap-1">
-          <b className="truncate text-stone-100">{p.name}</b>
-          <button className="text-stone-500 hover:text-white" title="Unpin" onClick={() => { game.togglePin(id); onChange?.(); }}>✕</button>
+          <b className="truncate text-[color:var(--fg)]">{p.name}</b>
+          <IconButton label={`Unpin ${p.name}`} title="Unpin" onClick={() => { game.togglePin(id); onChange?.(); }} className="-mr-1 -mt-1 h-6 w-6">
+            <Icon name="close" size={12} />
+          </IconButton>
         </div>
-        {owned ? <div className="text-emerald-300">Built ✓</div> : known ? (
+        {owned ? (
+          <div className="inline-flex items-center gap-1 text-[color:var(--good)]"><Icon name="check" size={12} /> Built</div>
+        ) : known ? (
           <>
-            <div className="text-emerald-300">Blueprint known · build cost:</div>
-            <CostView cost={p.cost} game={game} />
-            <div className="mt-1 flex gap-1"><Btn active={planned} onClick={() => { game.planGoal(p.kind, id); onChange?.(); }} title="Gather the missing resources and keep them safe from auto-sell">🎯 {planned ? 'Planned' : 'Plan'}</Btn></div>
+            <div className="text-[color:var(--good)]">Blueprint known · build cost:</div>
+            <CostChip cost={p.cost} game={game} className="mt-0.5" />
+            <div className="mt-1 flex gap-1">
+              <Button size="sm" variant="ghost" active={planned} data-plan={`pin:${id}`} onClick={() => { game.planGoal(p.kind, id); onChange?.(); }} title="Gather the missing resources and keep them safe from auto-sell">
+                <Icon name="target" size={13} /> {planned ? 'Planned' : 'Plan'}
+              </Button>
+            </div>
           </>
         ) : (
           <>
-            <div className="text-stone-400">{where ? <>Sold at <b className="text-stone-200">{where.name}</b> · {Math.round(where.d)}t · <span className="text-amber-200">🪙{fmtNum(game.blueprintPrice(where, id))}</span></> : 'Location unknown'}</div>
-            {where && <div className="mt-1"><Btn onClick={() => { game.setWaypoint(where.x, where.y); onChange?.(); }}>📍 Go there</Btn></div>}
+            <div className="text-[color:var(--fg-muted)]">
+              {where ? (
+                <>Sold at <b className="text-[color:var(--fg)]">{where.name}</b> · {Math.round(where.d)}t · <span className="inline-flex items-center gap-0.5 text-[color:var(--warn)]"><CoinIcon size={12} />{fmtNum(game.blueprintPrice(where, id))}</span></>
+              ) : 'Location unknown'}
+            </div>
+            {where && (
+              <div className="mt-1">
+                <Button size="sm" variant="ghost" onClick={() => { game.setWaypoint(where.x, where.y); onChange?.(); }}>
+                  <Icon name="flag" size={13} /> Go there
+                </Button>
+              </div>
+            )}
           </>
         )}
       </div>

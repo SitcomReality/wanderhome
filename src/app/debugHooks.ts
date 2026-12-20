@@ -18,6 +18,10 @@ import { applyOfflineProgress } from '../game/sim/offline';
 import { houseLitParts, houseMeasure, watchBounds } from '../game/art/world/townArt';
 import { nodeFadeBounds } from '../game/render/worldRender';
 import { EDGE_ITEMS, FRAMES, GRID_MAX_H, GRID_MAX_W, MODULES, STARTER_GRID_H, STARTER_GRID_W, STARTER_TILES, frameSupport } from '../content/index';
+import { CELL } from '../game/core/constants';
+import { BENCH_PAD, benchScale } from '../components/workshop/util';
+import { roofClosedAmount } from '../game/render/vehicleRender';
+import { layerCacheDebug } from '../game/art/vehicle/layerCache';
 
 const RING = 240;
 const workMs = new Float64Array(RING);
@@ -170,6 +174,47 @@ export function installDebugHooks(gameRef: { current: Game | null }): void {
     offlineApply: (fromMs: number, minSeconds = 60) => {
       const g = gameRef.current; if (!g) return null;
       return applyOfflineProgress(g, fromMs, { minSeconds });
+    },
+    /** M1 workshop stage probe: canvas rect, auto-fit scale, hull/roof frame bounds and
+     *  whether the placement grid is showing (quiet by default). */
+    workbenchProbe: () => {
+      const g = gameRef.current; if (!g) return null;
+      const cv = document.querySelector('canvas.cursor-pointer') as HTMLCanvasElement | null;
+      if (!cv) return null;
+      const r = cv.getBoundingClientRect();
+      const S = benchScale(g, r.width, r.height);
+      const extraW = g.goal?.kind === 'alcove' && g.gridW < GRID_MAX_W ? CELL : 0;
+      const hullW = g.gridW * CELL * S, hullH = g.gridH * CELL * S;
+      const frameW = (g.gridW * CELL + extraW + BENCH_PAD) * S, frameH = (g.gridH * CELL + BENCH_PAD) * S;
+      const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+      const stage = document.querySelector('[data-workshop-stage]');
+      const root = document.querySelector('[data-workshop-root]');
+      return {
+        stage: { w: r.width, h: r.height, left: r.left, top: r.top },
+        scale: S,
+        home: { left: cx - hullW / 2, top: cy - hullH / 2, width: hullW, height: hullH },
+        frame: { left: cx - frameW / 2, top: cy - frameH / 2, width: frameW, height: frameH },
+        gridW: g.gridW, gridH: g.gridH,
+        grid: stage?.getAttribute('data-grid') ?? 'quiet',
+        surface: root?.getAttribute('data-surface') ?? null,
+        roofMode: g.roofMode,
+        net: root?.querySelector('[data-net].is-active')?.getAttribute('data-net') ?? 'off',
+      };
+    },
+    /** Page client coordinates for a grid cell on the Workshop canvas (uses benchScale). */
+    workbenchPoint: (gx: number, gy: number) => {
+      const g = gameRef.current; if (!g) return null;
+      const cv = document.querySelector('canvas.cursor-pointer') as HTMLCanvasElement | null;
+      if (!cv) return null;
+      const r = cv.getBoundingClientRect();
+      const S = benchScale(g, r.width, r.height);
+      const lx = (gx - (g.gridW - 1) / 2) * CELL, ly = (gy - (g.gridH - 1) / 2) * CELL;
+      return { clientX: r.left + r.width / 2 + lx * S, clientY: r.top + r.height / 2 + ly * S, inside: gx >= 0 && gy >= 0 && gx < g.gridW && gy < g.gridH };
+    },
+    /** M1 shell-layer probe: cache keys, world roof state and motion state. */
+    layerDebug: () => {
+      const g = gameRef.current;
+      return { layers: layerCacheDebug(), roofClosed: roofClosedAmount(), speedNow: g?.speedNow ?? null, parked: g?.parked ?? null, zoom: g?.cam.zoom ?? null, dpr: g?.dpr ?? null };
     },
     chunkBakeStats,
     /** Snapshot copy of the visual sky model (skyState itself returns a shared object). */

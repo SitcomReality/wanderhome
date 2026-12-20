@@ -8,13 +8,15 @@ import { MOD } from '../../content/index';
 import type { Game } from '../../game/engine';
 import type { NetMedia, NetSeverity, NetworkMediaSummary } from '../../game/sim/vehicle/network';
 import type { Stats } from '../../game/vehicleStats';
-import { Chip } from '../common/ui';
+import { Card, Chip } from '../common/ui-kit';
+import { Icon, type IconName } from '../common/icons';
+import { ResourceIcon } from '../common/resourceIcons';
 import type { NetOverlayMedia } from './networkOverlay';
 
-const MEDIA_META: Record<NetMedia, { icon: string; name: string }> = {
-  power: { icon: '⚡', name: 'Power' },
-  heat: { icon: '♨️', name: 'Heat' },
-  fuel: { icon: '⛽', name: 'Fuel' },
+const MEDIA_META: Record<NetMedia, { icon: IconName; name: string }> = {
+  power: { icon: 'power', name: 'Power' },
+  heat: { icon: 'heat', name: 'Heat' },
+  fuel: { icon: 'fuel', name: 'Fuel' },
 };
 
 const fmt = (n: number): string => String(Math.abs(n) >= 100 ? Math.round(n) : Math.round(n * 10) / 10);
@@ -33,30 +35,32 @@ function MediumBlock({ game, media, expanded }: { game: Game; media: NetMedia; e
   const meta = MEDIA_META[media];
   const live = med.components.length > 0;
   return (
-    <div className="rounded-lg bg-white/5 px-2 py-1.5">
+    <div className="rounded-[var(--radius-md)] border border-[color:var(--line)] bg-[var(--card)] px-2 py-1.5">
       <div className="flex items-center gap-1.5">
-        <span className="text-xs">{meta.icon}</span>
-        <span className="flex-1 text-[11px] font-bold text-stone-200">{meta.name}</span>
+        <Icon name={meta.icon} size={13} className="text-[color:var(--fg-muted)]" />
+        <span className="flex-1 text-[length:var(--type-xs)] font-bold text-[color:var(--fg)]">{meta.name}</span>
         {media === 'fuel' && med.capacity > 0 && (
-          <Chip tone={med.stored <= 1e-6 ? 'hot' : 'neutral'} title="stored / tank capacity">🛢 {Math.round(med.stored)}/{Math.round(med.capacity)}</Chip>
+          <Chip tone={med.stored <= 1e-6 ? 'hot' : 'neutral'} title="stored / tank capacity">
+            <ResourceIcon id="fuel" size={12} /> {Math.round(med.stored)}/{Math.round(med.capacity)}
+          </Chip>
         )}
         <Chip tone={live ? throttleTone(med.throttle) : 'neutral'}>{live ? pct(med.throttle) : '—'}</Chip>
       </div>
-      <div className="mt-0.5 text-[10.5px] text-stone-400">
+      <div className="mt-0.5 text-[length:var(--type-xs)] text-[color:var(--fg-muted)]">
         {live ? <span>supply {rateText(media, med.supply, med.demand)}</span>
-          : <span className="text-stone-500">no network yet — place ported parts side by side</span>}
+          : <span>no network yet — place ported parts side by side</span>}
       </div>
       {live && med.throttle < 0.999 && (
-        <div className={`mt-0.5 text-[10.5px] ${med.throttle <= 0.01 ? 'text-rose-300' : 'text-amber-300'}`}>
+        <div className={`mt-0.5 text-[length:var(--type-xs)] ${med.throttle <= 0.01 ? 'text-[color:var(--bad)]' : 'text-[color:var(--warn)]'}`}>
           at {pct(med.throttle)} — bottleneck: {med.bottleneck || 'demand exceeds supply'}
         </div>
       )}
       {expanded && live && med.components.length > 1 && (
-        <div className="mt-1 space-y-0.5 border-t border-white/10 pt-1">
+        <div className="mt-1 space-y-0.5 border-t border-[color:var(--line)] pt-1">
           {med.components.slice(0, 4).map((c, i) => (
-            <div key={c.id} className="flex items-center gap-1.5 text-[10.5px]">
-              <span className="text-stone-500">net {i + 1}</span>
-              <span className="min-w-0 flex-1 truncate text-stone-400">
+            <div key={c.id} className="flex items-center gap-1.5 text-[length:var(--type-xs)]">
+              <span className="text-[color:var(--fg-muted)]">net {i + 1}</span>
+              <span className="min-w-0 flex-1 truncate text-[color:var(--fg-muted)]">
                 {rateText(media, c.supply, c.demand)}
                 {c.bottleneck ? ` · ${c.bottleneck}` : ''}
                 {media === 'fuel' && c.capacity > 0 ? ` · ${Math.round(c.stored)}/${Math.round(c.capacity)}` : ''}
@@ -64,7 +68,7 @@ function MediumBlock({ game, media, expanded }: { game: Game; media: NetMedia; e
               <Chip tone={throttleTone(c.throttle)}>{pct(c.throttle)}</Chip>
             </div>
           ))}
-          {med.components.length > 4 && <div className="text-[10px] text-stone-500">+{med.components.length - 4} more</div>}
+          {med.components.length > 4 && <div className="text-[length:var(--type-xs)] text-[color:var(--fg-muted)]">+{med.components.length - 4} more</div>}
         </div>
       )}
     </div>
@@ -87,13 +91,13 @@ function Warnings({ game, medias }: { game: Game; medias: NetMedia[] }) {
   return (
     <div className="mt-1.5 space-y-0.5">
       {shown.map((r) => (
-        <div key={r.key} className={`flex items-center gap-1.5 text-[10.5px] ${r.severity === 'bad' ? 'text-rose-200' : 'text-amber-200'}`}>
-          <span>{MEDIA_META[r.media].icon}</span>
+        <div key={r.key} className={`flex items-center gap-1.5 text-[length:var(--type-xs)] ${r.severity === 'bad' ? 'text-[color:var(--bad)]' : 'text-[color:var(--warn)]'}`}>
+          <Icon name={MEDIA_META[r.media].icon} size={12} />
           <span className="font-semibold">{partName(game, r.idx)}</span>
           <span className="min-w-0 flex-1 truncate text-right opacity-80">{r.status}</span>
         </div>
       ))}
-      {rows.length > shown.length && <div className="text-[10px] text-stone-500">+{rows.length - shown.length} more needs attention</div>}
+      {rows.length > shown.length && <div className="text-[length:var(--type-xs)] text-[color:var(--fg-muted)]">+{rows.length - shown.length} more needs attention</div>}
     </div>
   );
 }
@@ -109,12 +113,12 @@ export function NetworkPanel({ game, media, preview }: { game: Game; media: NetO
   const medias: NetMedia[] = media === 'off' ? ['power', 'heat', 'fuel'] : [media];
   const previewing = !!preview && preview.st.network !== game.st.network;
   return (
-    <section className="rounded-xl border border-white/10 bg-black/25 p-2">
+    <Card className="p-2.5" data-network-panel>
       <div className="mb-1 flex items-center justify-between">
-        <h3 className="text-[10px] font-black uppercase tracking-widest text-stone-400">Networks</h3>
+        <h3 className="text-[length:var(--type-xs)] font-bold uppercase tracking-[0.14em] text-[color:var(--fg-muted)]">Networks</h3>
         {previewing && (
-          <span className="text-[10px] text-cyan-300/80" title="The hovered change will rewire these links — new couplings are drawn as cyan predictions on the bench.">
-            ◇ preview
+          <span className="inline-flex items-center gap-1 text-[length:var(--type-xs)] text-[color:var(--cold)]" title="The hovered change will rewire these links — new couplings are drawn as slate predictions on the bench.">
+            <Icon name="sparkle" size={12} /> preview
           </span>
         )}
       </div>
@@ -122,6 +126,6 @@ export function NetworkPanel({ game, media, preview }: { game: Game; media: NetO
         {medias.map((m) => <MediumBlock key={m} game={game} media={m} expanded={media === m} />)}
       </div>
       <Warnings game={game} medias={medias} />
-    </section>
+    </Card>
   );
 }

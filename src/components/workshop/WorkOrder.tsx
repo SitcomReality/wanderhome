@@ -1,11 +1,16 @@
 // Work order UI: fit a known part at a chosen site in one town visit.
 // Used from the town panel (Blueprints tab) and, where practical, the home workshop.
+// M1 restyle: semantic paper/ink tokens, drawn resource/coin glyphs and icons.
 import { useEffect, useMemo, useState } from 'react';
 import { PART, RES_INFO, Res } from '../../content/index';
 import type { Game } from '../../game/engine';
 import type { Town } from '../../game/world/world';
 import { fmtNum } from '../../game/engine';
-import { Btn, PartIcon } from '../common/ui';
+import { PartIcon } from '../common/ui';
+import { Button } from '../common/ui-kit';
+import { Icon } from '../common/icons';
+import { CoinIcon, ResourceIcon } from '../common/resourceIcons';
+
 export interface WorkOrderPanelProps {
   game: Game;
   /** The docked town, or null when not in town (buying actions are then unavailable). */
@@ -111,7 +116,7 @@ export function WorkOrderPanel({ game, town, part, site, setSite, refresh, onAct
     }
     const spent = coinsBefore - game.coins;
     setPlanNote(shortTotal > 0
-      ? `Bought ${boughtTotal}/${shortTotal} units for 🪙${fmtNum(spent)} at the ${game.siteName(current)} — ${lines.join('; ')}. The ghost stays until the rest is aboard.`
+      ? `Bought ${boughtTotal}/${shortTotal} units for ${fmtNum(spent)} coins at the ${game.siteName(current)} — ${lines.join('; ')}. The ghost stays until the rest is aboard.`
       : `Nothing to buy; the ghost waits at the ${game.siteName(current)}.`);
     game.addLog(`🛒 ${p.name}: bought ${boughtTotal}/${shortTotal} materials for 🪙${fmtNum(spent)} at ${game.siteName(current)}; ghost left for the rest.`, '#7fd1e8');
     refresh();
@@ -127,47 +132,42 @@ export function WorkOrderPanel({ game, town, part, site, setSite, refresh, onAct
   if (!p) return null;
   if (current === EMPTY_SITE) {
     return (
-      <div className="rounded-xl border border-rose-400/20 bg-rose-400/5 p-3 text-[11px] text-stone-600">
+      <div className="rounded-[var(--radius-md)] border border-[color:color-mix(in_srgb,var(--bad)_40%,transparent)] bg-[color:color-mix(in_srgb,var(--bad)_10%,var(--card))] p-3 text-[length:var(--type-xs)] text-[color:var(--bad)]">
         No free fitting site on the house to learn this into. Expand the chassis or move a part first.
       </div>
     );
   }
 
   return (
-    <div className="mb-3 rounded-xl border p-3">
+    <div className="mb-3 rounded-[var(--radius-md)] border border-[color:var(--line)] bg-[var(--card)] p-3">
       <div className="mb-2 flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <PartIcon id={part} size={34} animate />
           <div>
-            <div className="font-black text-stone-100">{p.name}</div>
-            <div className="text-[10px] text-stone-400">{p.desc}</div>
+            <div className="font-black text-[color:var(--fg)]">{p.name}</div>
+            <div className="text-[length:var(--type-xs)] text-[color:var(--fg-muted)]">{p.desc}</div>
           </div>
         </div>
-        <div className="text-right text-[11px]">
-          <div className="font-bold text-stone-100">{game.siteName(current)}</div>
-          <div className="text-stone-500">fitting site</div>
+        <div className="text-right text-[length:var(--type-xs)]">
+          <div className="font-bold text-[color:var(--fg)]">{game.siteName(current)}</div>
+          <div className="text-[color:var(--fg-muted)]">fitting site</div>
         </div>
       </div>
 
-      <div className="mb-2 flex flex-wrap items-center gap-1 text-[10px] uppercase tracking-wider text-stone-500">
-        <span>🏠 Sites</span>
+      <div className="mb-2 flex flex-wrap items-center gap-1 text-[length:var(--type-xs)] text-[color:var(--fg-muted)]">
+        <span className="inline-flex items-center gap-1 font-bold uppercase tracking-[0.12em]"><Icon name="grid" size={12} /> Sites</span>
         {sites.map((s) => (
-          <button
-            key={s}
-            onClick={() => setSite(s)}
-            className={`rounded border px-1.5 py-0.5 text-[10px] font-bold transition ${current === s ? 'border-amber-400 bg-amber-400/20 text-amber-900' : 'border-white/10 bg-white/[0.03] text-stone-400 hover:bg-white/10'}`}
-            title={game.siteName(s)}
-          >
+          <Button key={s} size="sm" variant={current === s ? 'secondary' : 'ghost'} active={current === s} onClick={() => setSite(s)} title={game.siteName(s)}>
             {game.siteName(s)}
-          </button>
+          </Button>
         ))}
       </div>
 
       {order ? (
         <div className="mb-2 space-y-1">
-          <div className="flex items-baseline justify-between gap-2 text-xs">
-            <span className="text-stone-300">Missing materials</span>
-            <span className="text-stone-100">{missingEntries.length === 0 ? 'None aboard needed' : `${missingEntries.length}`}</span>
+          <div className="flex items-baseline justify-between gap-2 text-[length:var(--type-xs)]">
+            <span className="text-[color:var(--fg-muted)]">Missing materials</span>
+            <span className="text-[color:var(--fg)]">{missingEntries.length === 0 ? 'None aboard needed' : `${missingEntries.length}`}</span>
           </div>
           <div className="space-y-0.5">
             {missingEntries.map(([r, short]) => {
@@ -176,67 +176,67 @@ export function WorkOrderPanel({ game, town, part, site, setSite, refresh, onAct
               const info = RES_INFO[r];
               const unit = town ? Math.ceil(game.buyPrice(town, r)) : 0;
               return (
-                <div key={r} className="flex items-baseline justify-between gap-2 text-[11px]">
-                  <span className="text-stone-300">{info.icon} {info.name}</span>
-                  <span className="tabular-nums text-stone-200">{fmtNum(Math.min(have, need))}/{fmtNum(need)}</span>
-                  <span className={`text-[10px] ${affordable ? 'text-amber-200' : 'text-rose-400'}`}>buy {fmtNum(short ?? 0)} here · 🪙{unit} each</span>
+                <div key={r} className="flex items-baseline justify-between gap-2 text-[length:var(--type-xs)]">
+                  <span className="inline-flex items-center gap-1 text-[color:var(--fg)]"><ResourceIcon id={r} size={13} /> {info.name}</span>
+                  <span className="tabular-nums text-[color:var(--fg)]">{fmtNum(Math.min(have, need))}/{fmtNum(need)}</span>
+                  <span className={`text-[10px] ${affordable ? 'text-[color:var(--warn)]' : 'text-[color:var(--bad)]'}`}>buy {fmtNum(short ?? 0)} here · <CoinIcon size={11} />{unit} each</span>
                 </div>
               );
             })}
           </div>
-          <div className="mt-1.5 flex items-baseline justify-between gap-2 border-t border-white/10 pt-1">
-            <span className="text-stone-100">Total to fit now</span>
-            <span className={`font-black text-amber-300 text-xs`}>🪙 {fmtNum(order.price)}</span>
-            <span className={`text-[10px] ${affordable ? 'text-emerald-400' : 'text-rose-400'}`}>
+          <div className="mt-1.5 flex items-baseline justify-between gap-2 border-t border-[color:var(--line)] pt-1">
+            <span className="text-[color:var(--fg)]">Total to fit now</span>
+            <span className="inline-flex items-center gap-1 text-[length:var(--type-xs)] font-black text-[color:var(--accent)]"><CoinIcon size={13} /> {fmtNum(order.price)}</span>
+            <span className={`text-[10px] ${affordable ? 'text-[color:var(--good)]' : 'text-[color:var(--bad)]'}`}>
               {affordable ? 'You can afford this now.' : 'Not enough coins.'}
             </span>
           </div>
           {buyHereQty > 0 && (
             <div className="mt-1 flex items-baseline justify-between gap-2 text-[10px]">
-              <span className="text-stone-300">Buy what’s here now</span>
-              <span className={`text-stone-200`}>🪙 {fmtNum(buyHereCost)}</span>
-              <span className={`text-stone-400`}>{buyHereAffordable ? 'affordable' : 'buys what coins and cargo allow'}</span>
+              <span className="text-[color:var(--fg)]">Buy what’s here now</span>
+              <span className="inline-flex items-center gap-1 text-[color:var(--fg)]"><CoinIcon size={11} /> {fmtNum(buyHereCost)}</span>
+              <span className="text-[color:var(--fg-muted)]">{buyHereAffordable ? 'affordable' : 'buys what coins and cargo allow'}</span>
             </div>
           )}
         </div>
       ) : (
-        <div className="rounded-lg border border-white/10 bg-black/30 p-2 text-[11px] text-stone-500">
+        <div className="rounded-[var(--radius-md)] border border-[color:var(--line)] bg-[var(--bg-2)] p-2 text-[length:var(--type-xs)] text-[color:var(--fg-muted)]">
           Not enough information to quote this fit (part unknown or site taken).
         </div>
       )}
 
       {needsConfirm && (
-        <div className="mb-2 rounded-lg border border-amber-300/25 bg-amber-400/[0.08] p-2 text-[11px]">
-          <div className="mb-1 text-stone-200">You already have a plan: <b className="text-amber-300">{game.goalLabel()}</b>.</div>
-          <div className="text-stone-400">Planning or buying-for-a-plan below replaces it. That’s deliberate — only one plan is active at a time.</div>
+        <div className="mb-2 rounded-[var(--radius-md)] border border-[color:color-mix(in_srgb,var(--accent)_45%,transparent)] bg-[color:color-mix(in_srgb,var(--accent)_10%,var(--card))] p-2 text-[length:var(--type-xs)]">
+          <div className="mb-1 text-[color:var(--fg)]">You already have a plan: <b className="text-[color:var(--warn)]">{game.goalLabel()}</b>.</div>
+          <div className="text-[color:var(--fg-muted)]">Planning or buying-for-a-plan below replaces it. That’s deliberate — only one plan is active at a time.</div>
           <div className="mt-1.5">
-            <Btn active onClick={() => setConfirmed(true)}>Yes, replace plan</Btn>
+            <Button size="sm" variant="secondary" active onClick={() => setConfirmed(true)}>Yes, replace plan</Button>
           </div>
         </div>
       )}
 
-      {error && <p className="mb-2 text-[11px] text-rose-300">{error}</p>}
-      {planNote && <p className="mb-2 text-[11px] text-stone-300">{planNote}</p>}
+      {error && <p className="mb-2 text-[length:var(--type-xs)] text-[color:var(--bad)]">{error}</p>}
+      {planNote && <p className="mb-2 text-[length:var(--type-xs)] text-[color:var(--fg)]">{planNote}</p>}
 
-      <div className="mt-2 flex flex-wrap gap-1.5">
+      <div className="mt-2 flex flex-wrap items-center gap-1.5">
         {docked && order ? (
           <>
-            <Btn active disabled={needsConfirm || !affordable} onClick={fitNow}>
-              {affordable ? `Buy missing & fit · 🪙{fmtNum(order.price)}` : 'Buy missing & fit'}
-            </Btn>
-            <Btn disabled={needsConfirm} onClick={buyHereAndPlan}>
-              Buy what’s here · 🪙{fmtNum(buyHereCost)}
-            </Btn>
-            <Btn disabled={needsConfirm} onClick={gatherInstead}>Gather instead</Btn>
+            <Button variant="secondary" active disabled={needsConfirm || !affordable} onClick={fitNow}>
+              {affordable ? <>Buy missing &amp; fit · <CoinIcon size={13} />{fmtNum(order.price)}</> : 'Buy missing & fit'}
+            </Button>
+            <Button variant="ghost" disabled={needsConfirm} onClick={buyHereAndPlan}>
+            Buy what’s here · <CoinIcon size={13} />{fmtNum(buyHereCost)}
+            </Button>
+            <Button variant="ghost" disabled={needsConfirm} onClick={gatherInstead}>Gather instead</Button>
           </>
         ) : (
-          <Btn disabled={needsConfirm} onClick={gatherInstead}>Gather instead</Btn>
+          <Button variant="ghost" disabled={needsConfirm} onClick={gatherInstead}>Gather instead</Button>
         )}
-        {!docked && <span className="text-[10px] text-stone-500">Dock at a town to buy and fit here.</span>}
+        {!docked && <span className="text-[10px] text-[color:var(--fg-muted)]">Dock at a town to buy and fit here.</span>}
       </div>
 
       {docked && order && !affordable && (
-        <p className="mt-1 text-[10px] text-stone-500">
+        <p className="mt-1 text-[10px] leading-snug text-[color:var(--fg-muted)]">
           Pick a site and “Gather instead” to leave a ghost here while you save up; the ghost waits at the
           {game.siteName(current)} until the materials are aboard.
         </p>

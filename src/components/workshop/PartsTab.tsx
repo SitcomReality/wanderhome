@@ -1,15 +1,24 @@
 // Workshop side panel: the parts you know how to build, the locker of finished parts, and
 // the catalogue of every design. Views remember their last state in game.uiPrefs.workshop.
+// M1 restyle: paper/ink tokens, drawn icons and cost glyphs, dense scannable rows. All
+// interaction rules and test hooks (data-part, data-recent, data-craft, data-plan, ...) stay.
 import { useState } from 'react';
 import { CAT_INFO, MOD, ModCat } from '../../content/index';
 import type { Cost } from '../../content/index';
 import type { Game } from '../../game/engine';
 import { PartTraits } from '../common/PartInfo';
-import { Btn, Chip, CostView, PartIcon } from '../common/ui';
+import { PartIcon } from '../common/ui';
+import { Button, Chip, TextInput } from '../common/ui-kit';
+import { CostChip } from '../common/cost';
+import { Icon, type IconName } from '../common/icons';
 import { activeCell } from './util';
 import { WorkOrderPanel } from './WorkOrder';
 
 type ShelfView = 'locker' | 'buildable' | 'all';
+
+const ROW = 'flex w-full items-start gap-2.5 rounded-[var(--radius-md)] border p-2 text-left transition';
+const ROW_IDLE = 'border-[color:var(--line)] bg-[var(--card)] hover:border-[color:var(--line-strong)]';
+const ROW_ON = 'border-[color:var(--accent)] bg-[color:color-mix(in_srgb,var(--accent)_10%,var(--card))]';
 
 export function PartsTab({ game, pick, setPick, setPickLocker, setSel, refresh, siteFocus, setSiteFocus, edgeMode, dressMode }: {
   game: Game;
@@ -96,13 +105,13 @@ export function PartsTab({ game, pick, setPick, setPickLocker, setSel, refresh, 
   const plannedBadge = (id: string) => {
     if (!(game.goal?.kind === 'module' && game.goal.id === id)) return null;
     const where = typeof game.goal.site === 'number' ? ` at the ${game.siteName(game.goal.site)}` : '';
-    return <span className="text-[10px] font-bold text-amber-300" title="Planned build">🎯 planned{where}</span>;
+    return <span className="inline-flex items-center gap-0.5 text-[10px] font-bold text-[color:var(--warn)]" title="Planned build"><Icon name="target" size={11} /> planned{where}</span>;
   };
   const fitBadge = (id: string) => {
     if (focusSite === null) return null;
     return fitsHere(id)
-      ? <span className="text-[10px] font-bold text-emerald-300" title={`Fits the ${game.siteName(focusSite)}`}>✓ fits here</span>
-      : <span className="text-[10px] font-bold text-rose-300" title="This part needs a hull-edge/rail cell">✕ needs a rail</span>;
+      ? <span className="inline-flex items-center gap-0.5 text-[10px] font-bold text-[color:var(--good)]" title={`Fits the ${game.siteName(focusSite)}`}><Icon name="check" size={11} /> fits here</span>
+      : <span className="inline-flex items-center gap-0.5 text-[10px] font-bold text-[color:var(--bad)]" title="This part needs a hull-edge/rail cell"><Icon name="warn" size={11} /> needs a rail</span>;
   };
 
   // M6 crafting: the recipe line shared by known buildable parts and (in All designs)
@@ -110,17 +119,19 @@ export function PartsTab({ game, pick, setPick, setPickLocker, setSel, refresh, 
   // costlier stand-ins used until the real blueprint is found.
   const craftLine = (id: string, craft: { cost: Cost; improvised: boolean }) => (
     <div className="mt-1 flex flex-wrap items-center gap-1.5">
-      <span className="text-[10px] font-semibold text-stone-400">Craft cost:</span>
-      <CostView cost={craft.cost} game={game} />
+      <span className="text-[10px] font-semibold text-[color:var(--fg-muted)]">Craft cost:</span>
+      <CostChip cost={craft.cost} game={game} />
       {craft.improvised && (
         <Chip tone="info" title="Built from an always-available improvised recipe; find the blueprint for the efficient one">
           fallback recipe — no blueprint
         </Chip>
       )}
       <span onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()} data-craft={id}>
-        <Btn onClick={() => doCraft(id)} title="Craft one finished part into your locker from the hold's materials (does not place it)">🛠️ Craft to locker</Btn>
+        <Button size="sm" variant="ghost" onClick={() => doCraft(id)} title="Craft one finished part into your locker from the hold's materials (does not place it)">
+          <Icon name="repair" size={13} /> Craft to locker
+        </Button>
       </span>
-      {craftMsg?.id === id && <span className="text-[10px] text-rose-300">✕ {craftMsg.msg}</span>}
+      {craftMsg?.id === id && <span className="inline-flex items-center gap-1 text-[10px] text-[color:var(--bad)]"><Icon name="warn" size={11} /> {craftMsg.msg}</span>}
     </div>
   );
 
@@ -131,16 +142,16 @@ export function PartsTab({ game, pick, setPick, setPickLocker, setSel, refresh, 
     return (
       <>
         <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-          <CostView cost={m.cost} game={game} />
-          <span onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
-            {docked ? (
-              <>
-                <Btn onClick={() => { setFitPart(id); setFitSite((game.goal?.kind === 'module' && game.goal.id === id && typeof game.goal.site === 'number') ? game.goal.site : null); refresh(); }} title="Choose a fitting site on your caravan and fit this part here">🔧 Fit to my caravan</Btn>
-                <Btn onClick={() => { game.planGoal('module', id); refresh(); }} active={planned} title="Gather the missing resources for this part">🎯 {planned ? 'Planned' : 'Plan'}</Btn>
-              </>
-            ) : (
-              <Btn onClick={() => { game.planGoal('module', id); refresh(); }} active={planned} title="Gather the missing resources for this part">🎯 {planned ? 'Planned' : 'Plan'}</Btn>
+          <CostChip cost={m.cost} game={game} />
+          <span className="inline-flex flex-wrap items-center gap-1.5" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
+            {docked && (
+              <Button size="sm" variant="secondary" onClick={() => { setFitPart(id); setFitSite((game.goal?.kind === 'module' && game.goal.id === id && typeof game.goal.site === 'number') ? game.goal.site : null); refresh(); }} title="Choose a fitting site on your caravan and fit this part here">
+                <Icon name="repair" size={13} /> Fit to my caravan
+              </Button>
             )}
+            <Button size="sm" variant={planned ? 'secondary' : 'ghost'} active={planned} data-plan={`module:${id}`} onClick={() => { game.planGoal('module', id); refresh(); }} title="Gather the missing resources for this part">
+              <Icon name="target" size={13} /> {planned ? 'Planned' : 'Plan'}
+            </Button>
           </span>
         </div>
         {craft && craftLine(id, craft)}
@@ -152,29 +163,29 @@ export function PartsTab({ game, pick, setPick, setPickLocker, setSel, refresh, 
   if (fitPart && docked) {
     return (
       <div className="space-y-2">
-        <button onClick={() => { setFitPart(null); refresh(); }} className="mb-2 text-[10px] text-stone-400 hover:text-white underline-offset-4 hover:underline">← Back to parts</button>
+        <Button size="sm" variant="ghost" onClick={() => { setFitPart(null); refresh(); }} className="mb-2">
+          <Icon name="back" size={13} /> Back to parts
+        </Button>
         <WorkOrderPanel game={game} town={game.docked!} part={fitPart} site={fitSite ?? 0} setSite={setFitSite} refresh={refresh} onAction={() => { setFitPart(null); refresh(); }} />
       </div>
     );
   }
 
-  const shelf = (label: string, target: ShelfView) => (
-    <button onClick={() => setView(target)} aria-pressed={view === target}
-      className={`rounded-lg border px-2.5 py-1 text-xs font-bold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300/50 ${view === target ? 'bg-amber-400 text-stone-900 border-amber-400' : 'border-white/15 text-stone-400 hover:bg-white/10 hover:text-stone-200'}`}
-    >
-      {label}
-    </button>
+  const shelf = (label: string, target: ShelfView, icon: IconName) => (
+    <Button size="sm" variant={view === target ? 'secondary' : 'ghost'} active={view === target} aria-pressed={view === target} data-shelf={target} onClick={() => setView(target)}>
+      <Icon name={icon} size={14} /> {label}
+    </Button>
   );
 
   const recentIds = game.recentParts.filter((id) => MOD[id] && (game.known.includes(id) || (game.locker[id] ?? 0) > 0)).slice(0, 6);
   const recentStrip = recentIds.length > 0 && view !== 'locker' ? (
-    <div className="mb-2 rounded-xl border border-white/10 bg-white/[0.02] p-2">
-      <div className="mb-1 text-[10px] font-black uppercase tracking-wider text-stone-400">Recently built / used</div>
+    <div className="mb-2 rounded-[var(--radius-md)] border border-[color:var(--line)] bg-[var(--bg-2)] p-2">
+      <div className="mb-1 text-[length:var(--type-xs)] font-bold uppercase tracking-[0.14em] text-[color:var(--fg-muted)]">Recently built / used</div>
       <div className="flex flex-wrap gap-1">
         {recentIds.map((id) => (
           <button key={id} data-recent={id} type="button" title={MOD[id].name}
             onClick={() => pickRecent(id)}
-            className="flex items-center gap-1 rounded-lg border border-white/10 bg-black/20 px-1.5 py-0.5 text-[10px] text-stone-300 hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300/50">
+            className="inline-flex items-center gap-1 rounded-[var(--radius-sm)] border border-[color:var(--line)] bg-[var(--card)] px-1.5 py-0.5 text-[length:var(--type-xs)] text-[color:var(--fg)] hover:border-[color:var(--line-strong)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--accent)]">
             <PartIcon id={id} size={20} />
             <span className="max-w-[110px] truncate">{MOD[id].name}</span>
           </button>
@@ -186,44 +197,46 @@ export function PartsTab({ game, pick, setPick, setPickLocker, setSel, refresh, 
   return (
     <>
       {edgeMode && (
-        <div className="mb-2 rounded-lg border border-white/20 bg-amber-500/10 p-2 text-[11px] text-amber-200">
-          Edge mode is active — place walls/partitions/railings on the workbench, or switch off Edge mode in the header to place parts.
+        <div className="mb-2 flex items-start gap-1.5 rounded-[var(--radius-md)] border border-[color:color-mix(in_srgb,var(--accent)_45%,transparent)] bg-[color:color-mix(in_srgb,var(--accent)_10%,var(--card))] p-2 text-[length:var(--type-xs)] text-[color:var(--fg)]">
+          <Icon name="warn" size={13} className="mt-0.5 shrink-0 text-[color:var(--warn)]" />
+          <span>Edge mode is active — place walls/partitions/railings on the workbench, or switch off Edge mode in the header to place parts.</span>
         </div>
       )}
       {dressMode && (
-        <div className="mb-2 rounded-lg border border-white/20 bg-emerald-500/10 p-2 text-[11px] text-emerald-200">
-          Dressing mode is active — part picking is paused. Pick a prop below the workbench and click a quarter of a cell; right-click or ✕ Dress in the header to exit.
+        <div className="mb-2 flex items-start gap-1.5 rounded-[var(--radius-md)] border border-[color:color-mix(in_srgb,var(--good)_45%,transparent)] bg-[color:color-mix(in_srgb,var(--good)_10%,var(--card))] p-2 text-[length:var(--type-xs)] text-[color:var(--fg)]">
+          <Icon name="sparkle" size={13} className="mt-0.5 shrink-0 text-[color:var(--good)]" />
+          <span>Dressing mode is active — part picking is paused. Pick a prop below the workbench and click a quarter of a cell; right-click or Dress in the header to exit.</span>
         </div>
       )}
       <div className="mb-2 flex flex-wrap items-center gap-1">
-        {shelf('📦 My locker', 'locker')}
-        {shelf('🛠️ Buildable', 'buildable')}
-        {shelf('📖 All designs', 'all')}
+        {shelf('My locker', 'locker', 'crates')}
+        {shelf('Buildable', 'buildable', 'workshop')}
+        {shelf('All designs', 'all', 'blueprint')}
       </div>
 
-      <label className="mb-2 block text-[9px] font-bold uppercase tracking-wider text-stone-500">
+      <label className="mb-2 block text-[length:var(--type-xs)] font-bold text-[color:var(--fg-muted)]">
         Search parts
-        <input
+        <TextInput
           aria-label="Search parts"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           placeholder="Name, description or category…"
-          className="mt-0.5 w-full rounded-lg border border-white/10 bg-black/30 px-2 py-1 text-xs font-normal text-stone-100 outline-none placeholder:text-stone-600 focus:border-amber-300 focus-visible:ring-2 focus-visible:ring-amber-300/40"
+          className="mt-1 w-full text-[length:var(--type-xs)] font-normal"
         />
       </label>
       <div className="mb-2 flex flex-wrap gap-1">
-        <button type="button" aria-pressed={cat === 'all'} onClick={() => setCat('all')} className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300/50 ${cat === 'all' ? 'bg-stone-200 text-stone-900' : 'bg-white/5 text-stone-300'}`}>All categories</button>
+        <Button size="sm" variant={cat === 'all' ? 'secondary' : 'ghost'} active={cat === 'all'} aria-pressed={cat === 'all'} data-cat="all" onClick={() => setCat('all')}>All categories</Button>
         {cats.map((c) => (
-          <button type="button" key={c} aria-pressed={cat === c} onClick={() => setCat(c)} className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300/50 ${cat === c ? 'text-stone-900' : 'bg-white/5 text-stone-300'}`} style={cat === c ? { background: CAT_INFO[c].color } : undefined}>{CAT_INFO[c].name}</button>
+          <Button key={c} size="sm" variant={cat === c ? 'secondary' : 'ghost'} active={cat === c} aria-pressed={cat === c} data-cat={c} onClick={() => setCat(c)}>{CAT_INFO[c].name}</Button>
         ))}
       </div>
-      {cat !== 'all' && <p className="mb-2 text-[11px] text-stone-500">{CAT_INFO[cat].blurb}</p>}
+      {cat !== 'all' && <p className="mb-2 text-[length:var(--type-xs)] text-[color:var(--fg-muted)]">{CAT_INFO[cat].blurb}</p>}
 
       {focusSite !== null && (
-        <div className="mb-2 rounded-lg border border-sky-300/25 bg-sky-400/10 p-2 text-[11px] text-sky-100">
+        <div className="mb-2 rounded-[var(--radius-md)] border border-[color:color-mix(in_srgb,var(--cold)_55%,transparent)] bg-[color:color-mix(in_srgb,var(--cold)_10%,var(--card))] p-2 text-[length:var(--type-xs)] text-[color:var(--fg)]">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <span>Fitting at <b>{game.siteName(focusSite)}</b> — parts that fit here are listed first.</span>
-            <button type="button" onClick={() => setSiteFocus(null)} className="rounded border border-sky-300/25 px-1.5 py-0.5 text-[10px] font-bold hover:bg-sky-400/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300/50">Clear fitting</button>
+            <span className="inline-flex items-center gap-1"><Icon name="target" size={13} className="text-[color:var(--cold)]" /> Fitting at <b>{game.siteName(focusSite)}</b> — parts that fit here are listed first.</span>
+            <Button size="sm" variant="ghost" onClick={() => setSiteFocus(null)}>Clear fitting</Button>
           </div>
         </div>
       )}
@@ -233,9 +246,9 @@ export function PartsTab({ game, pick, setPick, setPickLocker, setSel, refresh, 
       {view === 'locker' && (
         <div className="space-y-1.5">
           {lockerIds.length === 0 ? (
-            <p className="mb-2 text-[11px] text-stone-500">Your locker is empty. Buy finished parts in a town workshop, or receive one as a gift. They wait here until you fit them.</p>
+            <p className="mb-2 text-[length:var(--type-xs)] leading-snug text-[color:var(--fg-muted)]">Your locker is empty. Buy finished parts in a town workshop, or receive one as a gift. They wait here until you fit them.</p>
           ) : shownLocker.length === 0 ? (
-            <p className="mb-2 text-[11px] text-stone-500">No locker parts match these filters.</p>
+            <p className="mb-2 text-[length:var(--type-xs)] text-[color:var(--fg-muted)]">No locker parts match these filters.</p>
           ) : null}
           {shownLocker.map((id) => {
             const m = MOD[id];
@@ -249,33 +262,35 @@ export function PartsTab({ game, pick, setPick, setPickLocker, setSel, refresh, 
                 aria-label={`${m.name} in locker`}
                 onClick={() => { if (confirm) return; placeLocker(id); }}
                 onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); if (confirm) return; placeLocker(id); } }}
-                className={`flex w-full cursor-pointer items-start gap-2.5 rounded-xl border p-2 text-left transition ${on ? 'border-emerald-300/70 bg-emerald-400/10' : 'border-white/8 bg-white/[0.03] hover:bg-white/[0.07]'}`}
+                className={`${ROW} cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--accent)] ${on ? ROW_ON : ROW_IDLE}`}
               >
-                <div className="shrink-0 rounded-lg bg-black/30 p-0.5" style={{ boxShadow: `inset 0 0 0 1px ${CAT_INFO[m.cat].color}55` }}><PartIcon id={id} size={42} animate={on} /></div>
+                <div className="shrink-0 rounded-[var(--radius-md)] border border-[color:var(--line)] bg-[var(--bg-2)] p-0.5"><PartIcon id={id} size={42} animate={on} /></div>
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-baseline justify-between gap-2">
-                    <span className="text-sm font-bold text-stone-100">{m.name}</span>
-                    <span className="text-[10px] font-bold text-stone-400">×{count}</span>
-                    {installed > 0 && <span className="text-[10px] font-bold text-emerald-300" title="Fitted on your caravan">✓ installed ×{installed}</span>}
+                    <span className="text-[length:var(--type-sm)] font-bold text-[color:var(--fg)]">{m.name}</span>
+                    <span className="text-[10px] font-bold text-[color:var(--fg-muted)]">×{count}</span>
+                    {installed > 0 && <span className="inline-flex items-center gap-0.5 text-[10px] font-bold text-[color:var(--good)]" title="Fitted on your caravan"><Icon name="check" size={11} /> installed ×{installed}</span>}
                     {plannedBadge(id)}
                     {fitBadge(id)}
                   </div>
-                  <div className="mb-1 text-[11px] text-stone-400">{m.desc}</div>
+                  <div className="mb-1 text-[length:var(--type-xs)] text-[color:var(--fg-muted)]">{m.desc}</div>
                   <div className="flex items-center gap-1.5 text-[10px]">
-                    <ChipTone tone={from === 'gifted' ? 'info' : from === 'bought' ? 'neutral' : 'good'}>{from === 'gifted' ? '🎁 gifted' : from === 'bought' ? '🪙 bought' : '🔨 crafted'}</ChipTone>
-                    {installed > 0 && <span className="text-[10px] text-stone-500">· fitted ×{installed}</span>}
+                    <Chip tone={from === 'gifted' ? 'info' : from === 'bought' ? 'neutral' : 'good'}>
+                      <Icon name={from === 'gifted' ? 'sparkle' : from === 'bought' ? 'coin' : 'repair'} size={11} /> {from === 'gifted' ? 'gifted' : from === 'bought' ? 'bought' : 'crafted'}
+                    </Chip>
+                    {installed > 0 && <span className="text-[10px] text-[color:var(--fg-muted)]">· fitted ×{installed}</span>}
                   </div>
                   <PartTraits id={id} compact />
-                  <div className="mt-1 flex flex-wrap items-center gap-1.5">
-                    <Btn active={on} onClick={() => { placeLocker(id); }}>Place</Btn>
+                  <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                    <Button size="sm" variant={on ? 'secondary' : 'ghost'} active={on} onClick={() => { placeLocker(id); }}>Place</Button>
                     {confirm ? (
                       <>
-                        <span className="text-[10px] text-stone-400">Salvage returns: <CostView cost={game.salvageYield(id)} game={game} /></span>
-                        <Btn active onClick={() => { confirmSalvageLocker(id); }}>Yes, salvage</Btn>
-                        <Btn onClick={() => { setSalvageId(null); }}>Cancel</Btn>
+                        <span className="inline-flex items-center gap-1 text-[10px] text-[color:var(--fg-muted)]">Salvage returns: <CostChip cost={game.salvageYield(id)} game={game} /></span>
+                        <Button size="sm" variant="danger" onClick={() => { confirmSalvageLocker(id); }}>Yes, salvage</Button>
+                        <Button size="sm" variant="ghost" onClick={() => { setSalvageId(null); }}>Cancel</Button>
                       </>
                     ) : (
-                      <Btn onClick={() => { salvageLocker(id); }}>Salvage → materials</Btn>
+                      <Button size="sm" variant="ghost" onClick={() => { salvageLocker(id); }}>Salvage → materials</Button>
                     )}
                   </div>
                 </div>
@@ -289,21 +304,21 @@ export function PartsTab({ game, pick, setPick, setPickLocker, setSel, refresh, 
       {view === 'buildable' && (
         <>
           {lockerIds.length > 0 && (
-            <div className="mb-2 border border-white/10 bg-white/[0.02] rounded-xl p-2">
+            <div className="mb-2 rounded-[var(--radius-md)] border border-[color:var(--line)] bg-[var(--bg-2)] p-2">
               <div className="mb-1 flex items-center gap-2">
-                <span className="shrink-0 text-[10px] font-black uppercase tracking-wider text-stone-400">My locker</span>
-                <span className="text-xs text-stone-400">quick-place a finished part you already own</span>
+                <span className="shrink-0 text-[10px] font-bold uppercase tracking-[0.14em] text-[color:var(--fg-muted)]">My locker</span>
+                <span className="text-[length:var(--type-xs)] text-[color:var(--fg-muted)]">quick-place a finished part you already own</span>
               </div>
               <div className="flex gap-1 overflow-x-auto pb-1">
                 {lockerIds.map((id) => {
                   const m = MOD[id];
                   const count = game.locker[id] ?? 0;
                   return (
-                    <button key={id} onClick={() => { placeLocker(id); }} className="shrink-0 flex items-center gap-1.5 rounded-lg border border-white/10 bg-black/20 px-2 py-1 text-left hover:bg-white/5">
+                    <button key={id} onClick={() => { placeLocker(id); }} className="flex shrink-0 items-center gap-1.5 rounded-[var(--radius-sm)] border border-[color:var(--line)] bg-[var(--card)] px-2 py-1 text-left hover:border-[color:var(--line-strong)]">
                       <PartIcon id={id} size={26} />
                       <div className="min-w-0">
-                        <div className="text-[10px] font-bold text-stone-100 truncate" title={m.name}>{m.name}</div>
-                        <div className="text-[9px] text-stone-500">×{count} · {(game.lockerFrom[id] ?? 'crafted')}</div>
+                        <div className="truncate text-[10px] font-bold text-[color:var(--fg)]" title={m.name}>{m.name}</div>
+                        <div className="text-[9px] text-[color:var(--fg-muted)]">×{count} · {game.lockerFrom[id] ?? 'crafted'}</div>
                       </div>
                     </button>
                   );
@@ -312,7 +327,7 @@ export function PartsTab({ game, pick, setPick, setPickLocker, setSel, refresh, 
             </div>
           )}
           <div className="space-y-1.5">
-            {shownMods.length === 0 && <p className="text-[11px] text-stone-500">No known designs match these filters.</p>}
+            {shownMods.length === 0 && <p className="text-[length:var(--type-xs)] text-[color:var(--fg-muted)]">No known designs match these filters.</p>}
             {shownMods.map((id) => {
               const m = MOD[id];
               const on = pick === id;
@@ -321,16 +336,16 @@ export function PartsTab({ game, pick, setPick, setPickLocker, setSel, refresh, 
               return (
                 <div key={id} role="button" tabIndex={0} data-part={id} onClick={choose}
                   onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); choose(); } }}
-                  className={`flex w-full cursor-pointer items-start gap-2.5 rounded-xl border p-2 text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300/50 ${on ? 'border-emerald-300/70 bg-emerald-400/10' : 'border-white/8 bg-white/[0.03] hover:bg-white/[0.07]'}${game.goal?.kind === 'module' && game.goal.id === id ? ' border-amber-300/40 bg-amber-400/[0.05]' : ''}`}>
-                  <div className="shrink-0 rounded-lg bg-black/30 p-0.5" style={{ boxShadow: `inset 0 0 0 1px ${CAT_INFO[m.cat].color}55` }}><PartIcon id={id} size={42} animate={on} /></div>
+                  className={`${ROW} cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--accent)] ${on ? ROW_ON : ROW_IDLE}${game.goal?.kind === 'module' && game.goal.id === id ? ' border-[color:var(--warn)]' : ''}`}>
+                  <div className="shrink-0 rounded-[var(--radius-md)] border border-[color:var(--line)] bg-[var(--bg-2)] p-0.5"><PartIcon id={id} size={42} animate={on} /></div>
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-baseline justify-between gap-2">
-                      <span className="text-sm font-bold text-stone-100">{m.name}</span>
-                      {count > 0 && <span className="text-[10px] text-stone-500">×{count}</span>}
+                      <span className="text-[length:var(--type-sm)] font-bold text-[color:var(--fg)]">{m.name}</span>
+                      {count > 0 && <span className="text-[10px] text-[color:var(--fg-muted)]">×{count}</span>}
                       {plannedBadge(id)}
                       {fitBadge(id)}
                     </div>
-                    <div className="mb-1 text-[11px] text-stone-400">{m.desc}</div>
+                    <div className="mb-1 text-[length:var(--type-xs)] text-[color:var(--fg-muted)]">{m.desc}</div>
                     <PartTraits id={id} compact />
                     {rowActions(id)}
                   </div>
@@ -338,8 +353,8 @@ export function PartsTab({ game, pick, setPick, setPickLocker, setSel, refresh, 
               );
             })}
           </div>
-          <div className="mt-3 rounded-xl border border-dashed border-white/10 p-3 text-center text-[11px] text-stone-500">
-            📐 {game.known.length} blueprints known. Each region's towns sell different ones, so travel to find more.
+          <div className="mt-3 flex items-center justify-center gap-1.5 rounded-[var(--radius-md)] border border-dashed border-[color:var(--line)] p-3 text-center text-[length:var(--type-xs)] text-[color:var(--fg-muted)]">
+            <Icon name="blueprint" size={14} /> {game.known.length} blueprints known. Each region's towns sell different ones, so travel to find more.
           </div>
         </>
       )}
@@ -347,9 +362,9 @@ export function PartsTab({ game, pick, setPick, setPickLocker, setSel, refresh, 
       {/* ---- All designs: every module design, known or not ---- */}
       {view === 'all' && (
         <div className="space-y-1.5">
-          <p className="mb-2 text-[11px] text-stone-500">Every module design. Known ones can be built; locker ones can be placed; unknown ones need a blueprint first.</p>
+          <p className="mb-2 text-[length:var(--type-xs)] leading-snug text-[color:var(--fg-muted)]">Every module design. Known ones can be built; locker ones can be placed; unknown ones need a blueprint first.</p>
           <div className="space-y-1">
-            {allMods.length === 0 && <p className="text-[11px] text-stone-500">No designs match these filters.</p>}
+            {allMods.length === 0 && <p className="text-[length:var(--type-xs)] text-[color:var(--fg-muted)]">No designs match these filters.</p>}
             {allMods.map((m) => {
               const id = m.id;
               const known = game.known.includes(id);
@@ -368,31 +383,33 @@ export function PartsTab({ game, pick, setPick, setPickLocker, setSel, refresh, 
                 <div key={id} data-part={id} role={canAct ? 'button' : undefined} tabIndex={canAct ? 0 : undefined}
                   onClick={choose}
                   onKeyDown={(e) => { if (canAct && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); choose(); } }}
-                  className={`flex w-full items-start gap-2.5 rounded-xl border p-2 text-left transition ${canAct ? 'cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300/50' : ''} ${on ? 'border-emerald-300/70 bg-emerald-400/10' : 'border-white/8 bg-white/[0.03] hover:bg-white/[0.07]'}`}>
-                  <div className="shrink-0 rounded-lg bg-black/30 p-0.5" style={{ boxShadow: `inset 0 0 0 1px ${CAT_INFO[m.cat].color}55` }}><PartIcon id={id} size={36} animate={on} /></div>
+                  className={`${ROW} ${canAct ? 'cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--accent)]' : ''} ${on ? ROW_ON : ROW_IDLE}`}>
+                  <div className="shrink-0 rounded-[var(--radius-md)] border border-[color:var(--line)] bg-[var(--bg-2)] p-0.5"><PartIcon id={id} size={36} animate={on} /></div>
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-baseline justify-between gap-2">
-                      <span className="text-sm font-bold text-stone-100">{m.name}</span>
-                      {known ? <span className="text-[10px] font-bold text-emerald-300">✓ known</span> : <span className="text-[10px] font-bold text-rose-300">unknown blueprint</span>}
-                      {installed > 0 && <span className="text-[10px] font-bold text-emerald-300">fitted ×{installed}</span>}
-                      {inLocker && installed === 0 && <span className="text-[10px] font-bold text-stone-300">in locker ×{game.locker[id]}</span>}
+                      <span className="text-[length:var(--type-sm)] font-bold text-[color:var(--fg)]">{m.name}</span>
+                      {known
+                        ? <span className="inline-flex items-center gap-0.5 text-[10px] font-bold text-[color:var(--good)]"><Icon name="check" size={11} /> known</span>
+                        : <span className="text-[10px] font-bold text-[color:var(--bad)]">unknown blueprint</span>}
+                      {installed > 0 && <span className="inline-flex items-center gap-0.5 text-[10px] font-bold text-[color:var(--good)]"><Icon name="check" size={11} /> fitted ×{installed}</span>}
+                      {inLocker && installed === 0 && <span className="text-[10px] font-bold text-[color:var(--fg-muted)]">in locker ×{game.locker[id]}</span>}
                       {plannedBadge(id)}
                       {fitBadge(id)}
                     </div>
-                    <div className="mb-1 text-[11px] text-stone-400">{m.desc}</div>
+                    <div className="mb-1 text-[length:var(--type-xs)] text-[color:var(--fg-muted)]">{m.desc}</div>
                     <PartTraits id={id} compact />
-                    <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                    <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
                       {inLocker ? (
-                        <Btn onClick={() => { placeLocker(id); }}>Place from locker</Btn>
+                        <Button size="sm" variant="secondary" onClick={() => { placeLocker(id); }}>Place from locker</Button>
                       ) : known ? (
                         <>
-                          <CostView cost={m.cost} game={game} />
-                          <Btn onClick={() => pickBuild(id)}>Build</Btn>
+                          <CostChip cost={m.cost} game={game} />
+                          <Button size="sm" variant="ghost" onClick={() => pickBuild(id)}>Build</Button>
                         </>
                       ) : craft ? (
                         craftLine(id, craft)
                       ) : (
-                        <span className="text-[10px] text-stone-500">Learn the blueprint in a town workshop</span>
+                        <span className="text-[10px] text-[color:var(--fg-muted)]">Learn the blueprint in a town workshop</span>
                       )}
                     </div>
                   </div>
@@ -404,9 +421,4 @@ export function PartsTab({ game, pick, setPick, setPickLocker, setSel, refresh, 
       )}
     </>
   );
-}
-
-function ChipTone({ children, tone = 'neutral' }: { children: React.ReactNode; tone?: 'good' | 'neutral' | 'info' }) {
-  const cls = { good: 'bg-emerald-400/10 text-emerald-200 border-emerald-300/20', neutral: 'bg-white/8 text-stone-300 border-white/10', info: 'bg-violet-400/10 text-violet-200 border-violet-300/20' }[tone];
-  return <span className={`inline-flex items-center gap-1 whitespace-nowrap rounded-md border px-1.5 py-[1px] text-[10px] font-semibold ${cls}`}>{children}</span>;
 }

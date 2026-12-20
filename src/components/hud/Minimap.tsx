@@ -3,6 +3,7 @@ import { useEffect, useRef } from 'react';
 import type { Game } from '../../game/engine';
 import { LANDMARK } from '../../content/index';
 import { TILE } from '../../game/world/world';
+import { Card } from '../common/ui-kit';
 
 const MM = 150, TPP = 4;
 
@@ -53,9 +54,16 @@ export function Minimap({ game, tick }: { game: Game; tick: number }) {
     game.lastInput = game.time;
   };
   return (
-    <div className="pointer-events-auto rounded-xl border border-white/15 bg-black/50 p-1.5 shadow-lg backdrop-blur">
-      <canvas ref={ref} width={MM} height={MM} onClick={onClick} className="block h-[140px] w-[140px] cursor-crosshair rounded-lg sm:h-[170px] sm:w-[170px]" style={{ imageRendering: 'pixelated' }} title="Click to set a waypoint" />
-      <div className="mt-1 flex justify-between px-1 text-[10px] text-stone-400"><span><span className="text-amber-300">■</span> town <span className="text-sky-300">■</span> wish <span className="text-violet-300">●</span> sight</span><span>click = go</span></div>
-    </div>
+    <Card className="pointer-events-auto p-1.5 shadow-[var(--shadow-2)] backdrop-blur" data-hud="minimap" title="Click to set a waypoint">
+      <canvas ref={ref} width={MM} height={MM} onClick={onClick} className="block h-[140px] w-[140px] cursor-crosshair rounded-[var(--radius-md)] sm:h-[170px] sm:w-[170px]" style={{ imageRendering: 'pixelated' }} title="Click to set a waypoint" />
+      <div className="mt-1 flex items-center justify-between gap-2 px-1 text-[length:var(--type-xs)] text-[color:var(--fg-muted)]">
+        <span className="inline-flex items-center gap-1.5">
+          <span className="inline-flex items-center gap-0.5"><span className="text-[color:var(--accent)]">■</span> town</span>
+          <span className="inline-flex items-center gap-0.5"><span className="text-[color:var(--cold)]">■</span> wish</span>
+          <span className="inline-flex items-center gap-0.5"><span style={{ color: '#c8a0ff' }}>●</span> sight</span>
+        </span>
+        <span>click = go</span>
+      </div>
+    </Card>
   );
 }

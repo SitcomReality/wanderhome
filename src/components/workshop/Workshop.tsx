@@ -1,21 +1,29 @@
-// The Workshop overlay: workbench + inspector + spec sheet on the left, tabbed side panel on the right.
-// Memoised: the 200 ms session tick re-renders App and every overlay, but the workshop is expensive
-// (every known part is drawn with a canvas icon), so it should only re-render when the player
-// actually interacts with it. All mutations that change what it shows call `refresh()`.
+// The Workshop overlay: a warm paper drafting-table workspace. Top bar, large central
+// home stage, right catalogue/inspector/project panel, and a four-stat bottom strip.
+// M1 keeps the existing interaction mechanics (parts/Chassis/Leads tabs, Edge/Dress mode
+// and the net overlays) but presents them in the final visual hierarchy; M2 rewrites the
+// hand and removes the old modes, M3 adds ghosts/Project/Build/Run. Memoised: the 200 ms
+// session tick re-renders App and every overlay, but the Workshop is expensive.
 import { memo, useCallback, useEffect, useMemo, useState, useRef } from 'react';
-import { MOD, EDGE_ITEMS, DRESSING } from '../../content/index';
+import { DRESSING, EDGE_ITEMS, FRAMES, LOCOS, MOD } from '../../content/index';
 import type { Game } from '../../game/engine';
+import { nominalSpeed } from '../../game/engine';
 import type { PanelPrefs } from '../../game/core/types';
 import { Stats, computeStats } from '../../game/vehicleStats';
+import { TILE } from '../../game/world/world';
+import { meta } from '../../game/family/meta';
 import { ChassisTab } from './ChassisTab';
 import { Inspector } from './Inspector';
 import { LeadsTab } from './LeadsTab';
 import { NetworkPanel } from './NetworkPanel';
 import { PartsTab } from './PartsTab';
+import { ProjectCard } from './ProjectCard';
 import { SpecSheet } from './SpecSheet';
 import { Workbench } from './Workbench';
 import type { NetOverlayMedia } from './networkOverlay';
 import { activeCell } from './util';
+import { Button, Card, IconButton, StatBar } from '../common/ui-kit';
+import { Icon, type IconName } from '../common/icons';
 
 type Tab = 'parts' | 'chassis' | 'leads';
 
@@ -25,12 +33,13 @@ const ROOF_MODES: { id: 'auto' | 'closed' | 'cutaway'; label: string; hint: stri
   { id: 'cutaway', label: 'Cutaway', hint: 'roof off, deck visible' },
 ];
 
-// M5 network overlay: one medium at a time on the workbench canvas.
-const NET_MODES: { id: NetOverlayMedia; label: string; hint: string }[] = [
+// M5 network overlay: one medium at a time on the workbench canvas. The titles are also
+// the test hooks (`title^="heat network"` etc.), so keep the medium name first.
+const NET_MODES: { id: NetOverlayMedia; label: string; icon?: IconName; hint: string }[] = [
   { id: 'off', label: 'Off', hint: 'hide the network overlay' },
-  { id: 'power', label: '⚡', hint: 'power network: wires, supply and throttle' },
-  { id: 'heat', label: '♨️', hint: 'heat network: ducts, warmth and throttle' },
-  { id: 'fuel', label: '⛽', hint: 'fuel network: pipes, tanks and flow' },
+  { id: 'power', label: 'Power', icon: 'power', hint: 'power network: wires, supply and throttle' },
+  { id: 'heat', label: 'Heat', icon: 'heat', hint: 'heat network: ducts, warmth and throttle' },
+  { id: 'fuel', label: 'Fuel', icon: 'fuel', hint: 'fuel network: pipes, tanks and flow' },
 ];
 
 function WorkshopComponent({ game, onClose, preselectPart }: { game: Game; onClose: () => void; preselectPart?: string | null }) {
@@ -39,9 +48,7 @@ function WorkshopComponent({ game, onClose, preselectPart }: { game: Game; onClo
   const [pick, setPick] = useState<string | null>(null);
   const [pickLocker, setPickLocker] = useState<boolean>(false);
   const [sel, setSel] = useState<number | null>(null);
-  // Chosen rotation for the part being placed or moved (0/90/180/270). Placement and moves
-  // apply it via placeModule/installPart/moveModule; an existing selection is rotated with
-  // rotateModule(sel, rot).
+  // Chosen rotation for the part being placed or moved (0/90/180/270).
   const [rot, setRot] = useState<number>(0);
   const [siteFocus, setSiteFocus] = useState<number | null>(null);
   const [hover, setHover] = useState<number | null>(null);
@@ -55,14 +62,14 @@ function WorkshopComponent({ game, onClose, preselectPart }: { game: Game; onClo
   const [dressPick, setDressPick] = useState<string | null>(null);
   // Transient refusal reason shown after a failed placement / edge fit; cleared on success.
   const [placeError, setPlaceError] = useState<string | null>(null);
-  // M5 network overlay medium ('off' hides it). Session-only: PanelPrefs has no field for it
-  // and core types are off-limits, so this stays component state.
+  // M5 network overlay medium ('off' hides it). Session-only.
   const [netMedia, setNetMedia] = useState<NetOverlayMedia>('off');
+  // The full six-bar spec sheet is on demand; the persistent strip is the four key stats.
+  const [detailsOpen, setDetailsOpen] = useState(false);
   const [, force] = useState(0);
   // Stable callback: memo bails on parent re-renders, so this must not change identity.
   const refresh = useCallback(() => force((n) => n + 1), []);
-  // An open Workshop surfaces a driver's blocked-route warning as soon as it happens,
-  // even though the panel itself (deliberately) does not re-render on every tick.
+  // An open Workshop surfaces a driver's blocked-route warning as soon as it happens.
   const navWarnRef = useRef(game.navWarnSeq);
   useEffect(() => {
     const id = window.setInterval(() => {
@@ -141,6 +148,7 @@ function WorkshopComponent({ game, onClose, preselectPart }: { game: Game; onClo
 
   const focusIdx = sel ?? hover;
   const focusEff = focusIdx !== null ? (preview && hover === focusIdx ? preview.st.cells.get(focusIdx) : game.st.cells.get(focusIdx)) : undefined;
+  const focusSite = siteFocus !== null && active(siteFocus) && !game.grid[siteFocus] ? siteFocus : null;
 
   const roofMode = game.roofMode;
   const setRoofMode = (id: 'auto' | 'closed' | 'cutaway') => {
@@ -149,105 +157,205 @@ function WorkshopComponent({ game, onClose, preselectPart }: { game: Game; onClo
     refresh();
   };
 
+  const st = game.st;
+  const nst = preview?.st;
+  const spd = (s: Stats) => nominalSpeed(s, game.loco) / TILE;
+  const frameName = FRAMES.find((f) => f.id === game.frame)?.name ?? game.frame;
+  const locoName = LOCOS.find((l) => l.id === game.loco)?.name ?? game.loco;
+  const homeName = `The ${meta.family}s' home`;
+  const tabs: { id: Tab; label: string; icon: IconName }[] = [
+    { id: 'parts', label: 'Parts', icon: 'crates' },
+    { id: 'chassis', label: 'Chassis', icon: 'layers' },
+    { id: 'leads', label: `Leads${game.pins.length + game.rumors.length ? ` · ${game.pins.length + game.rumors.length}` : ''}`, icon: 'pin' },
+  ];
+
+  const pickName = sel !== null && game.grid[sel] ? MOD[game.grid[sel]!].name : 'part';
+  const statusText = placeError
+    ?? (edgeMode ? 'Edge mode — click a boundary to place; click an edge to remove.'
+      : dressMode ? 'Dressing — click a quarter of a cell to place; click a prop to remove.'
+        : pick ? `Placing ${MOD[pick].name} — click an empty cell · R rotates · right-click cancels.`
+          : sel !== null ? `Moving ${pickName} — click a cell · R rotates · right-click cancels.`
+            : focusSite !== null ? `Fitting at ${game.siteName(focusSite)} — the catalogue leads with parts that fit here.`
+              : '');
+
+  const toggleEdge = () => {
+    setEdgeMode((v) => {
+      const next = !v;
+      if (next) { setPick(null); setSel(null); setDressMode(false); setDressPick(null); }
+      return next;
+    });
+    setPlaceError(null);
+  };
+  const toggleDress = () => {
+    setDressMode((v) => {
+      const next = !v;
+      if (next) { setPick(null); setSel(null); setEdgeMode(false); setEdgePick(null); }
+      return next;
+    });
+    setPlaceError(null);
+  };
+
   return (
-    <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/60 p-2 sm:p-4" onMouseDown={onClose}>
-      <div className="relative flex h-full max-h-[900px] w-full max-w-7xl flex-col overflow-hidden rounded-2xl border border-amber-200/20 bg-[#17151c] shadow-2xl" onMouseDown={(e) => e.stopPropagation()}>
-        <div className="flex items-center justify-between gap-2 border-b border-white/10 bg-gradient-to-r from-amber-900/40 via-stone-900/40 to-sky-900/30 px-4 py-2.5">
-          <div>
-            <h2 className="text-lg font-black tracking-wide text-amber-100">Workshop</h2>
-            <p className="text-[11px] text-stone-400">Click a part to pick it up, then click a cell to move or swap it. Doors and windows are fitted on the hull in Edge mode. Hover to preview a change before you commit.</p>
+    <div className="surface-paper fixed inset-0 z-40 flex flex-col overflow-hidden text-[color:var(--fg)]" data-surface="paper" data-workshop-root>
+      {/* top bar */}
+      <header className="flex shrink-0 items-center justify-between gap-3 border-b border-[color:var(--line)] bg-[color:var(--bg-2)] px-3 py-2">
+        <div className="flex min-w-0 items-center gap-2.5">
+          <IconButton label="Back to the road" data-workshop-close onClick={onClose} className="border border-[color:var(--line)] bg-[var(--card)]">
+            <Icon name="back" size={18} />
+          </IconButton>
+          <div className="min-w-0">
+            <h2 className="flex items-baseline gap-2 text-[length:var(--type-lg)] font-black leading-none text-[color:var(--fg)]">
+              Workshop
+              <span className="hidden truncate text-[length:var(--type-xs)] font-semibold text-[color:var(--fg-muted)] sm:inline">· {homeName}</span>
+            </h2>
+            <div className="mt-1 truncate text-[length:var(--type-xs)] text-[color:var(--fg-muted)]">{frameName} · {locoName} · {game.gridW}×{game.gridH} tiles</div>
           </div>
-          <div className="flex items-center gap-1">
-            {(['parts', 'chassis', 'leads'] as Tab[]).map((t) => (
-              <button key={t} onClick={() => setTab(t)} className={`rounded-lg px-3 py-1.5 text-xs font-black uppercase tracking-wider transition ${tab === t ? 'bg-amber-400 text-stone-900' : 'text-stone-300 hover:bg-white/10'}`}>
-                {t === 'parts' ? 'Parts' : t === 'chassis' ? 'Chassis' : `Leads${game.pins.length + game.rumors.length ? ` · ${game.pins.length + game.rumors.length}` : ''}`}
-              </button>
-            ))}
-            <div className="h-4 bg-white/10 w-px mx-2" />
-            <div className="flex items-center gap-1 text-[10px]">
-              <span className="text-stone-500">Roof:</span>
+        </div>
+        <div className="flex shrink-0 items-center gap-2">
+          <Button variant="primary" data-workshop-close onClick={onClose} title="Close the Workshop (Esc)">
+            <Icon name="check" size={16} /> Done
+          </Button>
+        </div>
+      </header>
+
+      {/* stage + right panel */}
+      <div className="grid min-h-0 flex-1 grid-cols-1 lg:grid-cols-[minmax(0,1fr)_380px]">
+        <main className="flex min-h-0 min-w-0 flex-col">
+          {/* stage controls: roof view, network overlay and the old edge/dress toggles */}
+          <div className="flex shrink-0 flex-wrap items-center justify-end gap-1.5 border-b border-[color:var(--line)] bg-[color:var(--bg-2)] px-3 py-1.5">
+            <div className="flex items-center gap-0.5 rounded-[var(--radius-md)] border border-[color:var(--line)] bg-[color:var(--card)] p-0.5 shadow-[var(--shadow-1)]">
+              <span className="inline-flex items-center gap-1 px-1.5 text-[10px] font-bold uppercase tracking-[0.12em] text-[color:var(--fg-muted)]"><Icon name="roof" size={12} /> Roof</span>
               {ROOF_MODES.map((m) => (
-                <button key={m.id} onClick={() => setRoofMode(m.id)} title={m.hint}
-                  className={`rounded-lg px-2 py-1 text-xs transition ${roofMode === m.id ? 'bg-amber-400 text-stone-900' : 'text-stone-300 hover:bg-white/10'}`}>{m.label}</button>
+                <Button key={m.id} size="sm" variant={roofMode === m.id ? 'secondary' : 'ghost'} active={roofMode === m.id} data-roof={m.id} onClick={() => setRoofMode(m.id)} title={m.hint}>{m.label}</Button>
               ))}
             </div>
-            <div className="h-4 bg-white/10 w-px mx-2" />
-            <div className="flex items-center gap-1 text-[10px]">
-              <span className="text-stone-500">Net:</span>
-              {NET_MODES.map((m) => (
-                <button key={m.id} onClick={() => setNetMedia(netMedia === m.id ? 'off' : m.id)} title={m.hint}
-                  className={`rounded-lg px-2 py-1 text-xs transition ${netMedia === m.id ? 'bg-amber-400 text-stone-900' : 'text-stone-300 hover:bg-white/10'}`}>{m.label}</button>
+            <div className="flex items-center gap-0.5 rounded-[var(--radius-md)] border border-[color:var(--line)] bg-[color:var(--card)] p-0.5 shadow-[var(--shadow-1)]">
+              <span className="px-1.5 text-[10px] font-bold uppercase tracking-[0.12em] text-[color:var(--fg-muted)]">Net</span>
+              <Button size="sm" variant={netMedia === 'off' ? 'secondary' : 'ghost'} active={netMedia === 'off'} data-net="off" onClick={() => setNetMedia('off')} title="hide the network overlay">Off</Button>
+              {NET_MODES.filter((m) => m.id !== 'off').map((m) => (
+                <Button
+                  key={m.id}
+                  size="sm"
+                  variant={netMedia === m.id ? 'secondary' : 'ghost'}
+                  active={netMedia === m.id}
+                  data-net={m.id}
+                  aria-label={`${m.label} network overlay`}
+                  onClick={() => setNetMedia(netMedia === m.id ? 'off' : m.id)}
+                  title={m.hint}
+                >
+                  <Icon name={m.icon!} size={14} />
+                </Button>
               ))}
             </div>
-            <div className="h-4 bg-white/10 w-px mx-2" />
-            <button onClick={() => { setEdgeMode((v) => !v); if (!edgeMode) { setPick(null); setSel(null); setDressMode(false); setDressPick(null); } setPlaceError(null); }}
-              className={`ml-2 rounded-lg px-2 py-1 text-xs transition ${edgeMode ? 'bg-amber-400 text-stone-900' : 'text-stone-300 hover:bg-white/10'}`} title="Edge mode: doors and windows on the hull; walls, partitions, doorways and railings on interior boundaries">
-              {edgeMode ? '✕ Edge' : '🧱 Edge'}
-            </button>
-            <button onClick={() => { setDressMode((v) => !v); if (!dressMode) { setPick(null); setSel(null); setEdgeMode(false); setEdgePick(null); } setPlaceError(null); }}
-              className={`ml-2 rounded-lg px-2 py-1 text-xs transition ${dressMode ? 'bg-amber-400 text-stone-900' : 'text-stone-300 hover:bg-white/10'}`} title="Dressing mode: cozy props on the quarters of a deck cell — no cost, no stats">
-              {dressMode ? '✕ Dress' : '🪴 Dress'}
-            </button>
-            <button onClick={onClose} className="ml-2 rounded-lg px-2 py-1 text-stone-300 hover:bg-white/10">✕</button>
-          </div>
-        </div>
-
-        <div className="grid min-h-0 flex-1 grid-rows-[minmax(220px,1fr)_auto] lg:grid-cols-[1fr_400px] lg:grid-rows-1">
-          {/* workbench */}
-          <div className="flex min-h-0 flex-col">
-            <Workbench game={game} pick={pick} pickLocker={pickLocker} setPick={setPick} setPickLocker={setPickLocker} sel={sel} hover={hover} siteFocus={siteFocus} setSiteFocus={setSiteFocus} preview={preview} setSel={setSel} setHover={setHover} refresh={refresh}
-              rot={rot} setRot={setRot}
-              edgeMode={edgeMode} setEdgeMode={setEdgeMode}
-              edgePick={edgePick} setEdgePick={setEdgePick}
-              dressMode={dressMode} setDressMode={setDressMode}
-              dressPick={dressPick} setDressPick={setDressPick}
-              placeError={placeError} setPlaceError={setPlaceError}
-              net={netMedia} />
-            {/* inspector + spec sheet */}
-            <div className="grid gap-3 border-t border-white/10 bg-black/20 p-3 md:grid-cols-2">
-              <Inspector game={game} focusEff={focusEff} pick={pick} sel={sel} setSel={setSel} refresh={refresh} />
-              <SpecSheet game={game} nst={preview?.st} />
+            <div className="flex items-center gap-0.5 rounded-[var(--radius-md)] border border-[color:var(--line)] bg-[var(--card)] p-0.5 shadow-[var(--shadow-1)]">
+              <Button size="sm" variant={edgeMode ? 'secondary' : 'ghost'} active={edgeMode} data-mode="edge" aria-pressed={edgeMode} onClick={toggleEdge} title="Edge mode: doors and windows on the hull; walls, partitions, doorways and railings on interior boundaries">
+                <Icon name="grid" size={14} /> Edge
+              </Button>
+              <Button size="sm" variant={dressMode ? 'secondary' : 'ghost'} active={dressMode} data-mode="dress" aria-pressed={dressMode} onClick={toggleDress} title="Dressing mode: cozy props on the quarters of a deck cell — no cost, no stats">
+                <Icon name="sparkle" size={14} /> Dress
+              </Button>
             </div>
           </div>
+          <div className="relative flex min-h-0 flex-1">
+            <Workbench
+              game={game} pick={pick} pickLocker={pickLocker} setPick={setPick} setPickLocker={setPickLocker}
+              sel={sel} hover={hover} siteFocus={siteFocus} setSiteFocus={setSiteFocus} preview={preview}
+              setSel={setSel} setHover={setHover} refresh={refresh} rot={rot}
+              edgeMode={edgeMode} setEdgeMode={setEdgeMode} edgePick={edgePick} setEdgePick={setEdgePick}
+              dressMode={dressMode} setDressMode={setDressMode} dressPick={dressPick} setDressPick={setDressPick}
+              setPlaceError={setPlaceError} net={netMedia}
+            />
 
-          {/* side panel */}
-          <div className="min-h-0 overflow-y-auto border-l border-white/10 bg-[#1c1922] p-3">
-            {/* M5 network diagnostics: compact always-visible section above the tabs. */}
+          </div>
+
+          {/* bottom strip: four persistent stats + on-demand details + one action/status line */}
+          <div className="shrink-0 border-t border-[color:var(--line)] bg-[color:var(--bg-2)] px-3 py-2">
+            {/* edge palette */}
+            {edgeMode && (
+              <div className="mb-1.5 flex flex-wrap items-center gap-1 rounded-[var(--radius-md)] border border-[color:var(--line)] bg-[var(--card)] px-2 py-1.5">
+                <span className="inline-flex items-center gap-1 px-1 text-[length:var(--type-xs)] font-bold text-[color:var(--fg)]"><Icon name="grid" size={13} /> Place an edge</span>
+                {EDGE_ITEMS.map((e) => (
+                  <Button key={e.id} size="sm" variant={edgePick === e.id ? 'primary' : 'ghost'} data-edge={e.id} onClick={() => setEdgePick(e.id)} title={e.desc}>
+                    {e.name}
+                  </Button>
+                ))}
+                <span className="px-1 text-[length:var(--type-xs)] text-[color:var(--fg-muted)]">hull rim: doors &amp; windows · interior: walls, doorways, railings · click an edge to remove</span>
+              </div>
+            )}
+            {/* dressing palette */}
+            {dressMode && (
+              <div className="mb-1.5 flex flex-wrap items-center gap-1 rounded-[var(--radius-md)] border border-[color:var(--line)] bg-[var(--card)] px-2 py-1.5">
+                <span className="inline-flex items-center gap-1 px-1 text-[length:var(--type-xs)] font-bold text-[color:var(--fg)]"><Icon name="sparkle" size={13} /> Dressing</span>
+                {DRESSING.map((d) => (
+                  <Button key={d.id} size="sm" variant={dressPick === d.id ? 'primary' : 'ghost'} data-dressing={d.id} onClick={() => setDressPick(dressPick === d.id ? null : d.id)} title={d.name}>
+                    {d.name}
+                  </Button>
+                ))}
+                <span className="px-1 text-[length:var(--type-xs)] text-[color:var(--fg-muted)]">pick a prop · click a quarter of a cell to place · click a prop to remove · right-click to exit</span>
+              </div>
+            )}
+            <div className="flex items-center gap-2">
+              <div className="grid min-w-0 flex-1 grid-cols-2 gap-1.5 sm:grid-cols-4" data-stat-strip>
+                <div data-stat="speed" className="rounded-[var(--radius-md)] border border-[color:var(--line)] bg-[var(--card)] px-2 py-1">
+                  <StatBar compact label="Speed" value={spd(st)} next={nst ? spd(nst) : undefined} max={4} format={(n) => `${n.toFixed(2)}t/s`} />
+                </div>
+                <div data-stat="comfort" className="rounded-[var(--radius-md)] border border-[color:var(--line)] bg-[var(--card)] px-2 py-1">
+                  <StatBar compact label="Comfort" value={st.comfort} next={nst?.comfort} max={40} format={(n) => n.toFixed(1)} />
+                </div>
+                <div data-stat="cargo" className="rounded-[var(--radius-md)] border border-[color:var(--line)] bg-[var(--card)] px-2 py-1">
+                  <StatBar compact label="Cargo" value={st.cargoCap} next={nst?.cargoCap} max={800} />
+                </div>
+                <div data-stat="power" className="rounded-[var(--radius-md)] border border-[color:var(--line)] bg-[var(--card)] px-2 py-1">
+                  <StatBar compact label="Power" value={st.powerMax} next={nst?.powerMax} max={80} />
+                </div>
+              </div>
+              <Button size="sm" variant="ghost" data-stat-details active={detailsOpen} aria-expanded={detailsOpen} onClick={() => setDetailsOpen((v) => !v)} title="Show the full spec sheet">
+                <Icon name="details" size={14} /> Details
+              </Button>
+            </div>
+            {detailsOpen && (
+              <div className="mt-2 rounded-[var(--radius-md)] border border-[color:var(--line)] bg-[var(--card)] p-3">
+                <SpecSheet game={game} nst={nst} />
+              </div>
+            )}
+            <div className="mt-1 flex min-h-[18px] items-center gap-1.5 text-[length:var(--type-xs)]" data-status-line>
+              {statusText ? (
+                placeError ? (
+                  <><Icon name="warn" size={12} className="shrink-0 text-[color:var(--bad)]" /><span className="text-[color:var(--bad)]">{statusText}</span></>
+                ) : (
+                  <span className="text-[color:var(--fg-muted)]">{statusText}</span>
+                )
+              ) : null}
+            </div>
+          </div>
+        </main>
+
+        {/* right panel: project, inspector when selected/held, networks, catalogue */}
+        <aside className="flex min-h-0 flex-col border-t border-[color:var(--line)] bg-[color:var(--bg-2)] lg:border-l lg:border-t-0">
+          <div className="min-h-0 flex-1 space-y-2.5 overflow-y-auto p-3">
+            <ProjectCard game={game} />
+            {(pick || sel !== null) && (
+              <Card className="p-3" data-inspector>
+                <Inspector game={game} focusEff={focusEff} pick={pick} sel={sel} setSel={setSel} refresh={refresh} />
+              </Card>
+            )}
             <NetworkPanel game={game} media={netMedia} preview={preview} />
-            <div className="mt-2.5">
-              {tab === 'parts' && <PartsTab game={game} pick={pick} setPick={setPick} setPickLocker={setPickLocker} setSel={setSel} refresh={refresh} siteFocus={siteFocus} setSiteFocus={setSiteFocus} edgeMode={edgeMode} dressMode={dressMode} />}
-
+            <Card className="p-3">
+              <div className="mb-2 flex flex-wrap items-center gap-1" role="tablist" aria-label="Workshop catalogue">
+                {tabs.map((t) => (
+                  <Button key={t.id} size="sm" variant={tab === t.id ? 'secondary' : 'ghost'} active={tab === t.id} data-tab={t.id} role="tab" aria-selected={tab === t.id} onClick={() => setTab(t.id)}>
+                    <Icon name={t.icon} size={14} /> {t.label}
+                  </Button>
+                ))}
+              </div>
+              {tab === 'parts' && (
+                <PartsTab game={game} pick={pick} setPick={setPick} setPickLocker={setPickLocker} setSel={setSel} refresh={refresh} siteFocus={siteFocus} setSiteFocus={setSiteFocus} edgeMode={edgeMode} dressMode={dressMode} />
+              )}
               {tab === 'chassis' && <ChassisTab game={game} refresh={refresh} />}
-
               {tab === 'leads' && <LeadsTab game={game} refresh={refresh} onClose={onClose} />}
-            </div>
+            </Card>
           </div>
-        </div>
-
-        {edgeMode && (
-          <div className="absolute bottom-1 left-1/2 -translate-x-1/2 flex max-w-[95%] flex-wrap justify-center gap-1">
-            <span className="px-2 py-1 rounded bg-black/70 text-[10px] text-stone-300">Place an edge</span>
-            {EDGE_ITEMS.map((e) => (
-              <button key={e.id} onClick={() => setEdgePick(e.id)} title={e.desc}
-                className={`rounded px-2 py-1 text-[10px] border transition ${edgePick === e.id ? 'bg-amber-400 text-stone-900 border-amber-400' : 'border-white/10 text-stone-300 hover:bg-white/10'}`} style={{ borderColor: e.color }}>
-                {e.name}
-              </button>
-            ))}
-            <span className="px-2 py-1 rounded bg-black/70 text-[10px] text-stone-400">hull edges take doors/windows · interior boundaries take walls/doorways · click an edge to remove</span>
-          </div>
-        )}
-        {dressMode && (
-          <div className="absolute bottom-1 left-1/2 -translate-x-1/2 flex max-w-[95%] flex-wrap justify-center gap-1">
-            <span className="px-2 py-1 rounded bg-black/70 text-[10px] text-stone-300">Dressing</span>
-            {DRESSING.map((d) => (
-              <button key={d.id} data-dressing={d.id} onClick={() => setDressPick(dressPick === d.id ? null : d.id)} title={d.name}
-                className={`rounded px-2 py-1 text-[10px] border transition ${dressPick === d.id ? 'bg-amber-400 text-stone-900 border-amber-400' : 'border-white/10 text-stone-300 hover:bg-white/10'}`} style={{ borderColor: d.color }}>
-                {d.name}
-              </button>
-            ))}
-            <span className="px-2 py-1 rounded bg-black/70 text-[10px] text-stone-400">pick a prop · click a quarter of a cell to place · click a prop to remove · right-click to exit</span>
-          </div>
-        )}
+        </aside>
       </div>
     </div>
   );

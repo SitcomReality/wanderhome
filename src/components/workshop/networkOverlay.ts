@@ -18,14 +18,14 @@ export type NetOverlayMedia = 'off' | NetMedia;
 type Sev = NetSeverity | 'predict';
 
 const SEV_COLOR: Record<Sev, string> = {
-  ok: '#6ee7a0',
-  warn: '#fbbf24',
-  bad: '#f87171',
-  idle: 'rgba(226, 232, 240, 0.55)',
-  predict: '#7fd1e8',
+  ok: '#5f8a4d',
+  warn: '#c9862a',
+  bad: '#c75b3f',
+  idle: 'rgba(46, 36, 24, 0.5)',
+  predict: '#5b7b8c',
 };
 const SEV_RANK: Record<Sev, number> = { idle: 0, ok: 1, warn: 2, bad: 3, predict: 4 };
-const BUFFER_FILL = { fuel: '#eab308', heat: '#fb923c' } as const;
+const BUFFER_FILL = { fuel: '#5b7b8c', heat: '#c75b3f' } as const;
 
 /** Component-level health from its live summary view. */
 function componentSeverity(v: NetworkComponentView | undefined): Sev {
@@ -98,7 +98,7 @@ export function drawNetworkOverlay(ctx: CanvasRenderingContext2D, game: Game, st
     const half = CELL * 0.3;
     const x1 = j.x - ux * half, y1 = j.y - uy * half;
     const x2 = j.x + ux * half, y2 = j.y + uy * half;
-    ctx.strokeStyle = 'rgba(8, 10, 16, 0.6)'; ctx.lineWidth = 2; // dark backing over busy part art
+    ctx.strokeStyle = 'rgba(244, 235, 221, 0.88)'; ctx.lineWidth = 2; // paper backing over busy part art
     ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
     ctx.strokeStyle = color; ctx.globalAlpha = 0.32; ctx.lineWidth = 0.8;
     ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
@@ -167,13 +167,13 @@ export function drawNetworkOverlay(ctx: CanvasRenderingContext2D, game: Game, st
       const predicted = !game.grid[eff.idx]; // preview-only part: no live buffer yet
       const stored = game.mediaBuffers[eff.idx]?.[media] ?? 0;
       const frac = Math.max(0, Math.min(1, stored / cap));
-      ctx.fillStyle = 'rgba(10, 12, 18, 0.6)';
+      ctx.fillStyle = 'rgba(244, 235, 221, 0.9)';
       ctx.fillRect(bx, by, w, h);
       if (!predicted && frac > 0) {
         ctx.fillStyle = BUFFER_FILL[media];
         ctx.fillRect(bx + 0.2, by + 0.2, Math.max(0.3, (w - 0.4) * frac), h - 0.4);
       }
-      ctx.strokeStyle = predicted ? SEV_COLOR.predict : 'rgba(255, 255, 255, 0.3)';
+      ctx.strokeStyle = predicted ? SEV_COLOR.predict : 'rgba(46, 36, 24, 0.4)';
       ctx.lineWidth = 0.3;
       ctx.strokeRect(bx, by, w, h);
     }
