@@ -300,3 +300,23 @@ body { font-family: ui-rounded, "SF Pro Rounded", system-ui, -apple-system, "Seg
   pointer-events: none;
   z-index: 20;
 }
+
+/* ==========================================================================
+   M2 physical-response micro-motion (visual only; no new sound until M6)
+   ========================================================================== */
+
+@keyframes m2-chip-in {
+  from { opacity: 0; transform: translate(-50%, calc(-100% - 3px)) scale(0.96); }
+  to { opacity: 1; transform: translate(-50%, -100%) scale(1); }
+}
+@keyframes m2-receipt-in {
+  from { opacity: 0; transform: translateY(3px); }
+  to { opacity: 1; transform: none; }
+}
+.m2-chip-in { animation: m2-chip-in var(--dur-ui) var(--ease-out) both; }
+.m2-receipt-in { animation: m2-receipt-in var(--dur-ui) var(--ease-out) both; }
+
+@media (prefers-reduced-motion: reduce) {
+  .m2-chip-in, .m2-receipt-in { animation: none; }
+  .ui-btn, .ui-icon-btn, .ui-input { transition: none; }
+}

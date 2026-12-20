@@ -69,6 +69,91 @@ export function PartTraits({ id, compact = false }: { id: string; compact?: bool
   return <div className="flex flex-wrap gap-1">{chips}</div>;
 }
 
+/** Machine ports of a module as compact chips: media + direction (side on hover). */
+export function PartPorts({ id, className }: { id: string; className?: string }) {
+  const m = MOD[id];
+  if (!m) return null;
+  const chips: ReactNode[] = [];
+  for (const p of m.ports ?? []) {
+    const arrow = p.dir === 'in' ? 'in ←' : p.dir === 'out' ? '→ out' : '↔ in/out';
+    const side = { n: 'top', e: 'right', s: 'bottom', w: 'left' }[p.side];
+    chips.push(
+      <Chip key={`${p.media}${p.dir}${p.side}${p.cell ? `${p.cell.x},${p.cell.y}` : ''}`} tone={p.media === 'power' ? 'good' : p.media === 'heat' ? 'hot' : 'amber'}
+        title={`${p.media} port on the ${side} edge of the footprint`}>
+        <Icon name={p.media} size={11} /> {arrow}
+      </Chip>,
+    );
+  }
+  if (m.buffers?.fuel) chips.push(<Chip key="buf-fuel" tone="amber" title="Stores fuel for the network"><Icon name="fuel" size={11} /> tank {m.buffers.fuel.capacity}</Chip>);
+  if (m.buffers?.heat) chips.push(<Chip key="buf-heat" tone="hot" title="Stores heat for the network"><Icon name="heat" size={11} /> heat store {m.buffers.heat.capacity}</Chip>);
+  if (!chips.length) return null;
+  return <div className={className ?? 'flex flex-wrap gap-1'}>{chips}</div>;
+}
+
+const PORT_WORDS: Record<string, string> = { in: 'in', out: 'out', bidir: 'in/out' };
+
+/** A list of "power out, heat in" fragments for prose lines. */
+export function portSummary(id: string): string | null {
+  const m = MOD[id];
+  if (!m?.ports?.length) return null;
+  return m.ports.map((p) => `${p.media} ${PORT_WORDS[p.dir] ?? p.dir}`).join(', ');
+}
+
+/**
+ * One generated teaching line for a design: the most useful thing to know when placing it,
+ * built from site, tags, ports and role. Kept to a single sentence on purpose — the traits
+ * chips carry the numbers.
+ */
+export function teachingLine(id: string): string | null {
+  const p = PART[id];
+  if (!p) return null;
+  if (p.kind === 'module') {
+    const m = MOD[id];
+    if (!m) return null;
+    const ports = portSummary(id);
+    if (m.site === 'exterior' || m.tags?.includes('edge')) {
+      return ports
+        ? `Wants the hull rim: place it on an edge cell, then set ${ports} against a matching port.`
+        : 'Wants the hull rim: place it on an edge cell so it works at full strength.';
+    }
+    if (m.tags?.includes('noisy')) return 'Noisy: keep it away from the bunk and the reading chair.';
+    if (ports) return `Ports: ${ports} — place it next to a matching port.`;
+    if (m.burns) return `Burns ${rn(m.burns.res)}: keep some in the hold or it sits cold.`;
+    if (m.weapon) {
+      return m.weapon.ammo
+        ? `Fires at anything in range; it eats ${rn(m.weapon.ammo.res)}, so keep ammo aboard.`
+        : 'Fires at anything that comes close — no ammo needed.';
+    }
+    if (m.process) return 'Feed it raw goods and it refines them while you drive.';
+    if (m.harvest) return `Reaches ${m.harvest.range} tiles to gather while you park or roll past.`;
+    if (m.solar) return 'Runs on daylight — point the roof at the sun and skip the fuel.';
+    if ((m.power ?? 0) > 0) return 'Adds engine power: more speed on every ground.';
+    if (m.comfort && m.comfort > 0) return 'Cozy anywhere inside; it likes quiet company.';
+    if (m.cargo) return 'Adds hold space — stack it near the door for long hauls.';
+    if (m.shield || m.spikes) return 'Guard duty: set it on the side that gets bitten.';
+    return 'A plain good room: any free floor tile works.';
+  }
+  if (p.kind === 'loco') return 'How the home rolls. Swap it here — the deck stays as it is.';
+  return 'The deck itself: it sets weight, hull and how many tiles the home can hold.';
+}
+
+/** One teaching line for a boundary fitting (walls, doors, windows, railings). */
+export function edgeTeachingLine(id: string): string {
+  switch (id) {
+    case 'door': return 'A hull-rim opening; every home needs a door.';
+    case 'window': return 'A hull-rim window: +1 comfort, and the road gets to look in.';
+    case 'doorway': return 'An opening, not a wall — driver and cat pass straight through.';
+    case 'railing': return 'Blocks the driver; the cat climbs right over it.';
+    case 'partition': return 'A free-standing wall; the cat cannot cross it either.';
+    default: return 'Blocks the driver and the cat; add a doorway to keep rooms connected.';
+  }
+}
+
+/** One teaching line for a dressing prop. */
+export function dressingTeachingLine(_id: string): string {
+  return 'Decor is free and never blocks anyone.';
+}
+
 /** Speed chip per ground type. Hover a chip to see which biomes use that ground. */
 export function LocoTerrain({ id }: { id: string }) {
   const l = LOCO[id];

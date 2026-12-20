@@ -233,14 +233,14 @@ export default async function ({ page, assert, screenshot, log }) {
   })()`);
   await page.press('KeyG');
   await page.waitFor("document.body.innerText.includes('Workshop')");
-  await page.waitFor("!!document.querySelector('button[title^=\"heat network\"]')");
-  await page.evaluate("document.querySelector('button[title^=\"heat network\"]')?.click()");
+  await page.waitFor("!!document.querySelector('[data-overlay=\"heat\"]')");
+  await page.evaluate("document.querySelector('[data-overlay=\"heat\"]')?.click()");
   await page.pause(450);
   const ui = await page.evaluate(`(() => {
     const text = document.body.innerText;
     return {
-      hasNetPicker: !!document.querySelector('button[title^="heat network"]'),
-      hasPanel: text.toLowerCase().includes('networks'),
+      hasNetPicker: !!document.querySelector('[data-overlay="heat"]'),
+      hasPanel: !!document.querySelector('[data-network-panel]'),
       hasBottleneck: text.includes('bottleneck: Steam Boiler'),
       hasThrottle: text.includes('67%'),
       hasHeatLine: text.includes('Heat'),
@@ -249,7 +249,7 @@ export default async function ({ page, assert, screenshot, log }) {
     };
   })()`);
   log('ui: ' + JSON.stringify(ui));
-  assert.equal(ui.hasNetPicker, true, 'the Workshop header offers a per-medium network overlay picker');
+  assert.equal(ui.hasNetPicker, true, 'the canvas corner offers a per-medium overlay picker');
   assert.equal(ui.hasPanel, true, 'the Workshop side panel includes the network diagnostics');
   assert.equal(ui.hasBottleneck, true, 'the UI names the heat bottleneck part');
   assert.ok(ui.hasThrottle || Math.abs(ui.throttle - 8 / 12) < 0.02, 'the heat network reads as throttled in the UI');

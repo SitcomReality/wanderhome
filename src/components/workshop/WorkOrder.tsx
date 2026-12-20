@@ -10,6 +10,7 @@ import { PartIcon } from '../common/ui';
 import { Button } from '../common/ui-kit';
 import { Icon } from '../common/icons';
 import { CoinIcon, ResourceIcon } from '../common/resourceIcons';
+import type { WorkshopController } from './types';
 
 export interface WorkOrderPanelProps {
   game: Game;
@@ -21,11 +22,14 @@ export interface WorkOrderPanelProps {
   refresh: () => void;
   /** Called when a fit commits and the fit UI should close. */
   onAction: () => void;
+  /** Optional Workshop controller: when present, fits go through it so the shell keeps the
+   *  edit undoable and shares its failure state. The town panel passes none. */
+  controller?: WorkshopController;
 }
 
 const EMPTY_SITE = -1;
 
-export function WorkOrderPanel({ game, town, part, site, setSite, refresh, onAction }: WorkOrderPanelProps) {
+export function WorkOrderPanel({ game, town, part, site, setSite, refresh, onAction, controller }: WorkOrderPanelProps) {
   const p = PART[part];
   const docked = !!town;
   const order = docked ? game.quoteWorkOrder(part, site) : null;
@@ -76,8 +80,10 @@ export function WorkOrderPanel({ game, town, part, site, setSite, refresh, onAct
 
   const fitNow = () => {
     if (!order || needsConfirm) return;
-    const r = game.fitWorkOrder(order);
-    if (!r.ok) { setError(r.reason); return; }
+    // In the Workshop the fit is a design edit: route it through the controller so the
+    // shell can keep it undoable. The town panel still fits straight through the game.
+    const r = controller ? controller.fitWorkOrder(order) : game.fitWorkOrder(order);
+    if (!r.ok) { setError(r.reason ?? null); return; }
     // A confirmed replacement drops the old goal so the house is not silently
     // redirected to a new plan; fitting the same part clears via completeGoal.
     if (wouldReplace) game.clearGoal();

@@ -48,7 +48,7 @@ function MediumBlock({ game, media, expanded }: { game: Game; media: NetMedia; e
       </div>
       <div className="mt-0.5 text-[length:var(--type-xs)] text-[color:var(--fg-muted)]">
         {live ? <span>supply {rateText(media, med.supply, med.demand)}</span>
-          : <span>no network yet — place ported parts side by side</span>}
+          : <span>no flow yet — place ported parts side by side</span>}
       </div>
       {live && med.throttle < 0.999 && (
         <div className={`mt-0.5 text-[length:var(--type-xs)] ${med.throttle <= 0.01 ? 'text-[color:var(--bad)]' : 'text-[color:var(--warn)]'}`}>
@@ -115,7 +115,7 @@ export function NetworkPanel({ game, media, preview }: { game: Game; media: NetO
   return (
     <Card className="p-2.5" data-network-panel>
       <div className="mb-1 flex items-center justify-between">
-        <h3 className="text-[length:var(--type-xs)] font-bold uppercase tracking-[0.14em] text-[color:var(--fg-muted)]">Networks</h3>
+        <h3 className="text-[length:var(--type-xs)] font-bold uppercase tracking-[0.14em] text-[color:var(--fg-muted)]">Overlay</h3>
         {previewing && (
           <span className="inline-flex items-center gap-1 text-[length:var(--type-xs)] text-[color:var(--cold)]" title="The hovered change will rewire these links — new couplings are drawn as slate predictions on the bench.">
             <Icon name="sparkle" size={12} /> preview

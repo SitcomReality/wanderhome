@@ -198,7 +198,38 @@ export function installDebugHooks(gameRef: { current: Game | null }): void {
         grid: stage?.getAttribute('data-grid') ?? 'quiet',
         surface: root?.getAttribute('data-surface') ?? null,
         roofMode: g.roofMode,
+        roofView: root?.getAttribute('data-roof-view') ?? 'auto',
+        overlay: root?.getAttribute('data-overlay') ?? 'none',
         net: root?.querySelector('[data-net].is-active')?.getAttribute('data-net') ?? 'off',
+      };
+    },
+    /** M2 one-hand Workshop probe: the explicit state, history cursor and current target
+     *  answer, read from stable data attributes on the Workshop root + stage. */
+    workshopProbe: () => {
+      const root = document.querySelector('[data-workshop-root]');
+      const stage = document.querySelector('[data-workshop-stage]');
+      if (!root) return null;
+      const num = (name: string) => {
+        const raw = root.getAttribute(name);
+        return raw === null || raw === '' ? null : Number(raw);
+      };
+      const selIdx = num('data-selection-idx');
+      return {
+        hand: root.getAttribute('data-hand') ?? 'empty',
+        handId: root.getAttribute('data-hand-id') || null,
+        handRot: num('data-hand-rot') ?? 0,
+        selection: root.getAttribute('data-selection') ?? 'none',
+        selectionIdx: selIdx !== null && Number.isFinite(selIdx) ? selIdx : null,
+        overlay: root.getAttribute('data-overlay') ?? 'none',
+        roofView: root.getAttribute('data-roof-view') ?? 'auto',
+        roofMode: gameRef.current?.roofMode ?? 'auto',
+        canUndo: root.getAttribute('data-can-undo') === 'true',
+        canRedo: root.getAttribute('data-can-redo') === 'true',
+        historyDepth: num('data-history-depth') ?? 0,
+        historyIndex: num('data-history-index') ?? 0,
+        grid: stage?.getAttribute('data-grid') ?? 'quiet',
+        failure: root.getAttribute('data-failure') || null,
+        status: document.querySelector('[data-status-line]')?.textContent?.trim() ?? '',
       };
     },
     /** Page client coordinates for a grid cell on the Workshop canvas (uses benchScale).

@@ -7,10 +7,11 @@ export default async function ({ page, assert, screenshot, log }) {
   await page.waitFor("window.__APP_READY__ === true");
   await page.pause(300);
 
-  // Open the Workshop and plan one chassis expansion.
+  // Open the Workshop and plan one chassis expansion from the home inspector.
   await page.evaluate("[...document.querySelectorAll('button')].find(b => b.textContent.includes('Workshop'))?.click()");
-  await page.waitFor("document.body.innerText.toLowerCase().includes('chassis')");
-  await page.evaluate("[...document.querySelectorAll('button')].find(b => b.textContent.trim() === 'Chassis')?.click()");
+  await page.waitFor("!!document.querySelector('[data-workshop-root]')");
+  await page.pause(400);
+  await page.evaluate("document.querySelector('[data-home]')?.click()");
   await page.waitFor("document.body.innerText.includes('Max 14×10')");
   await page.evaluate("document.querySelector('[data-plan=\"expand\"]')?.click()");
   await page.waitFor("document.querySelector('[data-plan=\"expand\"]')?.textContent.includes('Planned')");

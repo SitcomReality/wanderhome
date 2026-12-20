@@ -212,11 +212,11 @@ export default async function ({ page, assert, screenshot, log }) {
   await page.pause(600);
   await screenshot('m3-caravan-cutaway.png');
 
-  // Workshop controls: roof modes, edge palette including hull door/window, and growth support copy.
+  // Workshop controls: roof modes in the canvas corner, structure catalogue and home inspector.
   await page.press('KeyG');
-  await page.waitFor("document.body.innerText.includes('Workshop')");
+  await page.waitFor("!!document.querySelector('[data-workshop-root]')");
   await page.waitFor("!!document.querySelector('canvas.cursor-pointer')");
-  await page.pause(300);
+  await page.pause(400);
   const ui = await page.evaluate(`(() => {
     const click = (text) => {
       const b = [...document.querySelectorAll('button')].find((x) => x.textContent.trim() === text);
@@ -225,30 +225,32 @@ export default async function ({ page, assert, screenshot, log }) {
     };
     const out = {};
     out.workshop = document.body.innerText.includes('Workshop');
-    out.roofButtons = ['Auto', 'Closed', 'Cutaway'].every((t) => [...document.querySelectorAll('button')].some((b) => b.textContent.trim() === t));
+    out.roofButtons = ['Auto', 'Open', 'Closed'].every((t) => [...document.querySelectorAll('button')].some((b) => b.textContent.trim() === t));
     out.clickedClosed = click('Closed');
     out.closedMode = window.__wanderhaus.roofMode;
-    out.clickedCutaway = click('Cutaway');
-    out.cutawayMode = window.__wanderhaus.roofMode;
-    const edgeButton = [...document.querySelectorAll('button')].find((x) => /Edge/.test(x.textContent) && !/Interior|Railing/.test(x.textContent));
-    out.clickedEdge = !!edgeButton;
-    edgeButton?.click();
+    out.clickedOpen = click('Open');
+    out.openMode = window.__wanderhaus.roofMode;
+    out.autoBack = click('Auto');
+    out.overlayButtons = ['None', 'Power', 'Heat', 'Fuel'].every((t) => [...document.querySelectorAll('button')].some((b) => b.textContent.trim() === t));
     return out;
   })()`);
   await page.pause(250);
+  await page.evaluate("document.querySelector('[data-shelf=\"buildable\"]')?.click()");
+  await page.pause(200);
+  await page.evaluate("document.querySelector('[data-cat=\"structure\"]')?.click()");
+  await page.pause(300);
   const edgeUi = await page.evaluate(`(() => ({
-    edgeModeText: document.body.innerText.includes('Place an edge'),
-    edgePalette: ['Front Door', 'Window', 'Interior Wall', 'Interior Partition', 'Interior Doorway', 'Railing'].every((t) => [...document.querySelectorAll('button')].some((b) => b.textContent.includes(t))),
-    maxCopy: (() => { const b = [...document.querySelectorAll('button')].find((x) => x.textContent.trim() === 'Chassis'); b?.click(); return true; })(),
+    edgePalette: ['Front Door', 'Window', 'Interior Wall', 'Interior Partition', 'Interior Doorway', 'Railing'].every((t) => [...document.querySelectorAll('[data-edge]')].some((b) => (b.innerText || '').includes(t))),
   }))()`);
-  await page.pause(250);
+  await page.evaluate("document.querySelector('[data-home]')?.click()");
+  await page.pause(300);
   const chassisCopy = await page.evaluate("document.body.innerText.includes('Max 14×10')");
   log('workshop UI: ' + JSON.stringify({ ...ui, ...edgeUi, chassisCopy }));
-  assert.equal(ui.closedMode, 'closed', 'Workshop Closed toggle sets the roof preference');
-  assert.equal(ui.cutawayMode, 'cutaway', 'Workshop Cutaway toggle sets the roof preference');
-  assert.equal(edgeUi.edgeModeText, true, 'Workshop Edge mode is discoverable');
-  assert.equal(edgeUi.edgePalette, true, 'Workshop edge palette lists door, window, walls, doorways and railings');
-  assert.equal(chassisCopy, true, 'Chassis tab shows the 14×10 envelope');
+  assert.equal(ui.closedMode, 'closed', 'Roof Closed sets the roof preference');
+  assert.equal(ui.openMode, 'cutaway', 'player-facing Roof Open sets the internal open cutaway');
+  assert.equal(ui.overlayButtons, true, 'overlay toggles are None/Power/Heat/Fuel in the canvas corner');
+  assert.equal(edgeUi.edgePalette, true, 'Structure lists door, window, walls, doorways and railings');
+  assert.equal(chassisCopy, true, 'the home inspector shows the 14×10 envelope');
   await page.evaluate('document.activeElement?.blur()');
   await page.press('Escape');
   await page.pause(250);

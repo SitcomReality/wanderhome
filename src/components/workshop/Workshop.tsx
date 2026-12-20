@@ -1,202 +1,804 @@
-// The Workshop overlay: a warm paper drafting-table workspace. Top bar, large central
-// home stage, right catalogue/inspector/project panel, and a four-stat bottom strip.
-// M1 keeps the existing interaction mechanics (parts/Chassis/Leads tabs, Edge/Dress mode
-// and the net overlays) but presents them in the final visual hierarchy; M2 rewrites the
-// hand and removes the old modes, M3 adds ghosts/Project/Build/Run. Memoised: the 200 ms
-// session tick re-renders App and every overlay, but the Workshop is expensive.
-import { memo, useCallback, useEffect, useMemo, useState, useRef } from 'react';
-import { DRESSING, EDGE_ITEMS, FRAMES, LOCOS, MOD } from '../../content/index';
+// The Workshop overlay: the parked home as one paper drafting-table workspace. M2 replaced
+// the old tabs/Edge/Dress/Net modes with one explicit state (hand, selection, view,
+// overlay, project): the pointer always holds something or selects something, roof and
+// overlay toggles sit in the canvas corner, and every design edit goes through the
+// session undo stack. The shell owns state, preview decisions, gestures and history; the
+// catalogue, inspectors, home panel and Workbench only present and report.
+import { memo, useCallback, useEffect, useRef, useState } from 'react';
+import { DRESSING_DEF, EDGE, FRAME, LOCO, MOD } from '../../content/index';
+import type { EdgeSide } from '../../content/types';
 import type { Game } from '../../game/engine';
-import { nominalSpeed } from '../../game/engine';
-import type { PanelPrefs } from '../../game/core/types';
-import { Stats, computeStats } from '../../game/vehicleStats';
+import { CELL, nominalSpeed } from '../../game/engine';
 import { TILE } from '../../game/world/world';
 import { meta } from '../../game/family/meta';
-import { ChassisTab } from './ChassisTab';
+import type { BuildGoalKind, WorkOrder } from '../../game/core/types';
+import {
+  anchorAt, applyDesignAction, edgeAt, partAnchorAt, previewDesignAction,
+  type DesignAction, type DesignSnapshot,
+} from '../../game/sim/vehicle/design';
+import { dressingOffsetPoint, snapDressingPos } from '../../game/sim/vehicle/dressing';
+import type { Stats } from '../../game/vehicleStats';
+import { useDesignHistory } from './useDesignHistory';
+import { Workbench } from './Workbench';
+import { Catalogue } from './Catalogue';
 import { Inspector } from './Inspector';
-import { LeadsTab } from './LeadsTab';
-import { NetworkPanel } from './NetworkPanel';
-import { PartsTab } from './PartsTab';
+import { HomeInspector } from './HomeInspector';
 import { ProjectCard } from './ProjectCard';
 import { SpecSheet } from './SpecSheet';
-import { Workbench } from './Workbench';
-import type { NetOverlayMedia } from './networkOverlay';
-import { activeCell } from './util';
-import { Button, Card, IconButton, StatBar } from '../common/ui-kit';
+import { NetworkPanel } from './NetworkPanel';
+import { CostChip } from '../common/cost';
+import { Button, IconButton, StatBar } from '../common/ui-kit';
 import { Icon, type IconName } from '../common/icons';
+import { activeCell } from './util';
+import type {
+  GestureKind, Hand, Overlay, PointerInfo, PointerTarget, RoofView, Selection,
+  WorkshopController, WorkshopFailure, WorkshopFx, WorkshopState,
+} from './types';
 
-type Tab = 'parts' | 'chassis' | 'leads';
+// ---------------------------------------------------------------- transient shell types
 
-const ROOF_MODES: { id: 'auto' | 'closed' | 'cutaway'; label: string; hint: string }[] = [
-  { id: 'auto', label: 'Auto', hint: 'cutaway in the workshop, closed while driving' },
-  { id: 'closed', label: 'Closed', hint: 'roof on, interior hidden' },
-  { id: 'cutaway', label: 'Cutaway', hint: 'roof off, deck visible' },
-];
+type PaintEdgeGesture = {
+  kind: 'paint-edge'; id: string; before: DesignSnapshot; changed: boolean;
+  keys: string[]; last: { cell: number; side: EdgeSide } | null;
+};
+type PaintDressingGesture = {
+  kind: 'paint-dressing'; id: string; before: DesignSnapshot; changed: boolean;
+  last: { cell: number; x: number; y: number } | null;
+};
+type MovePartGesture = { kind: 'move-part'; from: number };
+type MoveEdgeGesture = { kind: 'move-edge'; from: { cell: number; side: EdgeSide } };
+type MoveDressingGesture = { kind: 'move-dressing'; index: number };
+type Gesture = PaintEdgeGesture | PaintDressingGesture | MovePartGesture | MoveEdgeGesture | MoveDressingGesture;
 
-// M5 network overlay: one medium at a time on the workbench canvas. The titles are also
-// the test hooks (`title^="heat network"` etc.), so keep the medium name first.
-const NET_MODES: { id: NetOverlayMedia; label: string; icon?: IconName; hint: string }[] = [
-  { id: 'off', label: 'Off', hint: 'hide the network overlay' },
-  { id: 'power', label: 'Power', icon: 'power', hint: 'power network: wires, supply and throttle' },
-  { id: 'heat', label: 'Heat', icon: 'heat', hint: 'heat network: ducts, warmth and throttle' },
-  { id: 'fuel', label: 'Fuel', icon: 'fuel', hint: 'fuel network: pipes, tanks and flow' },
-];
+const edgeKey = (cell: number, side: EdgeSide) => `${cell}|${side}`;
+
+const targetKey = (t: PointerTarget | null): string =>
+  t ? `${t.cell ?? 'out'}|${Math.round(t.x * 100)}|${Math.round(t.y * 100)}|${t.edge ? `${t.edge.cell}:${t.edge.side}` : '-'}|${t.prop ?? '-'}` : 'none';
+
+const sameTarget = (a: PointerTarget | null, b: PointerTarget | null) => targetKey(a) === targetKey(b);
+
+const roofViewOf = (mode: Game['roofMode']): RoofView =>
+  mode === 'closed' ? 'closed' : mode === 'cutaway' ? 'open' : 'auto';
+
+const modeOfView = (view: RoofView): Game['roofMode'] =>
+  view === 'open' ? 'cutaway' : view;
+
+/**
+ * The action the current hand/selection/hover/gesture would take, if any. Shared by the
+ * live preview and by every click/gesture handler so the target answers before the click.
+ */
+function designActionFor(
+  game: Game, hand: Hand, selection: Selection, t: PointerTarget | null, gesture: Gesture | null,
+): DesignAction | null {
+  if (!t) return null;
+  if (gesture) {
+    switch (gesture.kind) {
+      case 'paint-edge': {
+        if (!t.edge) return null;
+        if (gesture.keys.includes(edgeKey(t.edge.cell, t.edge.side))) return null;
+        return { kind: 'placeEdge', id: gesture.id, cell: t.edge.cell, side: t.edge.side };
+      }
+      case 'paint-dressing': {
+        if (!t.insideGrid || t.cell === null) return null;
+        const p = snapDressingPos(t.x, t.y);
+        if (gesture.last && gesture.last.cell === t.cell && Math.abs(gesture.last.x - p.x) < 0.02 && Math.abs(gesture.last.y - p.y) < 0.02) return null;
+        return { kind: 'placeDressing', id: gesture.id, cell: t.cell, x: p.x, y: p.y };
+      }
+      case 'move-part': {
+        if (!t.insideGrid || t.cell === null || t.cell === gesture.from) return null;
+        return { kind: 'movePart', from: gesture.from, to: t.cell };
+      }
+      case 'move-edge': {
+        if (!t.edge) return null;
+        if (t.edge.cell === gesture.from.cell && t.edge.side === gesture.from.side) return null;
+        return { kind: 'moveEdge', from: gesture.from, to: t.edge };
+      }
+      case 'move-dressing': {
+        if (!t.insideGrid || t.cell === null) return null;
+        const p = snapDressingPos(t.x, t.y);
+        const cur = game.dressing[gesture.index];
+        if (cur && cur.cell === t.cell && Math.abs(cur.x - p.x) < 0.02 && Math.abs(cur.y - p.y) < 0.02) return null;
+        return { kind: 'moveDressing', index: gesture.index, cell: t.cell, x: p.x, y: p.y };
+      }
+    }
+  }
+  if (hand.kind === 'part') {
+    if (!t.insideGrid || t.cell === null) return null;
+    return { kind: 'installPart', idx: t.cell, id: hand.id, rot: hand.rot };
+  }
+  if (hand.kind === 'edge') {
+    if (!t.edge) return null;
+    return { kind: 'placeEdge', id: hand.id, cell: t.edge.cell, side: t.edge.side };
+  }
+  if (hand.kind === 'dressing') {
+    if (!t.insideGrid || t.cell === null) return null;
+    const p = snapDressingPos(t.x, t.y);
+    return { kind: 'placeDressing', id: hand.id, cell: t.cell, x: p.x, y: p.y };
+  }
+  // Empty hand: moving the current selection into an empty target. Clicking an existing
+  // object selects it instead (so a click never swaps two objects by surprise).
+  if (selection?.kind === 'part') {
+    if (!t.insideGrid || t.cell === null) return null;
+    if (t.cell === selection.idx) return null;
+    if (t.prop !== null) return null;
+    if (t.edgeNear && t.edge && edgeAt(game, t.edge.cell, t.edge.side)) return null;
+    if (anchorAt(game, t.cell) !== null) return null;
+    return { kind: 'movePart', from: selection.idx, to: t.cell };
+  }
+  if (selection?.kind === 'edge') {
+    if (!t.edge) return null;
+    if (t.edge.cell === selection.cell && t.edge.side === selection.side) return null;
+    if (edgeAt(game, t.edge.cell, t.edge.side)) return null;
+    return { kind: 'moveEdge', from: { cell: selection.cell, side: selection.side }, to: t.edge };
+  }
+  if (selection?.kind === 'dressing') {
+    if (!t.insideGrid || t.cell === null) return null;
+    if (t.prop !== null) return null;
+    const p = snapDressingPos(t.x, t.y);
+    const cur = game.dressing[selection.index];
+    if (cur && cur.cell === t.cell && Math.abs(cur.x - p.x) < 0.02 && Math.abs(cur.y - p.y) < 0.02) return null;
+    return { kind: 'moveDressing', index: selection.index, cell: t.cell, x: p.x, y: p.y };
+  }
+  return null;
+}
+
+const gestureKindOf = (g: Gesture | null): GestureKind | null => {
+  if (!g) return null;
+  switch (g.kind) {
+    case 'paint-edge': return 'paint-edge';
+    case 'paint-dressing': return 'paint-dressing';
+    case 'move-part': return 'move-part';
+    case 'move-edge': return 'move-edge';
+    case 'move-dressing': return 'move-dressing';
+  }
+};
+
+interface StatDelta { speed: number; comfort: number; cargo: number; power: number; weight: number }
+function statDelta(base: Stats, next: Stats, loco: string): StatDelta {
+  return {
+    speed: nominalSpeed(next, loco) / TILE - nominalSpeed(base, loco) / TILE,
+    comfort: next.comfort - base.comfort,
+    cargo: next.cargoCap - base.cargoCap,
+    power: next.powerMax - base.powerMax,
+    weight: next.weight - base.weight,
+  };
+}
+
+const fmtSigned = (v: number, digits = 1) => `${v > 0 ? '+' : '−'}${Math.abs(v).toFixed(digits)}`;
+
+// ---------------------------------------------------------------- component
 
 function WorkshopComponent({ game, onClose, preselectPart }: { game: Game; onClose: () => void; preselectPart?: string | null }) {
-  const savedPrefs = game.uiPrefs.workshop ?? {};
-  const [tab, setTabState] = useState<Tab>(() => (savedPrefs.tab === 'chassis' || savedPrefs.tab === 'leads' || savedPrefs.tab === 'parts' ? savedPrefs.tab : 'parts'));
-  const [pick, setPick] = useState<string | null>(null);
-  const [pickLocker, setPickLocker] = useState<boolean>(false);
-  const [sel, setSel] = useState<number | null>(null);
-  // Chosen rotation for the part being placed or moved (0/90/180/270).
-  const [rot, setRot] = useState<number>(0);
-  const [siteFocus, setSiteFocus] = useState<number | null>(null);
-  const [hover, setHover] = useState<number | null>(null);
-  const [appliedPreselect, setAppliedPreselect] = useState<string | null>(null);
-  // Edge mode: doors/windows on the hull and walls/partitions/doorways/railings on interior boundaries.
-  const [edgeMode, setEdgeMode] = useState<boolean>(false);
-  const [edgePick, setEdgePick] = useState<string | null>(null);
-  // M6 dressing mode: stat-free quarter-cell props on the deck. Mutually exclusive with
-  // edge mode and part picking; the chosen prop lives in dressPick (null = none).
-  const [dressMode, setDressMode] = useState<boolean>(false);
-  const [dressPick, setDressPick] = useState<string | null>(null);
-  // Transient refusal reason shown after a failed placement / edge fit; cleared on success.
-  const [placeError, setPlaceError] = useState<string | null>(null);
-  // M5 network overlay medium ('off' hides it). Session-only.
-  const [netMedia, setNetMedia] = useState<NetOverlayMedia>('off');
-  // The full six-bar spec sheet is on demand; the persistent strip is the four key stats.
-  const [detailsOpen, setDetailsOpen] = useState(false);
-  const [, force] = useState(0);
-  // Stable callback: memo bails on parent re-renders, so this must not change identity.
+  const [rev, force] = useState(0);
   const refresh = useCallback(() => force((n) => n + 1), []);
-  // An open Workshop surfaces a driver's blocked-route warning as soon as it happens.
+  const history = useDesignHistory(game, refresh);
+
+  // ---- the one explicit state ----
+  const [hand, setHandState] = useState<Hand>({ kind: 'empty' });
+  const [selection, setSelectionState] = useState<Selection>(null);
+  const [overlay, setOverlay] = useState<Overlay>('none');
+  const view = roofViewOf(game.roofMode);
+  const state: WorkshopState = { hand, selection, view, overlay, project: game.goal };
+
+  // ---- transient interaction state ----
+  const [hover, setHoverState] = useState<PointerTarget | null>(null);
+  const hoverRef = useRef<PointerTarget | null>(null);
+  const hoverKeyRef = useRef('none');
+  const [gesture, setGestureState] = useState<Gesture | null>(null);
+  const gestureRef = useRef<Gesture | null>(null);
+  const [failure, setFailure] = useState<WorkshopFailure | null>(null);
+  const [fx, setFx] = useState<WorkshopFx | null>(null);
+  const [detailsOpen, setDetailsOpen] = useState(false);
+  const [catalogueKey, setCatalogueKey] = useState(0);
+  const preselectRef = useRef<string | null>(null);
+
+  const setHover = useCallback((t: PointerTarget | null) => {
+    hoverRef.current = t;
+    setHoverState(t);
+  }, []);
+  const setGesture = useCallback((g: Gesture | null) => {
+    gestureRef.current = g;
+    setGestureState(g);
+  }, []);
+  const pulse = useCallback((kind: WorkshopFx['kind'], point?: { x: number; y: number } | null) => {
+    setFx({ kind, at: performance.now(), lx: point?.x ?? null, ly: point?.y ?? null });
+  }, []);
+  const fail = useCallback((message: string, target: PointerTarget | null) => {
+    setFailure({ message, target });
+    setFx({ kind: 'refuse', at: performance.now(), lx: target?.lx ?? null, ly: target?.ly ?? null });
+  }, []);
+
+  // The live target preview: one preview feeds the ghost, receipt, network overlay,
+  // inspector and site reason. It never mutates the real game.
+  const candidate = hover ? designActionFor(game, hand, selection, hover, gesture) : null;
+  const preview = candidate ? previewDesignAction(game, candidate) : null;
+  const liveReason = preview && !preview.ok ? preview.reason : null;
+  const failHere = failure && (!hover || sameTarget(failure.target, hover)) ? failure.message : null;
+  // After a failed click, keep the click's own refusal (with its target) on the chip and
+  // status line; the live preview can move with the driver while the pointer stays put.
+  const siteReason = failHere ?? liveReason ?? null;
+
+  // ---- pane decisions ----
+  const selectionObject = selection && selection.kind !== 'site' && selection.kind !== 'home';
+  const showInspector = hand.kind !== 'empty' || !!selectionObject;
+  const showHome = selection?.kind === 'home' && hand.kind === 'empty';
+  const showCatalogue = !showInspector && !showHome;
+  const showNetwork = overlay !== 'none' || hand.kind === 'part' || selection?.kind === 'part' || selection?.kind === 'edge';
+
+  // ---- helpers for clearing / cancelling ----
+  const cancelGesture = useCallback((restore = true) => {
+    const g = gestureRef.current;
+    if (!g) return;
+    if ((g.kind === 'paint-edge' || g.kind === 'paint-dressing') && restore) history.cancelGroup(g.before);
+    setGesture(null);
+  }, [history, setGesture]);
+
+  const cancelAll = useCallback((restore = true) => {
+    const g = gestureRef.current;
+    if (g) { cancelGesture(restore); return; }
+    if (hand.kind !== 'empty') { setHandState({ kind: 'empty' }); setFailure(null); return; }
+    if (selection) { setSelectionState(null); setFailure(null); }
+  }, [cancelGesture, hand.kind, selection]);
+
+  const takeHand = (next: Hand) => {
+    if (gestureRef.current) cancelGesture(true);
+    setHandState(next);
+    setSelectionState(null);
+    setFailure(null);
+  };
+  const takePart = (id: string) => {
+    if ((game.locker[id] ?? 0) <= 0 || !MOD[id]) return;
+    takeHand({ kind: 'part', id, rot: 0 });
+  };
+  const takeEdge = (id: string) => { if (EDGE[id]) takeHand({ kind: 'edge', id }); };
+  const takeDressing = (id: string) => { if (DRESSING_DEF[id]) takeHand({ kind: 'dressing', id }); };
+  const cancelHand = () => { setHandState({ kind: 'empty' }); setFailure(null); };
+
+  const selectHome = () => {
+    if (gestureRef.current) cancelGesture(true);
+    setHandState({ kind: 'empty' }); setSelectionState({ kind: 'home' }); setFailure(null);
+  };
+  const selectPart = (idx: number) => {
+    const anchor = anchorAt(game, idx);
+    if (anchor === null) return;
+    if (gestureRef.current) cancelGesture(true);
+    setHandState({ kind: 'empty' }); setSelectionState({ kind: 'part', idx: anchor }); setFailure(null);
+  };
+  const selectSite = (idx: number | null) => {
+    if (idx === null) { setSelectionState(null); setFailure(null); return; }
+    if (!activeCell(game, idx)) return;
+    setHandState({ kind: 'empty' }); setSelectionState({ kind: 'site', idx }); setFailure(null);
+  };
+  const clearSelection = () => { setSelectionState(null); setFailure(null); };
+
+  // ---- commit a single action through history ----
+  const commit = (action: DesignAction, label: string, target?: PointerTarget | null): boolean => {
+    const res = history.commit(action, label);
+    if (!res.ok) {
+      fail(res.reason ?? 'That change cannot be made.', target ?? null);
+      return false;
+    }
+    setFailure(null);
+    return true;
+  };
+
+  // ---- apply one paint target into the open history group ----
+  const paintTarget = (target: PointerTarget, initial: boolean): boolean => {
+    const g = gestureRef.current;
+    if (!g || (g.kind !== 'paint-edge' && g.kind !== 'paint-dressing')) return false;
+    const action = designActionFor(game, hand, selection, target, g);
+    if (!action) return false;
+    const p = previewDesignAction(game, action);
+    if (!p.ok) {
+      if (initial) fail(p.reason ?? 'That cannot go there.', target);
+      return false;
+    }
+    const applied = applyDesignAction(game, action);
+    if (!applied.ok) {
+      if (initial) fail(applied.reason ?? 'That cannot go there.', target);
+      return false;
+    }
+    let next: Gesture;
+    if (g.kind === 'paint-edge') {
+      const edge = target.edge!;
+      next = { ...g, changed: true, keys: [...g.keys, edgeKey(edge.cell, edge.side)], last: edge };
+    } else {
+      const p2 = snapDressingPos(target.x, target.y);
+      next = { ...g, changed: true, last: { cell: target.cell!, x: p2.x, y: p2.y } };
+    }
+    setGesture(next);
+    setFailure(null);
+    refresh();
+    return true;
+  };
+
+  // ---- pointer move ----
+  const onPointerMove = useCallback((target: PointerTarget | null, _info: PointerInfo) => {
+    const key = targetKey(target);
+    if (key !== hoverKeyRef.current) {
+      hoverKeyRef.current = key;
+      if (failure) setFailure(null);
+    }
+    setHover(target);
+    const g = gestureRef.current;
+    if (g && (g.kind === 'paint-edge' || g.kind === 'paint-dressing') && target) paintTarget(target, false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [failure, paintTarget, setHover]);
+
+  // ---- pointer down: either select+drag, or start a paint run ----
+  const onPointerDown = (target: PointerTarget, _info: PointerInfo): boolean => {
+    hoverKeyRef.current = targetKey(target);
+    setHover(target);
+    setFailure(null);
+    if (hand.kind === 'edge') {
+      if (!target.edge) return false;
+      const before = history.beginGroup();
+      setGesture({ kind: 'paint-edge', id: hand.id, before, changed: false, keys: [], last: null });
+      paintTarget(target, true);
+      return true;
+    }
+    if (hand.kind === 'dressing') {
+      if (!target.insideGrid || target.cell === null) return false;
+      const before = history.beginGroup();
+      setGesture({ kind: 'paint-dressing', id: hand.id, before, changed: false, last: null });
+      paintTarget(target, true);
+      return true;
+    }
+    if (hand.kind !== 'empty') return false;
+    // Empty hand: select the object under the pointer and arm a drag of it.
+    if (target.prop !== null && game.dressing[target.prop]) {
+      setSelectionState({ kind: 'dressing', index: target.prop });
+      setGesture({ kind: 'move-dressing', index: target.prop });
+      return true;
+    }
+    if (target.edge && target.edgeNear) {
+      const hit = edgeAt(game, target.edge.cell, target.edge.side);
+      if (hit) {
+        setSelectionState({ kind: 'edge', cell: target.edge.cell, side: target.edge.side });
+        setGesture({ kind: 'move-edge', from: { cell: target.edge.cell, side: target.edge.side } });
+        return true;
+      }
+    }
+    if (target.cell !== null) {
+      const a = partAnchorAt(game, target.cell);
+      if (a) {
+        setSelectionState({ kind: 'part', idx: a.anchor });
+        setGesture({ kind: 'move-part', from: a.anchor });
+        return true;
+      }
+    }
+    return false;
+  };
+
+  // ---- pointer up: finish a paint group or commit a move ----
+  const onPointerUp = (target: PointerTarget | null, info: PointerInfo) => {
+    const g = gestureRef.current;
+    if (!g) return;
+    if (g.kind === 'paint-edge' || g.kind === 'paint-dressing') {
+      if (g.changed) {
+        history.endGroup(g.before, g.kind === 'paint-edge' ? 'Paint structure' : 'Paint decor', true);
+        setFailure(null);
+        if (target) pulse('settle', { x: target.lx, y: target.ly });
+      } else {
+        setFailure((f) => f ?? { message: g.kind === 'paint-edge' ? 'Pick a boundary to place that fitting.' : 'Point at the deck to place that prop.', target });
+      }
+      setGesture(null);
+      return;
+    }
+    if (g.kind === 'move-part') {
+      if (!info.moved) { setGesture(null); return; }
+      if (!target || target.cell === null || !target.insideGrid) {
+        const old = game.grid[g.from];
+        const p = game.cellLocal(g.from);
+        if (commit({ kind: 'unfitPart', idx: g.from }, `Store ${old ? MOD[old]?.name ?? 'part' : 'part'}`)) {
+          setSelectionState(null);
+          pulse('settle', p);
+        }
+        setGesture(null);
+        return;
+      }
+      if (target.cell === g.from) { setGesture(null); return; }
+      const res = commit({ kind: 'movePart', from: g.from, to: target.cell }, 'Move part', target);
+      if (res) {
+        setSelectionState({ kind: 'part', idx: target.cell });
+        pulse('settle', { x: target.lx, y: target.ly });
+      }
+      setGesture(null);
+      return;
+    }
+    if (g.kind === 'move-edge') {
+      if (!info.moved) { setGesture(null); return; }
+      if (!target?.edge) { setGesture(null); return; }
+      if (target.edge.cell === g.from.cell && target.edge.side === g.from.side) { setGesture(null); return; }
+      const res = commit({ kind: 'moveEdge', from: g.from, to: target.edge }, 'Move fitting', target);
+      if (res) {
+        setSelectionState({ kind: 'edge', cell: target.edge.cell, side: target.edge.side });
+        pulse('settle', { x: target.lx, y: target.ly });
+      }
+      setGesture(null);
+      return;
+    }
+    if (g.kind === 'move-dressing') {
+      if (!info.moved) { setGesture(null); return; }
+      if (!target || target.cell === null || !target.insideGrid) {
+        const was = game.dressing[g.index];
+        if (commit({ kind: 'removeDressing', index: g.index }, 'Remove decor', target)) {
+          setSelectionState(null);
+          if (was) pulse('settle', dressingOffsetPoint(game, was.cell, was.x, was.y));
+        }
+        setGesture(null);
+        return;
+      }
+      const p = snapDressingPos(target.x, target.y);
+      const res = commit({ kind: 'moveDressing', index: g.index, cell: target.cell, x: p.x, y: p.y }, 'Move decor', target);
+      if (res) {
+        setSelectionState({ kind: 'dressing', index: g.index });
+        pulse('settle', { x: target.lx, y: target.ly });
+      }
+      setGesture(null);
+      return;
+    }
+  };
+
+  // ---- click-only path (also the click after a non-gesture mousedown) ----
+  const onClick = (target: PointerTarget | null) => {
+    if (hand.kind === 'part') {
+      const action = designActionFor(game, hand, selection, target, null);
+      if (!action) { fail('Place it on the home.', target); return; }
+      if (commit(action, `Place ${MOD[hand.id]?.name ?? 'part'}`, target)) {
+        pulse('settle', target ? { x: target.lx, y: target.ly } : null);
+        if ((game.locker[hand.id] ?? 0) <= 0) setHandState({ kind: 'empty' });
+      }
+      return;
+    }
+    if (hand.kind === 'edge') {
+      const action = designActionFor(game, hand, selection, target, null);
+      if (!action) { fail('Point at a boundary to place that fitting.', target); return; }
+      if (commit(action, `Place ${EDGE[hand.id]?.name ?? 'fitting'}`, target)) {
+        pulse('settle', target ? { x: target.lx, y: target.ly } : null);
+      }
+      return;
+    }
+    if (hand.kind === 'dressing') {
+      const action = designActionFor(game, hand, selection, target, null);
+      if (!action) { fail('Point at the deck to place that prop.', target); return; }
+      if (commit(action, `Place ${DRESSING_DEF[hand.id]?.name ?? 'decor'}`, target)) {
+        pulse('settle', target ? { x: target.lx, y: target.ly } : null);
+      }
+      return;
+    }
+
+    // Empty hand: existing objects always win a click, so selection never swaps by accident.
+    if (target) {
+      if (target.prop !== null && game.dressing[target.prop]) {
+        setSelectionState({ kind: 'dressing', index: target.prop }); setFailure(null); return;
+      }
+      if (target.edge && target.edgeNear) {
+        const hit = edgeAt(game, target.edge.cell, target.edge.side);
+        if (hit) { setSelectionState({ kind: 'edge', cell: target.edge.cell, side: target.edge.side }); setFailure(null); return; }
+      }
+      if (target.cell !== null) {
+        const a = partAnchorAt(game, target.cell);
+        if (a) { setSelectionState({ kind: 'part', idx: a.anchor }); setFailure(null); return; }
+      }
+    }
+
+    if (selection?.kind === 'part') {
+      if (!target || target.cell === null) { setSelectionState(null); setFailure(null); return; }
+      if (target.cell === selection.idx) return;
+      if (commit({ kind: 'movePart', from: selection.idx, to: target.cell }, 'Move part', target)) {
+        setSelectionState({ kind: 'part', idx: target.cell });
+        pulse('settle', { x: target.lx, y: target.ly });
+      }
+      return;
+    }
+    if (selection?.kind === 'edge') {
+      if (!target?.edge) { setSelectionState(null); setFailure(null); return; }
+      if (target.edge.cell === selection.cell && target.edge.side === selection.side) return;
+      const hitEdge = edgeAt(game, target.edge.cell, target.edge.side);
+      if (hitEdge) { setSelectionState({ kind: 'edge', cell: target.edge.cell, side: target.edge.side }); setFailure(null); return; }
+      if (commit({ kind: 'moveEdge', from: { cell: selection.cell, side: selection.side }, to: target.edge }, 'Move fitting', target)) {
+        setSelectionState({ kind: 'edge', cell: target.edge.cell, side: target.edge.side });
+        pulse('settle', { x: target.lx, y: target.ly });
+      }
+      return;
+    }
+    if (selection?.kind === 'dressing') {
+      if (!target || target.cell === null || !target.insideGrid) { setSelectionState(null); setFailure(null); return; }
+      const p = snapDressingPos(target.x, target.y);
+      if (commit({ kind: 'moveDressing', index: selection.index, cell: target.cell, x: p.x, y: p.y }, 'Move decor', target)) {
+        setSelectionState({ kind: 'dressing', index: selection.index });
+        pulse('settle', { x: target.lx, y: target.ly });
+      }
+      return;
+    }
+
+    if (target && target.cell !== null && target.insideGrid) {
+      setSelectionState({ kind: 'site', idx: target.cell });
+      setFailure(null);
+    } else {
+      setSelectionState(null);
+      setFailure(null);
+    }
+  };
+
+  // ---- inspector / catalogue / home callbacks ----
+  const rotatePart = (idx: number) => {
+    const anchor = anchorAt(game, idx);
+    if (anchor === null) return;
+    const next = ((game.gridRot[anchor] ?? 0) + 1) & 3;
+    const p = game.cellLocal(anchor);
+    if (commit({ kind: 'rotatePart', idx: anchor, rot: next }, 'Rotate part')) {
+      setSelectionState({ kind: 'part', idx: anchor });
+      pulse('settle', p);
+    }
+  };
+  const storePart = (idx: number) => {
+    const anchor = anchorAt(game, idx);
+    if (anchor === null) return;
+    const id = game.grid[anchor] ?? '';
+    const p = game.cellLocal(anchor);
+    if (commit({ kind: 'unfitPart', idx: anchor }, `Store ${MOD[id]?.name ?? 'part'}`)) {
+      setSelectionState(null);
+      pulse('settle', p);
+    }
+  };
+  const salvagePart = (idx: number) => {
+    const anchor = anchorAt(game, idx);
+    if (anchor === null) return;
+    const id = game.grid[anchor] ?? '';
+    if (commit({ kind: 'salvagePart', idx: anchor }, `Salvage ${MOD[id]?.name ?? 'part'}`)) {
+      setSelectionState(null);
+      pulse('settle', game.cellLocal(anchor));
+    }
+  };
+  const removeEdge = (cell: number, side: EdgeSide) => {
+    const p = game.cellLocal(cell);
+    const point = side === 'e' ? { x: p.x + CELL / 2, y: p.y } : side === 'w' ? { x: p.x - CELL / 2, y: p.y } : side === 's' ? { x: p.x, y: p.y + CELL / 2 } : { x: p.x, y: p.y - CELL / 2 };
+    if (commit({ kind: 'removeEdge', cell, side }, 'Remove fitting')) {
+      if (selection?.kind === 'edge' && selection.cell === cell && selection.side === side) setSelectionState(null);
+      pulse('settle', point);
+    }
+  };
+  const removeDressing = (index: number) => {
+    const was = game.dressing[index];
+    if (commit({ kind: 'removeDressing', index }, 'Remove decor')) {
+      if (selection?.kind === 'dressing' && selection.index === index) setSelectionState(null);
+      if (was) pulse('settle', dressingOffsetPoint(game, was.cell, was.x, was.y));
+    }
+  };
+  const craft = (id: string) => {
+    const res = history.commit({ kind: 'craftPart', id }, `Make ${MOD[id]?.name ?? 'part'}`);
+    if (!res.ok) { fail(res.reason ?? 'That part cannot be crafted.', null); return false; }
+    setFailure(null);
+    return true;
+  };
+  const salvageLocker = (id: string) => {
+    const res = history.commit({ kind: 'salvageLockerPart', id }, `Salvage ${MOD[id]?.name ?? 'part'}`);
+    if (!res.ok) { fail(res.reason ?? 'That part cannot be salvaged.', null); return false; }
+    setFailure(null);
+    return true;
+  };
+  const planGoal = (kind: BuildGoalKind, id: string, site?: number) => {
+    game.planGoal(kind, id, site);
+    refresh();
+  };
+  const fitWorkOrder = (order: WorkOrder): { ok: boolean; reason?: string } => {
+    let result: { ok: boolean; reason?: string } = { ok: false, reason: 'Fit refused.' };
+    history.commitMutation(() => {
+      const r = game.fitWorkOrder(order);
+      result = r;
+      if (!r.ok) game.lastPlaceError = r.reason ?? 'Fit refused.';
+      return r.ok;
+    }, `Fit ${MOD[order.part]?.name ?? 'part'}`);
+    if (result.ok) {
+      setHandState({ kind: 'empty' });
+      setSelectionState(null);
+      setFailure(null);
+      pulse('settle', game.cellLocal(order.site));
+    } else {
+      fail(result.reason ?? game.lastPlaceError ?? 'Fit refused.', null);
+    }
+    return result;
+  };
+  const expandPart = (dir: 'w' | 'h') => {
+    const res = history.commit({ kind: 'expand', dir }, dir === 'w' ? 'Lengthen home' : 'Widen home');
+    if (!res.ok) { fail(res.reason ?? 'The home cannot grow that way right now.', null); return false; }
+    setFailure(null);
+    pulse('settle', null);
+    return true;
+  };
+  const expandAlcove = () => {
+    const res = history.commit({ kind: 'expandAlcove' }, 'Build rear alcove');
+    if (!res.ok) { fail(res.reason ?? 'The alcove cannot be built right now.', null); return false; }
+    setFailure(null);
+    pulse('settle', null);
+    return true;
+  };
+  const buildFrame = (id: string) => {
+    const res = history.commit({ kind: 'buildFrame', id }, `Frame ${FRAME[id]?.name ?? id}`);
+    if (!res.ok) { fail(res.reason ?? 'That frame cannot be built right now.', null); return false; }
+    setFailure(null);
+    return true;
+  };
+  const buildLoco = (id: string) => {
+    const res = history.commit({ kind: 'buildLoco', id }, `Fit ${LOCO[id]?.name ?? id}`);
+    if (!res.ok) { fail(res.reason ?? 'That locomotion cannot be fitted right now.', null); return false; }
+    setFailure(null);
+    return true;
+  };
+
+  const undo = () => {
+    if (gestureRef.current) cancelGesture(true);
+    history.undo();
+    setHandState({ kind: 'empty' }); setSelectionState(null); setFailure(null);
+    pulse('undo', null);
+  };
+  const redo = () => {
+    if (gestureRef.current) cancelGesture(true);
+    history.redo();
+    setHandState({ kind: 'empty' }); setSelectionState(null); setFailure(null);
+    pulse('undo', null);
+  };
+
+  const removeSelected = () => {
+    if (selection?.kind === 'part') storePart(selection.idx);
+    else if (selection?.kind === 'edge') removeEdge(selection.cell, selection.side);
+    else if (selection?.kind === 'dressing') removeDressing(selection.index);
+  };
+
+  // ---- keyboard: capture-phase so Esc cancels before the global modal-close hotkey ----
+  useEffect(() => {
+    const down = (e: KeyboardEvent) => {
+      const el = e.target as HTMLElement | null;
+      const tag = el?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || el?.isContentEditable) return;
+      const k = e.key.toLowerCase();
+      const mod = e.ctrlKey || e.metaKey;
+      if (k === 'escape') {
+        if (gestureRef.current || hand.kind !== 'empty' || selection) {
+          e.preventDefault(); e.stopPropagation(); e.stopImmediatePropagation();
+          cancelAll(true);
+        }
+        return; // otherwise the global hotkey closes the Workshop
+      }
+      if (mod && k === 'z') {
+        e.preventDefault(); e.stopPropagation(); e.stopImmediatePropagation();
+        if (e.shiftKey) redo(); else undo();
+        return;
+      }
+      if (mod && k === 'y') {
+        e.preventDefault(); e.stopPropagation(); e.stopImmediatePropagation();
+        redo();
+        return;
+      }
+      if (k === 'r') {
+        if (hand.kind === 'part') {
+          e.preventDefault(); e.stopPropagation(); e.stopImmediatePropagation();
+          setHandState({ ...hand, rot: (hand.rot + 1) & 3 });
+          setFailure(null);
+        } else if (selection?.kind === 'part') {
+          e.preventDefault(); e.stopPropagation(); e.stopImmediatePropagation();
+          rotatePart(selection.idx);
+        }
+        return;
+      }
+      if (k === 'delete' || k === 'backspace') {
+        if (selection) {
+          e.preventDefault(); e.stopPropagation(); e.stopImmediatePropagation();
+          removeSelected();
+        }
+        return;
+      }
+    };
+    window.addEventListener('keydown', down, true);
+    return () => window.removeEventListener('keydown', down, true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hand, selection, history, cancelAll]);
+
+  // Keep the selection honest when the design changes underneath it (undo, town fit, etc.).
+  useEffect(() => {
+    if (!selection) return;
+    if (selection.kind === 'part' && partAnchorAt(game, selection.idx) === null) setSelectionState(null);
+    else if (selection.kind === 'edge' && !edgeAt(game, selection.cell, selection.side)) setSelectionState(null);
+    else if (selection.kind === 'dressing' && !game.dressing[selection.index]) setSelectionState(null);
+    else if (selection.kind === 'site' && !activeCell(game, selection.idx)) setSelectionState(null);
+  }, [game, selection, refresh, rev]);
+
+  // The old driver-blocked warning still surfaces as a soft refusal.
   const navWarnRef = useRef(game.navWarnSeq);
   useEffect(() => {
     const id = window.setInterval(() => {
       if (game.navWarnSeq === navWarnRef.current) return;
       navWarnRef.current = game.navWarnSeq;
-      if (game.lastPlaceError) setPlaceError(game.lastPlaceError);
+      if (game.lastPlaceError) {
+        setFailure({ message: game.lastPlaceError, target: null });
+        setFx({ kind: 'refuse', at: performance.now(), lx: null, ly: null });
+        refresh();
+      }
     }, 250);
     return () => window.clearInterval(id);
-  }, [game]);
-  const active = (idx: number) => activeCell(game, idx);
-  const savePref = (patch: Partial<PanelPrefs>) => { game.uiPrefs.workshop = { ...(game.uiPrefs.workshop ?? {}), ...patch }; };
-  const setTab = (t: Tab) => { setTabState(t); savePref({ tab: t }); };
+  }, [game, refresh]);
 
-  // Rotation tracks the part being handled: placement starts at 0°, moving takes the part's
-  // current rotation. Any change clears a stale refusal reason.
+  // Command-palette part lookup: owned parts land in hand; otherwise remount the catalogue
+  // with a search for that design.
   useEffect(() => {
-    if (sel !== null) setRot((game.gridRot[sel] ?? 0) & 3);
-    setPlaceError(null);
-  }, [sel, game.gridRot]);
-
-  useEffect(() => {
-    if (pick) { setSel(null); setEdgeMode(false); setDressMode(false); setDressPick(null); setRot(0); setPlaceError(null); }
-  }, [pick]);
-
-  // Open the Parts tab and pick a part sent in from the command palette.
-  useEffect(() => {
-    if (preselectPart && preselectPart !== appliedPreselect && game.known.includes(preselectPart)) {
-      setTab('parts');
-      setPick(preselectPart);
-      setPickLocker(false);
-      setSel(null);
-      setEdgeMode(false);
-      setDressMode(false);
-      setDressPick(null);
-      setAppliedPreselect(preselectPart);
+    if (!preselectPart || preselectRef.current === preselectPart) return;
+    preselectRef.current = preselectPart;
+    if ((game.locker[preselectPart] ?? 0) > 0 && MOD[preselectPart]) {
+      setHandState({ kind: 'part', id: preselectPart, rot: 0 });
+      setSelectionState(null);
+      return;
     }
-  }, [preselectPart, appliedPreselect, game.known]);
-
-  /** Cycle the chosen rotation 0° → 90° → 180° → 270° → 0°. Applied to a selection immediately. */
-  const rotateChosen = useCallback(() => {
-    const next = (rot + 1) & 3;
-    if (sel !== null) {
-      const ok = game.rotateModule(sel, next);
-      if (!ok) { setPlaceError(game.lastPlaceError ?? 'That orientation will not fit here.'); }
-      else { setRot(next); setPlaceError(null); }
-      refresh();
-    } else {
-      setRot(next);
-      setPlaceError(null);
-    }
-  }, [rot, sel, game, refresh]);
-
-  // Documented key: R cycles rotation while the workshop is open and a part is picked or selected.
-  useEffect(() => {
-    const down = (e: KeyboardEvent) => {
-      if (e.key.toLowerCase() !== 'r') return;
-      const tag = (e.target as HTMLElement)?.tagName;
-      if (tag === 'INPUT' || tag === 'TEXTAREA') return;
-      e.preventDefault();
-      rotateChosen();
-    };
-    window.addEventListener('keydown', down);
-    return () => window.removeEventListener('keydown', down);
-  }, [rotateChosen]);
-
-  // hypothetical stats preview
-  const preview = useMemo<{ st: Stats; grid: (string | null)[] } | null>(() => {
-    if (hover === null || !active(hover)) return null;
-    const g = [...game.grid];
-    if (sel !== null && sel !== hover) { const a = g[sel]; g[sel] = g[hover]; g[hover] = a; }
-    else if (pick && !g[hover] && MOD[pick]) g[hover] = pick;
-    else return null;
-    return { st: computeStats(g, game.gridW, game.gridH, game.loco, game.frame, game.gridRot, game.edgeLayer), grid: g };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [hover, sel, pick, game.grid.join(','), game.gridW, game.gridH, game.loco, game.frame, game.edgeLayer.map((e) => `${e.id}:${e.cell}:${e.side}`).join(',')]);
-
-  const focusIdx = sel ?? hover;
-  const focusEff = focusIdx !== null ? (preview && hover === focusIdx ? preview.st.cells.get(focusIdx) : game.st.cells.get(focusIdx)) : undefined;
-  const focusSite = siteFocus !== null && active(siteFocus) && !game.grid[siteFocus] ? siteFocus : null;
-
-  const roofMode = game.roofMode;
-  const setRoofMode = (id: 'auto' | 'closed' | 'cutaway') => {
-    game.roofMode = id;
-    setPlaceError(null);
+    game.uiPrefs.workshop = { ...(game.uiPrefs.workshop ?? {}), view: 'buildable', cat: 'all', query: MOD[preselectPart]?.name ?? preselectPart };
+    setCatalogueKey((n) => n + 1);
     refresh();
+  }, [preselectPart, game, refresh]);
+
+  // ---- controller for the right-hand panels ----
+  const controller: WorkshopController = {
+    game,
+    state,
+    canUndo: history.canUndo,
+    canRedo: history.canRedo,
+    failure: failure?.message ?? null,
+    refresh,
+    takePart, takeEdge, takeDressing, cancelHand,
+    selectHome, selectPart, selectSite, clearSelection,
+    craft, salvageLocker, planGoal, fitWorkOrder,
+    rotatePart, storePart, salvagePart, removeEdge, removeDressing,
+    expand: expandPart, expandAlcove, buildFrame, buildLoco,
+    undo, redo,
   };
 
-  const st = game.st;
-  const nst = preview?.st;
+  // ---- status + receipt ----
   const spd = (s: Stats) => nominalSpeed(s, game.loco) / TILE;
-  const frameName = FRAMES.find((f) => f.id === game.frame)?.name ?? game.frame;
-  const locoName = LOCOS.find((l) => l.id === game.loco)?.name ?? game.loco;
+  const nst = preview?.ok ? preview.stats : undefined;
+  const deltas = preview?.ok ? statDelta(game.st, preview.stats, game.loco) : null;
+  const hasCost = !!preview?.ok && Object.keys(preview.cost).length > 0;
+  const hasRefund = !!preview?.ok && Object.keys(preview.refund).length > 0;
+  const hasLocker = !!preview?.ok && Object.keys(preview.lockerDelta).length > 0;
+  const deltaChanged = !!deltas && (
+    Math.abs(deltas.speed) > 0.005 || Math.abs(deltas.comfort) > 0.001 || Math.abs(deltas.cargo) > 0.001
+    || Math.abs(deltas.power) > 0.001 || Math.abs(deltas.weight) > 0.001
+  );
+  const receiptVisible = !!preview?.ok && (deltaChanged || hasCost || hasRefund || hasLocker);
+
+  const frameName = FRAME[game.frame]?.name ?? game.frame;
+  const locoName = LOCO[game.loco]?.name ?? game.loco;
   const homeName = `The ${meta.family}s' home`;
-  const tabs: { id: Tab; label: string; icon: IconName }[] = [
-    { id: 'parts', label: 'Parts', icon: 'crates' },
-    { id: 'chassis', label: 'Chassis', icon: 'layers' },
-    { id: 'leads', label: `Leads${game.pins.length + game.rumors.length ? ` · ${game.pins.length + game.rumors.length}` : ''}`, icon: 'pin' },
-  ];
+  const handName = hand.kind === 'part' ? MOD[hand.id]?.name : hand.kind === 'edge' ? EDGE[hand.id]?.name : hand.kind === 'dressing' ? DRESSING_DEF[hand.id]?.name : '';
+  const selName = selection?.kind === 'part' && game.grid[selection.idx] ? MOD[game.grid[selection.idx]!]?.name : selection?.kind === 'edge' ? EDGE[game.edgeLayer.find((e) => e.cell === selection.cell && e.side === selection.side)?.id ?? '']?.name : selection?.kind === 'dressing' ? DRESSING_DEF[game.dressing[selection.index]?.id ?? '']?.name : '';
+  const statusText = failure?.message
+    ?? (preview && !preview.ok ? preview.reason : null)
+    ?? (hand.kind !== 'empty' ? `Placing ${handName ?? 'item'}`
+      : selection?.kind === 'part' ? `Selected ${selName ?? 'part'}`
+        : selection?.kind === 'edge' ? `Selected ${selName ?? 'fitting'}`
+          : selection?.kind === 'dressing' ? `Selected ${selName ?? 'decor'}`
+            : selection?.kind === 'site' ? `Fitting at ${game.siteName(selection.idx)}`
+              : selection?.kind === 'home' ? 'Home' : '');
+  const statusBad = !!(failure || (preview && !preview.ok));
 
-  const pickName = sel !== null && game.grid[sel] ? MOD[game.grid[sel]!].name : 'part';
-  const statusText = placeError
-    ?? (edgeMode ? 'Edge mode — click a boundary to place; click an edge to remove.'
-      : dressMode ? 'Dressing — click a quarter of a cell to place; click a prop to remove.'
-        : pick ? `Placing ${MOD[pick].name} — click an empty cell · R rotates · right-click cancels.`
-          : sel !== null ? `Moving ${pickName} — click a cell · R rotates · right-click cancels.`
-            : focusSite !== null ? `Fitting at ${game.siteName(focusSite)} — the catalogue leads with parts that fit here.`
-              : '');
-
-  const toggleEdge = () => {
-    setEdgeMode((v) => {
-      const next = !v;
-      if (next) { setPick(null); setSel(null); setDressMode(false); setDressPick(null); }
-      return next;
-    });
-    setPlaceError(null);
-  };
-  const toggleDress = () => {
-    setDressMode((v) => {
-      const next = !v;
-      if (next) { setPick(null); setSel(null); setEdgeMode(false); setEdgePick(null); }
-      return next;
-    });
-    setPlaceError(null);
-  };
+  const selAttr = selection?.kind === 'part' ? selection.idx
+    : selection?.kind === 'site' ? selection.idx
+      : selection?.kind === 'dressing' ? selection.index
+        : selection?.kind === 'edge' ? selection.cell : '';
+  const handId = hand.kind === 'empty' ? '' : hand.id;
+  const handRot = hand.kind === 'part' ? hand.rot : 0;
+  const netMedia = overlay === 'none' ? 'off' : overlay;
 
   return (
-    <div className="surface-paper fixed inset-0 z-40 flex flex-col overflow-hidden text-[color:var(--fg)]" data-surface="paper" data-workshop-root>
+    <div
+      className="surface-paper fixed inset-0 z-40 flex flex-col overflow-hidden text-[color:var(--fg)]"
+      data-surface="paper" data-workshop-root
+      data-hand={hand.kind} data-hand-id={handId} data-hand-rot={handRot}
+      data-selection={selection?.kind ?? 'none'} data-selection-idx={selAttr}
+      data-overlay={overlay} data-roof-view={view}
+      data-can-undo={history.canUndo} data-can-redo={history.canRedo}
+      data-history-depth={history.depth} data-history-index={history.index}
+      data-failure={siteReason ?? ''}
+      onContextMenu={(e) => { e.preventDefault(); cancelAll(true); }}
+    >
       {/* top bar */}
       <header className="flex shrink-0 items-center justify-between gap-3 border-b border-[color:var(--line)] bg-[color:var(--bg-2)] px-3 py-2">
         <div className="flex min-w-0 items-center gap-2.5">
@@ -208,11 +810,22 @@ function WorkshopComponent({ game, onClose, preselectPart }: { game: Game; onClo
               Workshop
               <span className="hidden truncate text-[length:var(--type-xs)] font-semibold text-[color:var(--fg-muted)] sm:inline">· {homeName}</span>
             </h2>
-            <div className="mt-1 truncate text-[length:var(--type-xs)] text-[color:var(--fg-muted)]">{frameName} · {locoName} · {game.gridW}×{game.gridH} tiles</div>
+            <button type="button" data-home onClick={selectHome} title="Open the home inspector: frame, wheels and growth"
+              className="mt-1 block max-w-full truncate rounded-[var(--radius-sm)] text-left text-[length:var(--type-xs)] text-[color:var(--fg-muted)] hover:text-[color:var(--fg)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--accent)]">
+              {frameName} · {locoName} · {game.gridW}×{game.gridH} tiles · Home
+            </button>
           </div>
         </div>
         <div className="flex shrink-0 items-center gap-2">
-          <Button variant="primary" data-workshop-close onClick={onClose} title="Close the Workshop (Esc)">
+          <IconButton label={history.undoLabel ? `Undo ${history.undoLabel} (Ctrl+Z)` : 'Undo (Ctrl+Z)'} data-undo disabled={!history.canUndo} onClick={undo}
+            className="border border-[color:var(--line)] bg-[var(--card)] disabled:opacity-35">
+            <Icon name="undo" size={17} />
+          </IconButton>
+          <IconButton label={history.redoLabel ? `Redo ${history.redoLabel} (Shift+Ctrl+Z)` : 'Redo (Shift+Ctrl+Z)'} data-redo disabled={!history.canRedo} onClick={redo}
+            className="border border-[color:var(--line)] bg-[var(--card)] disabled:opacity-35">
+            <Icon name="redo" size={17} />
+          </IconButton>
+          <Button variant="primary" data-workshop-close onClick={onClose} title="Close the Workshop (Esc when nothing is in hand)">
             <Icon name="check" size={16} /> Done
           </Button>
         </div>
@@ -221,98 +834,64 @@ function WorkshopComponent({ game, onClose, preselectPart }: { game: Game; onClo
       {/* stage + right panel */}
       <div className="grid min-h-0 flex-1 grid-cols-1 lg:grid-cols-[minmax(0,1fr)_380px]">
         <main className="flex min-h-0 min-w-0 flex-col">
-          {/* stage controls: roof view, network overlay and the old edge/dress toggles */}
-          <div className="flex shrink-0 flex-wrap items-center justify-end gap-1.5 border-b border-[color:var(--line)] bg-[color:var(--bg-2)] px-3 py-1.5">
-            <div className="flex items-center gap-0.5 rounded-[var(--radius-md)] border border-[color:var(--line)] bg-[color:var(--card)] p-0.5 shadow-[var(--shadow-1)]">
-              <span className="inline-flex items-center gap-1 px-1.5 text-[10px] font-bold uppercase tracking-[0.12em] text-[color:var(--fg-muted)]"><Icon name="roof" size={12} /> Roof</span>
-              {ROOF_MODES.map((m) => (
-                <Button key={m.id} size="sm" variant={roofMode === m.id ? 'secondary' : 'ghost'} active={roofMode === m.id} data-roof={m.id} onClick={() => setRoofMode(m.id)} title={m.hint}>{m.label}</Button>
-              ))}
-            </div>
-            <div className="flex items-center gap-0.5 rounded-[var(--radius-md)] border border-[color:var(--line)] bg-[color:var(--card)] p-0.5 shadow-[var(--shadow-1)]">
-              <span className="px-1.5 text-[10px] font-bold uppercase tracking-[0.12em] text-[color:var(--fg-muted)]">Net</span>
-              <Button size="sm" variant={netMedia === 'off' ? 'secondary' : 'ghost'} active={netMedia === 'off'} data-net="off" onClick={() => setNetMedia('off')} title="hide the network overlay">Off</Button>
-              {NET_MODES.filter((m) => m.id !== 'off').map((m) => (
-                <Button
-                  key={m.id}
-                  size="sm"
-                  variant={netMedia === m.id ? 'secondary' : 'ghost'}
-                  active={netMedia === m.id}
-                  data-net={m.id}
-                  aria-label={`${m.label} network overlay`}
-                  onClick={() => setNetMedia(netMedia === m.id ? 'off' : m.id)}
-                  title={m.hint}
-                >
-                  <Icon name={m.icon!} size={14} />
-                </Button>
-              ))}
-            </div>
-            <div className="flex items-center gap-0.5 rounded-[var(--radius-md)] border border-[color:var(--line)] bg-[var(--card)] p-0.5 shadow-[var(--shadow-1)]">
-              <Button size="sm" variant={edgeMode ? 'secondary' : 'ghost'} active={edgeMode} data-mode="edge" aria-pressed={edgeMode} onClick={toggleEdge} title="Edge mode: doors and windows on the hull; walls, partitions, doorways and railings on interior boundaries">
-                <Icon name="grid" size={14} /> Edge
-              </Button>
-              <Button size="sm" variant={dressMode ? 'secondary' : 'ghost'} active={dressMode} data-mode="dress" aria-pressed={dressMode} onClick={toggleDress} title="Dressing mode: cozy props on the quarters of a deck cell — no cost, no stats">
-                <Icon name="sparkle" size={14} /> Dress
-              </Button>
-            </div>
-          </div>
           <div className="relative flex min-h-0 flex-1">
             <Workbench
-              game={game} pick={pick} pickLocker={pickLocker} setPick={setPick} setPickLocker={setPickLocker}
-              sel={sel} hover={hover} siteFocus={siteFocus} setSiteFocus={setSiteFocus} preview={preview}
-              setSel={setSel} setHover={setHover} refresh={refresh} rot={rot}
-              edgeMode={edgeMode} setEdgeMode={setEdgeMode} edgePick={edgePick} setEdgePick={setEdgePick}
-              dressMode={dressMode} setDressMode={setDressMode} dressPick={dressPick} setDressPick={setDressPick}
-              setPlaceError={setPlaceError} net={netMedia}
+              game={game}
+              state={state}
+              hover={hover}
+              preview={preview}
+              siteReason={siteReason}
+              failure={failure}
+              fx={fx}
+              gestureKind={gestureKindOf(gesture)}
+              onPointerMove={onPointerMove}
+              onPointerDown={onPointerDown}
+              onPointerUp={onPointerUp}
+              onClick={onClick}
+              onContextMenu={() => cancelAll(true)}
+              onRoof={(v) => { game.roofMode = modeOfView(v); refresh(); }}
+              onOverlay={setOverlay}
             />
-
           </div>
 
-          {/* bottom strip: four persistent stats + on-demand details + one action/status line */}
+          {/* bottom strip: four persistent stats, receipt delta strip, on-demand details, status */}
           <div className="shrink-0 border-t border-[color:var(--line)] bg-[color:var(--bg-2)] px-3 py-2">
-            {/* edge palette */}
-            {edgeMode && (
-              <div className="mb-1.5 flex flex-wrap items-center gap-1 rounded-[var(--radius-md)] border border-[color:var(--line)] bg-[var(--card)] px-2 py-1.5">
-                <span className="inline-flex items-center gap-1 px-1 text-[length:var(--type-xs)] font-bold text-[color:var(--fg)]"><Icon name="grid" size={13} /> Place an edge</span>
-                {EDGE_ITEMS.map((e) => (
-                  <Button key={e.id} size="sm" variant={edgePick === e.id ? 'primary' : 'ghost'} data-edge={e.id} onClick={() => setEdgePick(e.id)} title={e.desc}>
-                    {e.name}
-                  </Button>
-                ))}
-                <span className="px-1 text-[length:var(--type-xs)] text-[color:var(--fg-muted)]">hull rim: doors &amp; windows · interior: walls, doorways, railings · click an edge to remove</span>
-              </div>
-            )}
-            {/* dressing palette */}
-            {dressMode && (
-              <div className="mb-1.5 flex flex-wrap items-center gap-1 rounded-[var(--radius-md)] border border-[color:var(--line)] bg-[var(--card)] px-2 py-1.5">
-                <span className="inline-flex items-center gap-1 px-1 text-[length:var(--type-xs)] font-bold text-[color:var(--fg)]"><Icon name="sparkle" size={13} /> Dressing</span>
-                {DRESSING.map((d) => (
-                  <Button key={d.id} size="sm" variant={dressPick === d.id ? 'primary' : 'ghost'} data-dressing={d.id} onClick={() => setDressPick(dressPick === d.id ? null : d.id)} title={d.name}>
-                    {d.name}
-                  </Button>
-                ))}
-                <span className="px-1 text-[length:var(--type-xs)] text-[color:var(--fg-muted)]">pick a prop · click a quarter of a cell to place · click a prop to remove · right-click to exit</span>
-              </div>
-            )}
             <div className="flex items-center gap-2">
               <div className="grid min-w-0 flex-1 grid-cols-2 gap-1.5 sm:grid-cols-4" data-stat-strip>
                 <div data-stat="speed" className="rounded-[var(--radius-md)] border border-[color:var(--line)] bg-[var(--card)] px-2 py-1">
-                  <StatBar compact label="Speed" value={spd(st)} next={nst ? spd(nst) : undefined} max={4} format={(n) => `${n.toFixed(2)}t/s`} />
+                  <StatBar compact label="Speed" value={spd(game.st)} next={nst ? spd(nst) : undefined} max={4} format={(n) => `${n.toFixed(2)}t/s`} />
                 </div>
                 <div data-stat="comfort" className="rounded-[var(--radius-md)] border border-[color:var(--line)] bg-[var(--card)] px-2 py-1">
-                  <StatBar compact label="Comfort" value={st.comfort} next={nst?.comfort} max={40} format={(n) => n.toFixed(1)} />
+                  <StatBar compact label="Comfort" value={game.st.comfort} next={nst?.comfort} max={40} format={(n) => n.toFixed(1)} />
                 </div>
                 <div data-stat="cargo" className="rounded-[var(--radius-md)] border border-[color:var(--line)] bg-[var(--card)] px-2 py-1">
-                  <StatBar compact label="Cargo" value={st.cargoCap} next={nst?.cargoCap} max={800} />
+                  <StatBar compact label="Cargo" value={game.st.cargoCap} next={nst?.cargoCap} max={800} />
                 </div>
                 <div data-stat="power" className="rounded-[var(--radius-md)] border border-[color:var(--line)] bg-[var(--card)] px-2 py-1">
-                  <StatBar compact label="Power" value={st.powerMax} next={nst?.powerMax} max={80} />
+                  <StatBar compact label="Power" value={game.st.powerMax} next={nst?.powerMax} max={80} />
                 </div>
               </div>
               <Button size="sm" variant="ghost" data-stat-details active={detailsOpen} aria-expanded={detailsOpen} onClick={() => setDetailsOpen((v) => !v)} title="Show the full spec sheet">
                 <Icon name="details" size={14} /> Details
               </Button>
             </div>
+            {receiptVisible && deltas && (
+              <div data-receipt className="m2-receipt-in mt-1.5 flex flex-wrap items-center gap-1.5 rounded-[var(--radius-md)] border border-[color:var(--line)] bg-[var(--card)] px-2 py-1 text-[length:var(--type-xs)]">
+                <span className="inline-flex items-center gap-1 pr-0.5 text-[10px] font-bold uppercase tracking-[0.12em] text-[color:var(--fg-muted)]"><Icon name="sparkle" size={11} /> On release</span>
+                {Math.abs(deltas.speed) > 0.005 && <ReceiptStat id="speed" icon="speed" label="Speed" value={`${fmtSigned(deltas.speed, 2)}t/s`} good={deltas.speed > 0} />}
+                {Math.abs(deltas.comfort) > 0.001 && <ReceiptStat id="comfort" icon="comfort" label="Comfort" value={fmtSigned(deltas.comfort, 1)} good={deltas.comfort > 0} />}
+                {Math.abs(deltas.weight) > 0.001 && <ReceiptStat id="weight" icon="weight" label="Weight" value={fmtSigned(deltas.weight, 1)} good={deltas.weight < 0} />}
+                {Math.abs(deltas.power) > 0.001 && <ReceiptStat id="power" icon="power" label="Power" value={fmtSigned(deltas.power, 0)} good={deltas.power > 0} />}
+                {Math.abs(deltas.cargo) > 0.001 && <ReceiptStat id="cargo" icon="cargo" label="Cargo" value={fmtSigned(deltas.cargo, 0)} good={deltas.cargo > 0} />}
+                {hasCost && <span className="inline-flex items-center gap-1"><span className="text-[10px] font-bold text-[color:var(--fg-muted)]">Cost</span><CostChip cost={preview!.cost} game={game} /></span>}
+                {hasRefund && <span className="inline-flex items-center gap-1"><span className="text-[10px] font-bold text-[color:var(--fg-muted)]">Returns</span><CostChip cost={preview!.refund} game={game} /></span>}
+                {hasLocker && Object.entries(preview!.lockerDelta).map(([id, n]) => (
+                  <span key={id} data-receipt-stat="locker" className="inline-flex items-center gap-1 rounded-[var(--radius-pill)] border border-[color:var(--line)] px-1.5 py-0.5 text-[10px] font-bold text-[color:var(--fg)]">
+                    <Icon name="crates" size={11} /> {MOD[id]?.name ?? id} {n > 0 ? `+${n}` : `−${Math.abs(n)}`}
+                  </span>
+                ))}
+              </div>
+            )}
             {detailsOpen && (
               <div className="mt-2 rounded-[var(--radius-md)] border border-[color:var(--line)] bg-[var(--card)] p-3">
                 <SpecSheet game={game} nst={nst} />
@@ -320,44 +899,36 @@ function WorkshopComponent({ game, onClose, preselectPart }: { game: Game; onClo
             )}
             <div className="mt-1 flex min-h-[18px] items-center gap-1.5 text-[length:var(--type-xs)]" data-status-line>
               {statusText ? (
-                placeError ? (
-                  <><Icon name="warn" size={12} className="shrink-0 text-[color:var(--bad)]" /><span className="text-[color:var(--bad)]">{statusText}</span></>
-                ) : (
-                  <span className="text-[color:var(--fg-muted)]">{statusText}</span>
-                )
+                statusBad
+                  ? <><Icon name="warn" size={12} className="shrink-0 text-[color:var(--bad)]" /><span className="text-[color:var(--bad)]">{statusText}</span></>
+                  : <span className="text-[color:var(--fg-muted)]">{statusText}</span>
               ) : null}
             </div>
           </div>
         </main>
 
-        {/* right panel: project, inspector when selected/held, networks, catalogue */}
+        {/* right panel: project, contextual inspector/home/catalogue, overlay summary */}
         <aside className="flex min-h-0 flex-col border-t border-[color:var(--line)] bg-[color:var(--bg-2)] lg:border-l lg:border-t-0">
           <div className="min-h-0 flex-1 space-y-2.5 overflow-y-auto p-3">
             <ProjectCard game={game} />
-            {(pick || sel !== null) && (
-              <Card className="p-3" data-inspector>
-                <Inspector game={game} focusEff={focusEff} pick={pick} sel={sel} setSel={setSel} refresh={refresh} />
-              </Card>
+            {showInspector && <Inspector controller={controller} />}
+            {showHome && <HomeInspector controller={controller} />}
+            {showNetwork && (
+              <NetworkPanel game={game} media={netMedia} preview={preview ? { st: preview.stats } : null} />
             )}
-            <NetworkPanel game={game} media={netMedia} preview={preview} />
-            <Card className="p-3">
-              <div className="mb-2 flex flex-wrap items-center gap-1" role="tablist" aria-label="Workshop catalogue">
-                {tabs.map((t) => (
-                  <Button key={t.id} size="sm" variant={tab === t.id ? 'secondary' : 'ghost'} active={tab === t.id} data-tab={t.id} role="tab" aria-selected={tab === t.id} onClick={() => setTab(t.id)}>
-                    <Icon name={t.icon} size={14} /> {t.label}
-                  </Button>
-                ))}
-              </div>
-              {tab === 'parts' && (
-                <PartsTab game={game} pick={pick} setPick={setPick} setPickLocker={setPickLocker} setSel={setSel} refresh={refresh} siteFocus={siteFocus} setSiteFocus={setSiteFocus} edgeMode={edgeMode} dressMode={dressMode} />
-              )}
-              {tab === 'chassis' && <ChassisTab game={game} refresh={refresh} />}
-              {tab === 'leads' && <LeadsTab game={game} refresh={refresh} onClose={onClose} />}
-            </Card>
+            {showCatalogue && <Catalogue key={catalogueKey} controller={controller} />}
           </div>
         </aside>
       </div>
     </div>
+  );
+}
+
+function ReceiptStat({ id, icon, label, value, good }: { id: string; icon: IconName; label: string; value: string; good: boolean }) {
+  return (
+    <span data-receipt-stat={id} className={`inline-flex items-center gap-1 rounded-[var(--radius-pill)] border px-1.5 py-0.5 text-[10px] font-bold ${good ? 'border-[color:color-mix(in_srgb,var(--good)_45%,transparent)] text-[color:var(--good)]' : 'border-[color:color-mix(in_srgb,var(--bad)_45%,transparent)] text-[color:var(--bad)]'}`}>
+      <Icon name={icon} size={11} /> {label} {value}
+    </span>
   );
 }
 

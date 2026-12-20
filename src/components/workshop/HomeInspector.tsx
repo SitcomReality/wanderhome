@@ -1,16 +1,19 @@
-// Workshop side panel: chassis size, frames and locomotion. M1 paper/ink restyle; behavior
-// and copy are unchanged. Plan buttons carry data-plan hooks for the M1 scenarios.
+// The Home inspector: the whole-home view the top-bar home summary (or an empty-stage home
+// click) opens — size & growth, frame, and locomotion. Replaces the old side tab; every
+// action goes through the Workshop controller so the shell keeps it undoable, refusals
+// show inline, and the data-plan / data-grow / data-build-* test hooks stay in place.
 import { FRAMES, GRID_MAX_H, GRID_MAX_W, LOCOS, alcoveCost, canExpand, expandCost, frameSupport } from '../../content/index';
-import type { Game } from '../../game/engine';
 import { LocoTerrain, PartTraits } from '../common/PartInfo';
 import { PartIcon } from '../common/ui';
-import { Button } from '../common/ui-kit';
+import { Button, Card } from '../common/ui-kit';
 import { CostChip } from '../common/cost';
 import { Icon } from '../common/icons';
+import type { WorkshopController } from './types';
 
 const SECTION = 'mb-1 flex items-center gap-1.5 text-[length:var(--type-xs)] font-bold uppercase tracking-[0.14em] text-[color:var(--fg-muted)]';
 
-export function ChassisTab({ game, refresh }: { game: Game; refresh: () => void }) {
+export function HomeInspector({ controller }: { controller: WorkshopController }) {
+  const game = controller.game;
   const ec = expandCost(game.gridW, game.gridH);
   const ac = alcoveCost(game.gridW, game.gridH);
   const canW = canExpand(game, 'w');
@@ -23,23 +26,36 @@ export function ChassisTab({ game, refresh }: { game: Game; refresh: () => void 
   const alcoveMaxed = !canAlcove;
   const expansionPlanned = game.goal?.kind === 'expand';
   const alcovePlanned = game.goal?.kind === 'alcove';
+  const frameName = FRAMES.find((f) => f.id === game.frame)?.name ?? game.frame;
   return (
-    <>
+    <Card className="p-3" data-home-inspector>
+      <div className="mb-2 flex items-center gap-1.5 text-[length:var(--type-sm)] font-black text-[color:var(--fg)]">
+        <Icon name="roof" size={15} className="text-[color:var(--accent)]" /> Home
+        <span className="truncate text-[length:var(--type-xs)] font-semibold text-[color:var(--fg-muted)]">
+          · {game.gridW}×{game.gridH} tiles · {frameName}
+        </span>
+      </div>
+      {controller.failure && (
+        <div className="mb-2 flex items-start gap-1.5 text-[length:var(--type-xs)] leading-snug text-[color:var(--bad)]">
+          <Icon name="warn" size={12} className="mt-0.5 shrink-0" />
+          <span>{controller.failure}</span>
+        </div>
+      )}
       <h3 className={SECTION}><Icon name="grid" size={13} /> Size</h3>
       <div className="mb-3 rounded-[var(--radius-md)] border border-[color:var(--line)] bg-[var(--bg-2)] p-2.5">
         <div className="mb-1.5 flex flex-wrap items-center gap-1.5">
-          <Button size="sm" variant="secondary" disabled={!canW || !game.canAfford(ec)} onClick={() => { game.expand('w'); refresh(); }}>Lengthen (+column)</Button>
-          <Button size="sm" variant="secondary" disabled={!canH || !game.canAfford(ec)} onClick={() => { game.expand('h'); refresh(); }}>Widen (+row)</Button>
-          <Button size="sm" variant="ghost" disabled={maxed} active={expansionPlanned} data-plan="expand" onClick={() => { game.planGoal('expand', 'next'); refresh(); }} title="Gather the missing resources for one more row or column">
+          <Button size="sm" variant="secondary" disabled={!canW || !game.canAfford(ec)} data-grow="w" onClick={() => { controller.expand('w'); }}>Lengthen (+column)</Button>
+          <Button size="sm" variant="secondary" disabled={!canH || !game.canAfford(ec)} data-grow="h" onClick={() => { controller.expand('h'); }}>Widen (+row)</Button>
+          <Button size="sm" variant="ghost" disabled={maxed} active={expansionPlanned} data-plan="expand" onClick={() => { controller.planGoal('expand', 'next'); controller.refresh(); }} title="Gather the missing resources for one more row or column">
             <Icon name="target" size={14} /> {expansionPlanned ? 'Planned' : 'Plan'}
           </Button>
         </div>
         <CostChip cost={ec} game={game} />
-        <p className="mt-1.5 text-[length:var(--type-xs)] leading-snug text-[color:var(--fg-muted)]">Bigger homes hold more, but every tile adds frame weight. Max {GRID_MAX_W}×{GRID_MAX_H}; this {FRAMES.find((f) => f.id === game.frame)?.name ?? 'frame'} supports {support} tiles{frameFull ? ' (full)' : ` (${area}/${support} used)`}.</p>
+        <p className="mt-1.5 text-[length:var(--type-xs)] leading-snug text-[color:var(--fg-muted)]">Bigger homes hold more, but every tile adds frame weight. Max {GRID_MAX_W}×{GRID_MAX_H}; this {frameName} supports {support} tiles{frameFull ? ' (full)' : ` (${area}/${support} used)`}.</p>
         <div className="mt-2 rounded-[var(--radius-sm)] border border-[color:var(--line)] bg-[var(--card)] p-2">
           <div className="flex flex-wrap items-center gap-1.5">
-            <Button size="sm" variant="secondary" disabled={alcoveMaxed || !game.canAfford(ac)} onClick={() => { game.expandAlcove(); refresh(); }}>Build rear alcove</Button>
-            <Button size="sm" variant="ghost" disabled={alcoveMaxed} active={alcovePlanned} data-plan="alcove" onClick={() => { game.planGoal('alcove', 'alcove'); refresh(); }} title="Gather the missing resources for a cozy rear alcove">
+            <Button size="sm" variant="secondary" disabled={alcoveMaxed || !game.canAfford(ac)} data-grow="alcove" onClick={() => { controller.expandAlcove(); }}>Build rear alcove</Button>
+            <Button size="sm" variant="ghost" disabled={alcoveMaxed} active={alcovePlanned} data-plan="alcove" onClick={() => { controller.planGoal('alcove', 'alcove'); controller.refresh(); }} title="Gather the missing resources for a cozy rear alcove">
               <Icon name="target" size={14} /> {alcovePlanned ? 'Alcove planned' : 'Plan alcove'}
             </Button>
             <CostChip cost={ac} game={game} />
@@ -67,12 +83,12 @@ export function ChassisTab({ game, refresh }: { game: Game; refresh: () => void 
                 {!eq && (
                   <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
                     {owned ? (
-                      <Button size="sm" variant="secondary" onClick={() => { game.buildFrame(f.id); refresh(); }}>Swap to this</Button>
+                      <Button size="sm" variant="secondary" data-build-frame={f.id} onClick={() => { controller.buildFrame(f.id); }}>Swap to this</Button>
                     ) : (
                       <>
-                        <Button size="sm" variant="secondary" disabled={!game.canAfford(f.cost)} onClick={() => { game.buildFrame(f.id); refresh(); }}>Build</Button>
+                        <Button size="sm" variant="secondary" disabled={!game.canAfford(f.cost)} data-build-frame={f.id} onClick={() => { controller.buildFrame(f.id); }}>Build</Button>
                         <CostChip cost={f.cost} game={game} />
-                        <Button size="sm" variant="ghost" active={planned} data-plan={`frame:${f.id}`} onClick={() => { game.planGoal('frame', f.id); refresh(); }} title="Gather the missing resources for this frame">
+                        <Button size="sm" variant="ghost" active={planned} data-plan={`frame:${f.id}`} onClick={() => { controller.planGoal('frame', f.id); controller.refresh(); }} title="Gather the missing resources for this frame">
                           <Icon name="target" size={14} /> {planned ? 'Planned' : 'Plan'}
                         </Button>
                       </>
@@ -103,12 +119,12 @@ export function ChassisTab({ game, refresh }: { game: Game; refresh: () => void 
                 {!eq && (
                   <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
                     {owned ? (
-                      <Button size="sm" variant="secondary" onClick={() => { game.buildLoco(l.id); refresh(); }}>Swap to this</Button>
+                      <Button size="sm" variant="secondary" data-build-loco={l.id} onClick={() => { controller.buildLoco(l.id); }}>Swap to this</Button>
                     ) : (
                       <>
-                        <Button size="sm" variant="secondary" disabled={!game.canAfford(l.cost)} onClick={() => { game.buildLoco(l.id); refresh(); }}>Build</Button>
+                        <Button size="sm" variant="secondary" disabled={!game.canAfford(l.cost)} data-build-loco={l.id} onClick={() => { controller.buildLoco(l.id); }}>Build</Button>
                         <CostChip cost={l.cost} game={game} />
-                        <Button size="sm" variant="ghost" active={planned} data-plan={`loco:${l.id}`} onClick={() => { game.planGoal('loco', l.id); refresh(); }} title="Gather the missing resources for this locomotion">
+                        <Button size="sm" variant="ghost" active={planned} data-plan={`loco:${l.id}`} onClick={() => { controller.planGoal('loco', l.id); controller.refresh(); }} title="Gather the missing resources for this locomotion">
                           <Icon name="target" size={14} /> {planned ? 'Planned' : 'Plan'}
                         </Button>
                       </>
@@ -120,6 +136,6 @@ export function ChassisTab({ game, refresh }: { game: Game; refresh: () => void 
           );
         })}
       </div>
-    </>
+    </Card>
   );
 }

@@ -215,62 +215,55 @@ export default async function ({ page, assert, screenshot, log }) {
   assert.equal(expansion.after3.cell, expansion.oldCell + 3, 'dressing shifts once more with the third width growth');
   assert.equal(expansion.after3.goal, null, 'the third expansion also clears its plan');
 
-  // ---------------------------------------------------------------- (c) Workshop crafting + dressing UI
+  // ---------------------------------------------------------------- (c) Workshop crafting + decor UI
   await page.evaluate(`(() => {
     const g = window.__wanderhaus;
     g.legacyOn = false;
   })()`);
   await page.press('KeyG');
-  await page.waitFor("document.body.innerText.includes('Workshop')");
-  await page.pause(350);
+  await page.waitFor("!!document.querySelector('[data-workshop-root]')");
+  await page.pause(400);
   const ui = await page.evaluate(`(() => {
-    const text = document.body.innerText;
-    const craftButtons = [...document.querySelectorAll('button')].filter((b) => (b.textContent || '').includes('Craft to locker'));
-    const dressBtn = [...document.querySelectorAll('button')].find((b) => /Dress/i.test(b.textContent || '') || /dress/i.test(b.getAttribute('title') || ''));
+    const root = document.querySelector('[data-workshop-root]');
+    const craftButtons = [...root.querySelectorAll('button[data-craft]')].filter((b) => !b.disabled);
     return {
-      hasCraftButton: craftButtons.length > 0,
-      craftLabels: craftButtons.slice(0, 3).map((b) => (b.textContent || '').trim()),
-      hasDressButton: !!dressBtn,
-      dressLabel: dressBtn ? (dressBtn.textContent || '').trim() : '',
-      hasNetworkPanel: text.toLowerCase().includes('networks'),
+      hasMakeButton: craftButtons.length > 0,
+      makeLabels: craftButtons.slice(0, 3).map((b) => (b.textContent || '').trim()),
+      hasDressMode: !!root.querySelector('[data-mode="dress"]'),
+      hasOldCraftLabel: /Craft to locker/i.test(root.innerText),
     };
   })()`);
   log('ui: ' + JSON.stringify(ui));
-  assert.equal(ui.hasCraftButton, true, 'the Workshop catalogue offers a Craft action');
-  assert.equal(ui.hasDressButton, true, 'the Workshop offers a dressing mode');
-  if (ui.hasCraftButton) {
-    const crafted = await page.evaluate(`(() => {
-      const g = window.__wanderhaus;
-      const before = Object.values(g.locker).reduce((a, b) => a + b, 0);
-      const b = [...document.querySelectorAll('button')].find((x) => (x.textContent || '').includes('Craft to locker') && !x.disabled);
-      if (!b) return { clicked: false };
-      b.click();
-      return { clicked: true, before, after: Object.values(g.locker).reduce((a, b) => a + b, 0) };
-    })()`);
-    log('craft click: ' + JSON.stringify(crafted));
-    assert.equal(crafted.clicked, true, 'a Craft button is clickable');
-    assert.equal(crafted.after, crafted.before + 1, 'clicking Craft adds one finished part to the locker');
-  }
-  if (ui.hasDressButton) {
-    const dress = await page.evaluate(`(() => {
-      const b = [...document.querySelectorAll('button')].find((x) => /Dress/i.test(x.textContent || '') || /dress/i.test(x.getAttribute('title') || ''));
-      b.click();
-      return true;
-    })()`);
-    await page.pause(350);
-    const palette = await page.evaluate(`(() => {
-      const text = document.body.innerText;
-      return {
-        mug: text.includes('Warm Mug'),
-        plant: text.includes('Little Clay Plant'),
-        hint: /quarter/i.test(text),
-      };
-    })()`);
-    log('dress palette: ' + JSON.stringify(palette));
-    assert.equal(dress, true, 'the Dress toggle can be clicked');
-    assert.equal(palette.mug, true, 'the dressing palette lists the mug');
-    assert.equal(palette.plant, true, 'the dressing palette lists the plant');
-  }
+  assert.equal(ui.hasMakeButton, true, 'the Workshop catalogue offers a Make for locker action');
+  assert.equal(ui.hasDressMode, false, 'there is no Dress mode');
+  assert.equal(ui.hasOldCraftLabel, false, 'Craft to locker is no longer the catalogue wording');
+  const crafted = await page.evaluate(`(() => {
+    const g = window.__wanderhaus;
+    const before = Object.values(g.locker).reduce((a, b) => a + b, 0);
+    const b = document.querySelector('button[data-craft]');
+    if (!b) return { clicked: false };
+    b.click();
+    return { clicked: true, before, after: Object.values(g.locker).reduce((a, b) => a + b, 0) };
+  })()`);
+  log('craft click: ' + JSON.stringify(crafted));
+  assert.equal(crafted.clicked, true, 'a Make for locker button is clickable');
+  assert.equal(crafted.after, crafted.before + 1, 'clicking Make for locker adds one finished part to the locker');
+  await page.evaluate("document.querySelector('[data-cat=\"decor\"]')?.click()");
+  await page.pause(350);
+  const palette = await page.evaluate(`(() => {
+    const text = document.body.innerText;
+    return {
+      mug: text.includes('Warm Mug'),
+      plant: text.includes('Little Clay Plant'),
+      hint: /quarter/i.test(text),
+      cards: document.querySelectorAll('[data-dressing]').length,
+    };
+  })()`);
+  log('decor catalogue: ' + JSON.stringify(palette));
+  assert.equal(palette.mug, true, 'the Decor category lists the mug');
+  assert.equal(palette.plant, true, 'the Decor category lists the plant');
+  assert.equal(palette.cards, 6, 'all six decor props are in the catalogue');
+  assert.equal(palette.hint, false, 'no quarter-cell wording remains');
   await page.evaluate('document.activeElement?.blur()');
   await page.press('Escape');
   await page.pause(300);

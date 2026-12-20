@@ -27,6 +27,9 @@ const sameDesign = (a: DesignSnapshot, b: DesignSnapshot): boolean =>
 export interface DesignHistory {
   canUndo: boolean;
   canRedo: boolean;
+  /** Total recorded entries (past + redo) and the current cursor (past length). */
+  depth: number;
+  index: number;
   /** What undo would restore (top entry label), or null. */
   undoLabel: string | null;
   /** What redo would re-apply (top redo entry label), or null. */
@@ -87,7 +90,8 @@ export function useDesignHistory(game: Game, refresh: () => void): DesignHistory
   const endGroup = useCallback((before: DesignSnapshot, label: string, changed: boolean) => {
     if (!changed) return;
     push(before, label);
-  }, [push]);
+    refresh();
+  }, [push, refresh]);
 
   const cancelGroup = useCallback((before: DesignSnapshot) => {
     restoreDesign(game, before);
@@ -130,6 +134,8 @@ export function useDesignHistory(game: Game, refresh: () => void): DesignHistory
   return {
     canUndo: stack.past.length > 0,
     canRedo: stack.future.length > 0,
+    depth: stack.past.length + stack.future.length,
+    index: stack.past.length,
     undoLabel: stack.past.length ? stack.past[stack.past.length - 1].label : null,
     redoLabel: stack.future.length ? stack.future[stack.future.length - 1].label : null,
     commit, beginGroup, endGroup, cancelGroup, commitMutation, undo, redo,

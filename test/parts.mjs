@@ -60,19 +60,19 @@ export default async function ({ page, assert, screenshot, log }) {
   assert.equal(await page.evaluate("document.body.innerText.toLowerCase().includes('recently built / used')"), true, 'recent strip is shown');
   assert.ok(await page.evaluate("!!document.querySelector('[data-recent=\"plant\"]')"), 'recent part has a quick action');
 
-  // Locker view + persistent picked part
+  // Locker view + held part: the inspector replaces the catalogue until the hand is cleared.
   await page.evaluate("document.querySelector('[data-shelf=\"locker\"]')?.click()");
   await page.pause(150);
   assert.ok(await page.evaluate("!!document.querySelector('[data-part=\"plant\"]')"), 'My locker lists the owned part');
   await page.evaluate("document.querySelector('[data-part=\"plant\"]')?.click()");
   await page.pause(200);
   assert.ok((await page.text('body')).includes('Placing'), 'placing a locker part shows the workbench hint');
-  await page.evaluate("document.querySelector('[data-shelf=\"buildable\"]')?.click()");
-  await page.pause(150);
-  assert.ok((await page.text('body')).includes('Placing'), 'the picked part survives switching views');
+  assert.ok(await page.evaluate("!!document.querySelector('[data-inspector]')"), 'the inspector replaces the catalogue while a part is held');
   await page.evaluate("document.querySelector('canvas.cursor-pointer')?.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }))");
   await page.pause(150);
   assert.equal((await page.text('body')).includes('Placing'), false, 'right-click cancels the persistent pick');
+  await page.evaluate("document.querySelector('[data-shelf=\"buildable\"]')?.click()");
+  await page.pause(150);
 
   // Contextual fitting: click the interior bay (1,1) on the 6×4 workbench.
   await page.evaluate(`(() => {

@@ -285,41 +285,38 @@ export default async function ({ page, assert, screenshot, log }) {
   await page.evaluate("document.querySelector('canvas.cursor-pointer')?.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }))");
   await page.pause(200);
 
-  // Roof controls: Closed / Cutaway / Auto.
+  // Roof controls: Closed / Open / Auto.
   await page.evaluate("document.querySelector('[data-roof=\"closed\"]')?.click()");
   await page.pause(700);
   assert.equal(await page.evaluate('window.__wanderhaus.roofMode'), 'closed', 'Workshop Closed sets the roof mode');
   await screenshot('m1-workshop-closed.png');
-  await page.evaluate("document.querySelector('[data-roof=\"cutaway\"]')?.click()");
+  await page.evaluate("document.querySelector('[data-roof=\"open\"]')?.click()");
   await page.pause(500);
-  assert.equal(await page.evaluate('window.__wanderhaus.roofMode'), 'cutaway', 'Workshop Cutaway sets the roof mode');
+  assert.equal(await page.evaluate('window.__wanderhaus.roofMode'), 'cutaway', 'player-facing Roof Open sets the open cutaway mode');
   await page.evaluate("document.querySelector('[data-roof=\"auto\"]')?.click()");
   await page.pause(400);
 
   // Network overlay is opt-in; the panel focuses on the chosen medium.
-  assert.equal(await page.evaluate("document.querySelector('[data-net=\"off\"]')?.classList.contains('is-active')"), true, 'the network overlay starts off');
-  await page.evaluate("document.querySelector('[data-net=\"heat\"]')?.click()");
+  assert.equal(await page.evaluate("document.querySelector('[data-workshop-stage] [data-overlay=\"none\"]')?.classList.contains('is-active')"), true, 'the overlay starts off');
+  await page.evaluate("document.querySelector('[data-workshop-stage] [data-overlay=\"heat\"]')?.click()");
   await page.pause(450);
   const netText = await page.evaluate("document.querySelector('[data-network-panel]')?.innerText || ''");
   assert.ok(netText.includes('Heat') && !netText.includes('Power'), 'the network panel focuses on the chosen medium (' + netText.replace(/\n/g, ' ').slice(0, 80) + ')');
-  await page.evaluate("document.querySelector('[data-net=\"off\"]')?.click()");
+  await page.evaluate("document.querySelector('[data-workshop-stage] [data-overlay=\"none\"]')?.click()");
   await page.pause(300);
 
-  // Edge / Dress palettes remain available (M2 removes the modes).
-  await page.evaluate("document.querySelector('[data-mode=\"edge\"]')?.click()");
-  await page.pause(350);
-  text = await page.text('body');
-  assert.ok(text.includes('Place an edge'), 'Edge mode exposes the edge palette');
-  const edgeNames = await page.evaluate("[...document.querySelectorAll('[data-edge]')].map((b) => (b.textContent || '').trim())");
-  ['Front Door', 'Window', 'Interior Wall', 'Interior Partition', 'Interior Doorway', 'Railing'].forEach((n) => assert.ok(edgeNames.includes(n), 'edge palette lists ' + n));
-  await page.evaluate("document.querySelector('[data-mode=\"edge\"]')?.click()");
+  // Structure and Decor are catalogue categories now: no Edge/Dress modes, no quarter cells.
+  await page.evaluate("document.querySelector('[data-shelf=\"buildable\"]')?.click()");
   await page.pause(250);
-  await page.evaluate("document.querySelector('[data-mode=\"dress\"]')?.click()");
-  await page.pause(350);
+  await page.evaluate("document.querySelector('[data-cat=\"structure\"]')?.click()");
+  await page.pause(300);
+  const edgeNames = await page.evaluate("[...document.querySelectorAll('[data-edge]')].map((b) => (b.innerText || '').trim())");
+  ['Front Door', 'Window', 'Interior Wall', 'Interior Partition', 'Interior Doorway', 'Railing'].forEach((n) => assert.ok(edgeNames.some((t) => t.includes(n)), 'Structure lists ' + n));
+  await page.evaluate("document.querySelector('[data-cat=\"decor\"]')?.click()");
+  await page.pause(300);
   text = await page.text('body');
-  assert.ok(text.includes('Warm Mug') && text.includes('Little Clay Plant') && /quarter/i.test(text), 'Dress mode exposes the quarter-cell palette');
-  await page.evaluate("document.querySelector('[data-mode=\"dress\"]')?.click()");
-  await page.pause(250);
+  assert.ok(text.includes('Warm Mug') && text.includes('Little Clay Plant'), 'Decor lists the dressing props');
+  assert.equal(/quarter/i.test(text), false, 'no quarter-cell wording remains');
 
   // ---- 7. auto-fit as the home grows ----
   await page.evaluate(`(() => {
@@ -329,10 +326,10 @@ export default async function ({ page, assert, screenshot, log }) {
     while (g.gridW < 10) g.expand('w');
     while (g.gridH < 6) g.expand('h');
   })()`);
-  // Refresh the React panel/top-bar through a harmless tab switch.
-  await page.evaluate("document.querySelector('[data-tab=\"chassis\"]')?.click()");
+  // Refresh the React panel/top-bar through the home summary, then clear the selection.
+  await page.evaluate("document.querySelector('[data-home]')?.click()");
   await page.pause(200);
-  await page.evaluate("document.querySelector('[data-tab=\"parts\"]')?.click()");
+  await page.evaluate("window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))");
   await page.pause(1900); // let the expansion staging effect (1.6 s) finish before the capture
   const p10 = await probe();
   assert.ok(p10 && p10.gridW === 10 && p10.gridH === 6, 'grid grew to 10×6');
@@ -347,9 +344,10 @@ export default async function ({ page, assert, screenshot, log }) {
     while (g.gridW < 14) g.expand('w');
     while (g.gridH < 10) g.expand('h');
   })()`);
-  await page.evaluate("document.querySelector('[data-tab=\"chassis\"]')?.click()");
+  // Refresh the React panel/top-bar through the home summary, then clear the selection.
+  await page.evaluate("document.querySelector('[data-home]')?.click()");
   await page.pause(200);
-  await page.evaluate("document.querySelector('[data-tab=\"parts\"]')?.click()");
+  await page.evaluate("window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))");
   await page.pause(1900); // let the expansion staging effect (1.6 s) finish before the capture
   const p14 = await probe();
   assert.ok(p14 && p14.gridW === 14 && p14.gridH === 10, 'grid grew to the 14×10 envelope');
