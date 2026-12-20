@@ -1,0 +1,315 @@
+# Roadmap
+
+**Status:** proposed implementation order. Milestones are not started.
+**Use:** follow this order. A milestone ends with its exit checks; the next one does not
+start until they pass. M0–M3 are the vertical slice. M4 onward wait for a human review of
+that slice.
+
+The design they implement is in [decisions.md](decisions.md), [scale.md](scale.md),
+[workshop.md](workshop.md), and [visual-language.md](visual-language.md). The technical
+constraints are in [engineering.md](engineering.md).
+
+## At a glance
+
+| ID | Name | What it proves | Status |
+| --- | --- | --- | --- |
+| G0 | Scale lineup | The new human, home, building, tree, and vehicle scale read as one world. | Pending |
+| M0 | Scale and tile foundation | The game is at its final scale: H = 8, 6×4/14×10 tile home, new footprints and building proportions. | Pending |
+| M1 | Visual language and stage | The home looks like a home and the workshop starts looking like its drawing table. | Pending |
+| M2 | One hand | Building is direct, mode-free, and safely undoable. | Pending |
+| M3 | Imagine and build | Planning is free, one project commits it, Run explains it, and the crew builds it. | Pending |
+| — | **Vertical-slice gate** | Human review of G0 + M0–M3 before depth work begins. | Pending |
+| M4 | Shape the home | Hulls grow as shaped, material, roofed homes, not rectangles. | Pending |
+| M5 | Rooms, routes, reasons | Enclosure and connections become spatial systems the player can read. | Pending |
+| M6 | Home at work and rest | The house is visibly alive, with causality and camp rituals, without needs meters. | Pending |
+| M7 | One language everywhere | The rest of the UI, world HUD, and data screens use the same system. | Pending |
+
+## G0 — Scale lineup
+
+**Outcome:** one approved image settles the rework's physical scale before code or final art
+is invested.
+
+Work:
+
+- Build the lineup described in [scale.md](scale.md): driver, settler, child, cat, door,
+  window, cottage, shop, watchtower, tree, starter vehicle, maximum vehicle envelope.
+- Block in the shapes and put them at actual scale at zoom 3, with a 1H/10H ruler and a
+  terrain patch.
+- Include a 6×4 tile-home block-out beside the maximum envelope. Include at least one
+  interior with a door, window, bunk, machine, and visible floor.
+- Review the image with the user. The questions are whether the people, buildings, trees,
+  and vehicle read as one world, and whether the 6×4 home has enough floor to be a home.
+
+This is a **design gate**, not a feature. Its output can live in `.artifacts/`; the approved
+version is copied to `reference/` and linked from [scale.md](scale.md). Do not start M0 until
+it is approved. If it fails, change the scale sheet — not a single asset — and rerun the
+lineup.
+
+## M0 — Scale and tile foundation
+
+**Outcome:** the world and the vehicle are at the designed scale. The old 3×2/7×5 grid and
+the accidental settlement scale are gone.
+
+This milestone has two workstreams that may run in parallel after G0 because they share only
+the scale contract. One integrator must own the final merge and the shared constants.
+
+### M0-World — people, houses, trees
+
+- Bring the driver and town adults to H = 8, children to ~6, cat ~4. Redraw the residents at
+  that size; do not enlarge the driver to match the current residents.
+- Rebuild town houses around D1: minimum 20–28 px width, eaves 1.5–2H, real 1H doors and
+  ~0.6H windows, roof overhang, porches, chimneys, and public-building hierarchy.
+- Recheck the town layouts against the larger building footprints, yards, and spacing. Use
+  the existing radii as the baseline; grow them only where the new buildings truly need it,
+  and offset any growth by reducing town frequency or enlarging regions.
+- Raise trees to 3–5H (large/hero 5–7.5H), scale their shadows, and size ground motifs
+  against H.
+- Verify Y-sorting, occlusion, roads, lights, and night presentation at the new scale.
+
+### M0-Vehicle — tile grid and content
+
+- Make the base vehicle tile 9 world px; starter 6×4; maximum envelope 14×10; actual limit
+  from frames/axles/support. Remove 3×2/7×5 assumptions.
+- Reassign all 92 placeholder part footprints from the object, not from the old default.
+  Content warnings must not fall back silently to a stale 1×1 assumption.
+- Move doors and windows to wall/edge items, with real 1H openings; update entry/exit,
+  stations, windows, light, and access.
+- Update walls, dressing, roof anchors, stations, perches, ports, navigation, pathing, and
+  rendering for the tile grid. Doors/windows consume no floor tile.
+- Update the scale contract in `SCALE` with adult/child/cat, door/window, storey, tree, and
+  building ranges.
+- Add a save-version bump. Pre-rework saves do not need compatibility; the then-current save
+  must round-trip. See [engineering.md](engineering.md).
+
+**Exit:** the lineup's proportions hold in-game; a 6×4 starter loads and is playable; a
+14×10 envelope is reachable without layout crashes; all parts have intentional footprints;
+driver/cat pathing and room/edge access survive; scale/circle/visual tests pass; no old
+3×2/7×5 assumptions remain in placement, navigation, rendering, or tests.
+
+## M1 — Visual language and stage
+
+**Outcome:** the home becomes the hero and the UI starts to look like the game's own
+paperwork. The mode mechanics may still be old; the look is not.
+
+Work:
+
+- Add the type/spacing/color/icon tokens, icon family, and shared components from
+  [visual-language.md](visual-language.md) to the Workshop and world HUD.
+- Give the shell and roof their final form at the new scale: front/rear identity, wall
+  thickness, recessed floor, wheels, suspension, contact shadow, roof overhang, chimney,
+  skylight, and roof details. Replace the tan lid.
+- Enforce one projection, sun/shadow, and material language across the Workshop, world
+  vehicle, and part icons.
+- Change the world's night balance: calm the headlights, add local fill, let warm windows,
+  roof details, and chimney smoke carry the vehicle.
+- Bring the Workshop camera to a framing where the home fills the screen; auto-fit the
+  home as it grows and pull in when parked/controlling.
+- Remove purely visual clutter: permanent port circles, the six-bar stat wall, prose
+  instructions in the main view. Reduce persistent stats to Speed, Comfort, Cargo, Power.
+- Show the three primary persistent spaces (home, catalogue/inspector, project/status) in
+  their final visual hierarchy. The complete interaction rewrite waits for M2.
+
+**Exit:** a fixed-seed day and night screenshot with the UI hidden reads as a home; the
+closed roof, open roof, shell, parts, and icons belong to one world; the Workshop and HUD
+use the tokens, type scale, and icons; existing interactions still work; tests and
+performance hold.
+
+## M2 — One hand
+
+**Outcome:** the player manipulates the home directly, with no authoring modes and no fear
+of mistakes.
+
+Work:
+
+- Replace the Workshop's tab/pick/edge/dress/overlay-media booleans with one explicit state:
+  hand, selection, view, overlay, project.
+- Remove the Edge/Dress buttons, Leads tab, header Net group, and old tab strip. Move roof
+  and overlay toggles to the canvas corner. The Wishlist becomes a catalogue filter/view.
+- Implement the full interaction grammar in [workshop.md](workshop.md): ghost follows the
+  cursor, target highlighting, click/place/lift, R rotate, drag-paint runs, cancel, and the
+  same convention everywhere.
+- Make doors/windows/walls/railings and props normal palette objects. Replace quarter-cell
+  slots with free prop positions inside a tile and gentle snapping.
+- Add site-level reason chips, failing-path feedback, the receipt strip, and local
+  stat/connection deltas. Hide ports except when requested.
+- Add the single undo/redo history for every design action and make every failed action
+  history-neutral.
+- Make the contextual inspector, dense icon catalogue, hover teaching lines, and one primary
+  card action real.
+- Add the first physical response pass: pick-up shadow, magnetise, settle/latch, soft
+  refusal, quiet undo.
+
+**Exit:** no visible Edge, Dress, Net, or mode banner; a new player can place, move, rotate,
+decorate, draw a wall, remove, and undo without instructions; every rejection has a
+site-level reason; keyboard and pointer flows match; no old mode state remains in the
+workshop.
+
+## M3 — Imagine and build
+
+**Outcome:** the player can design the home they want and watch the house make it real.
+This completes the vertical slice.
+
+Work:
+
+- Add the ghost layer and the current project, including unaffordable ghosts and per-item
+  costs. Reorder, remove, pause, and cancel freely before Build.
+- Make Build arm the project: consume available materials, use the existing autopilot and
+  protection for the rest, and build each item with a short skippable crew ceremony. No
+  construction timer or second offline path. Projects may complete while away.
+- Replace Plan/Craft to locker card actions with Place / Add to project / Remove from
+  project; keep “Make for locker” as a detail action. Integrate town work orders as “buy
+  missing here”.
+- Add Run: a side-effect-free diagnostic over the current design including ghosts.
+- Put the same project card in the Workshop, Supplies, and the world HUD.
+- Keep completion guards one-shot across reload, redo, and offline.
+- Prove one expansion through the existing rectangular growth route (the shaped hull arrives
+  in M4). This is the slice's one expansion test.
+
+**Exit:** an unaffordable ghost survives play/reload/offline and completes without losing or
+double-spending materials; a power-starved claw can be diagnosed and fixed with Run before
+committing; there is exactly one project model; no visible Plan mode/filter/button remains;
+the slice includes one expansion and the completed, buildable 6×4 home.
+
+## Vertical-slice gate
+
+After M3, stop and review the slice as a player, not just as a test suite. The review content
+is the 6×4 starter with cockpit, bunk, crate, claw, engine, plant, one exterior item, one
+expansion, one power problem, one harvest, and day/night.
+
+The gate passes when:
+
+1. A new player can place a crate, decorate the bunk, and diagnose an underpowered claw
+   without opening help.
+2. With the UI hidden, a day or night screenshot makes someone say “I want to live in that
+   little house.”
+3. Every design action in the slice can be undone.
+4. A ghost for something unaffordable can be left in the project, gathered, built, and
+   returned to without losing or duplicating it.
+5. No visible control is labelled Edge, Dress, Net, Plan, Leads, or Cutaway.
+
+Do not start M4–M7 until this passes. The shape, room, route, and life systems are larger
+than they look; they should be built on a loop that is already pleasant.
+
+## M4 — Shape the home
+
+**Outcome:** the home's silhouette and roof become a record of the player's choices.
+
+Work:
+
+- Replace the rectangular hull with a connected active-tile mask. Add tiles on free hull
+  edges; remove empty safe tiles; make every layout/navigation/render/save path use the mask.
+- Add shaped growth handles and named templates (alcove, porch, roof deck) with
+  before/after silhouettes; remove Lengthen/Widen.
+- Add the roof layer: roof tiles/panels and roof items (skylight, chimney, planter, luggage,
+  mast, flag, tank), all with hand/cost/project rules.
+- Add per-bay/per-wall material families and visible patchwork; no global skin.
+- Add exterior mounts (tools, tanks, cargo pods, awnings) on hull edges/roof without consuming
+  interior floor; include their footprint, support, clearance, and silhouette rules.
+- Allow authored salvage one-offs (a porthole, a chapel window, a dead tractor's boiler) as
+  content variants with a remembered origin; this is content, not a new subsystem.
+- Make growth a project using the same crew build path; enforce frame/support limits without
+  adding wheel mechanics.
+- Keep window/door edge semantics, and ensure shrinking never strands an occupant.
+
+**Exit:** an L-shaped home and a home with a side porch navigate, render, save, and load; roof
+items persist while travelling and change the closed roof; materials show per bay/panel;
+growth and shrinkage are safe and pathing-correct; no rectangular expansion buttons remain.
+
+## M5 — Rooms, routes, reasons
+
+**Outcome:** the inside becomes a small system the player understands by looking at it.
+
+Work:
+
+- Derive rooms from the wall layer and hull boundary, with doorways connecting rooms.
+  Name/rename rooms, aggregate local warmth/noise/comfort, show tint, door arcs, room list,
+  and the comfort lens.
+- Replace conduit parts with direct port-to-port routes: adjacent auto-couple, drag for a
+  route, auto-path under floor/along walls around solids, cost by length, optional waypoint.
+  Feed the existing network solver. Remove wire/pipe/duct inventory.
+- Show one overlay at a time and give each network a plain-language summary; highlight only
+  the affected parts/routes. Pin problems to the object with a cause and an offered ghost
+  fix. Do not auto-solve.
+- Make the Space overlay show reachability and blocked doors.
+
+**Exit:** enclosing walls creates a room without a tool; doorways connect without merging;
+a disconnected machine can be connected by dragging, inspected, and undone; no conduit
+fixtures remain in the catalogue; the summary and pin point to the same cause; inaccessible
+machines/doors are visible; existing network tests pass.
+
+## M6 — Home at work and rest
+
+**Outcome:** the house feels alive without adding a needs meter.
+
+Work:
+
+- Make machine state visible: engine shudder/exhaust, underpowered claw hesitation, hot
+  smelter glow/vent, active drill, full tank quietly stopping. Make resources move in a
+  short visible sequence instead of teleporting into a number.
+- Let the cat and driver react to warmth, noise, construction, and comfort; no needs/chores.
+  The cat may enter the build view, sit on a warm tile, and be shooed.
+- Add the skippable camp ritual (jacks, awning, steps, lanterns) and pack-up.
+- Add synthesized sound and the motion beats from [visual-language.md](visual-language.md).
+- Finish world representation at normal zoom: roof, wheels, chimney smoke, window light,
+  cargo, attachments, tracks/dust, a calmer horizon.
+
+**Exit:** with overlays off, a working and starved machine are distinguishable at normal
+zoom; harvest reads as one sequence; idle life shows comfortable positions without a needs
+UI; camp is skippable and non-blocking; audio is synthesized and respects sound settings.
+
+## M7 — One language everywhere
+
+**Outcome:** the rest of the game catches up with the home.
+
+Work:
+
+- Apply the M1 tokens/type/icons/one-primary-action rules to the HUD, town, family, journal,
+  supplies, and data tables, screen by screen.
+- Quiet the world HUD: intent line, one actionable alert, an event feed that fades into the
+  journal, contextual controls, and a one-time hint queue. Move “How to (not) play” behind
+  help.
+- Make Supplies the project checklist; make market rows expandable; make the Wishlist and
+  blueprint screens use the catalogue's state language.
+- Final naming sweep and a new-player pass against the final screens.
+
+**Exit:** workshop, HUD, town, supplies, and family screens share tokens, type, icons, and
+states; every screen has one primary action; the world can be watched with the HUD hidden;
+the help panel still has the game's voice.
+
+## Final acceptance
+
+The rework is complete when:
+
+- **House test:** a hidden-UI day or night screenshot looks like a place someone lives in,
+  not a grid with objects on it.
+- **Hand test:** a new player can place a crate, decorate a bunk, move a wall, undo, and
+  diagnose an underpowered claw without help.
+- **Imagination test:** an unaffordable design can stay as a ghost, survive travel/reload,
+  and be built without losing or double-spending its materials.
+- **Space test:** an irregular hull, a named room, a roof item, and a drawn connection are
+  understandable and usable, and each changes what the house can do.
+- **Life test:** an idle house visibly works and visibly rests; people and the cat respond to
+  the same conditions the player can see.
+- **Consistency test:** every UI surface uses the same visual and verbal language.
+- **Engineering test:** type-check, build, harness check/smoke, scenario tests, save
+  round-trip, and the frame budget pass; the build remains self-contained.
+
+## Parallel work
+
+After G0:
+
+- M0-World and M0-Vehicle may run in parallel; both consume the scale sheet and share the
+  `SCALE` contract. One integrator owns the merge.
+- M1 tokens/icons/components may start while M0-Vehicle finishes, but final shell/roof/part
+  art waits for the tile footprint and camera. Do not paint the final house on the old grid.
+- M2 depends on M0-Vehicle and the final visual primitives; do not run M2 and M3 in parallel
+  on the same Workshop state.
+- M4–M7 are sequential unless a later design explicitly isolates a safe workstream. Hull and
+  rooms both change layout semantics, so coordinate them through one integrator.
+
+## Goal boundaries
+
+Use one implementation goal per milestone; keep G0 as a human decision gate with no feature
+merging. Do not bundle G0 with M0. Do not bundle M4–M7 into the vertical-slice goal. If an
+agent finds a decision wrong, it must stop and edit [decisions.md](decisions.md) and the
+affected design doc before proceeding.

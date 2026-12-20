@@ -1,0 +1,131 @@
+# The Home Rework
+
+**Status:** proposed, not implemented. This is the source of truth for the next major pass.
+**Use:** read this file, then [decisions.md](decisions.md), before changing the game's scale,
+vehicle, Workshop, or interface.
+
+The six vehicle-building reviews and the earlier plan were absorbed into this suite and then
+removed. The screenshots they used are kept as before-reference in
+[reference/screenshots](reference/screenshots); they show what the rework is moving away
+from, not the target look.
+
+## What this is
+
+The game's vehicle systems are no longer missing. What is missing is a coherent home:
+
+- the **scale** of people, homes, buildings, trees, and the vehicle was never designed;
+- the **Workshop** exposes tabs, modes, ports, quarter-cells, and statistics instead of a
+  home the player handles;
+- **expression** is restricted while **commitment** is weightless;
+- the **visual language** is split between a hand-drawn world and a browser dashboard;
+- the **house** has no room for rooms, the roof is not a place, and the factory is read
+  through numbers rather than consequences.
+
+This rework moves the unit of design from the inventory row to the home. It changes the
+scale of the world, replaces the vehicle grid with person-sized tiles, makes building
+mode-free, gives the player a free planning layer and one meaningful project, makes the
+hull and roof grow as shapes, makes rooms and routes spatial, and gives the whole game one
+visual language.
+
+The target experience is:
+
+> You stop at the house, the roof lifts, and the home fills the screen. You pick up a crate,
+> see what it does, and put it down. You can undo. You sketch an unaffordable engine bay as a
+> ghost and leave it in the project. The crew gathers the iron and builds it. You run the
+> house for a moment and watch the claw run out of power. When you leave, the roof closes,
+> and it looks like a home from the road.
+
+## What is in scope
+
+- Human/settlement/tree scale and the person-sized vehicle tile grid (**D1, D2**).
+- The Workshop as the parked home, one hand, no authoring modes, undo (**D4, D5, D7**).
+- Free ghost planning, one current project, no construction timers, Run diagnostic
+  (**D6, D8**).
+- Walls, doors, windows, shaped hull growth, roof layer, materials (**D9, D10**).
+- Derived rooms, drawn routes, spatial diagnostics (**D11**).
+- Art direction, tokens, typography, icon family, component language, motion/audio
+  (**D13**).
+- The world HUD and rest-of-game UI catching up after the home works (**M7**).
+
+## What is not in scope
+
+Trailers, isometric/side-view art, belts or worker-hauling production, pipe pressure, new
+needs/chore meters, new resources or tech tiers, a worldgen/biome rewrite, a town social
+AI rewrite, a full audio redesign, and any external font, image, audio, model, or runtime
+dependency. The full list is in [decisions.md](decisions.md#deferred-or-excluded).
+
+## Read in this order
+
+1. **[decisions.md](decisions.md)** — the canonical design decisions (D1–D16), terminology,
+   rejected alternatives, and exclusions. If two docs disagree, this one wins.
+2. **[scale.md](scale.md)** — the reference human scale, the vehicle tile grid, buildings,
+   trees, settlement guidance, and the first design gate.
+3. **[visual-language.md](visual-language.md)** — art direction, tokens, typography, icons,
+   components, motion, sound, and world presentation.
+4. **[workshop.md](workshop.md)** — the Workshop's behaviour: hand, catalogue, project,
+   Run, hull, roof, rooms, routes, and diagnostics.
+5. **[roadmap.md](roadmap.md)** — gates, M0–M7, the vertical slice, final acceptance, and safe
+   parallel work.
+6. **[engineering.md](engineering.md)** — implementation model, save/idle/preview rules,
+   tests, performance, likely files, and the agent workflow.
+
+An agent about to implement a milestone should read decisions, the relevant topic doc, the
+roadmap section, and engineering. Reading only the roadmap is not enough.
+
+## First gate and vertical slice
+
+**G0 — Scale lineup.** Before any implementation or final art, render the lineup in
+[scale.md](scale.md) at actual scale. Review it with the user. If the humans, door, cottage,
+shop, tree, and home do not look like one world, change the scale sheet and rerun the lineup.
+Do not start M0 until the lineup is approved.
+
+**M0–M3 — The vertical slice.** This is where the scale foundation, the visual stage, the
+one-hand Workshop, and the free-project/Run loop are proven. Stop for a human review when
+M3 is done. Do not start M4 (shaped hull and roof) until the slice passes the gate in
+[roadmap.md](roadmap.md#vertical-slice-gate).
+
+## Working agreement
+
+- **One decision file.** D1–D16 are not suggestions. If an implementation cannot meet one,
+  stop, fix the decision record and the affected docs, then proceed.
+- **No accidental scale.** Use the `SCALE` contract and the ratios in
+  [scale.md](scale.md). A new part or building cannot quietly invent its own size.
+- **No parallel systems.** The project reuses the goal/autopilot/protection logic; routes feed
+  the existing network solver; rooms derive from walls. Do not add a second planner, solver,
+  or room grid.
+- **No extra modes.** If a new feature needs an "X mode", ask whether it is a hand, a view,
+  an overlay, or a content category first.
+- **One integrator for shared state.** If several agents work at once, one integrator owns
+  grid, scale, project, and route changes. See the parallel-work notes in the roadmap.
+- **Saves are disposable across this rework.** Do not build compatibility for pre-rework
+  saves. The current-version save must still round-trip; bump the version and keep the raw
+  save keys/export envelope. See D15 and [docs/saves.md](../saves.md).
+- **Update the shipped docs.** [docs/architecture.md](../architecture.md),
+  [docs/gameplay.md](../gameplay.md), [docs/testing.md](../testing.md),
+  [docs/saves.md](../saves.md), and [docs/conventions.md](../conventions.md) describe current
+  behavior. Update them as behavior lands, not only at the end.
+- **Use the real acceptance tests.** A screenshot is evidence, not a substitute for a
+  pathing check, a save round-trip, an offline check, or a one-shot guard test.
+
+## Status
+
+All work is **pending**. The roadmap's table is the progress tracker. When a milestone is
+approved, update its row and link the evidence (fixed captures, scenario names, or a short
+verification note). Do not mark a milestone done because code compiles.
+
+## Definition of done
+
+The rework is done when:
+
+- with the interface hidden, a day or night screenshot makes someone want to live in the
+  little house;
+- a new player can place a crate, decorate a bunk, move a wall, undo, and diagnose an
+  underpowered claw without help;
+- an unaffordable design can live as a ghost, survive travel/reload, and be built without
+  losing or double-spending materials;
+- an irregular hull, a named room, a roof item, and a drawn connection are usable and change
+  what the house can do;
+- the idle house visibly works and rests, and people/cat react without needs meters;
+- all screens share one visual and verbal language; and
+- type-check, build, harness check/smoke, scenario tests, save round-trip, and the frame
+  budget pass with a self-contained build.

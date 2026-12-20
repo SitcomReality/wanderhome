@@ -70,6 +70,7 @@ Detailed docs live in [`docs/`](docs/):
 - [`docs/testing.md`](docs/testing.md) — build, harness, scenario tests
 - [`docs/saves.md`](docs/saves.md) — save format, version, offline time
 - [`docs/gameplay.md`](docs/gameplay.md) — systems and design rules
+- [`docs/home-rework/README.md`](docs/home-rework/README.md) — the planned home rework (not yet implemented)
 
 Historical notes: [`docs/performance-ui-review.md`](docs/performance-ui-review.md) and [`docs/art-biomes-scale.md`](docs/art-biomes-scale.md).
 

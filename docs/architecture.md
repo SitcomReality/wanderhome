@@ -1,5 +1,10 @@
 # Architecture
 
+> **Current state vs. planned rework.** This file describes the code as it exists today.
+> The next major redesign — scale, tile grid, Workshop, hull, rooms, routes, and interface —
+> is in [home-rework/README.md](home-rework/README.md). Where they differ, this file is the
+> current behavior, not the target.
+
 Wanderhome is a React shell around a mutable simulation. `Game` owns all run state; focused
 modules mutate it once per tick; React reads it and draws HUD/modals over a single Canvas 2D
 world. All game data lives in typed lists under `src/content/`.

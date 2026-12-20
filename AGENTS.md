@@ -13,7 +13,7 @@ This file is the entry point. Keep it short; details live in [`docs/`](docs/).
   `render/` and `art/`, worldgen in `world/`, persistent meta in `family/`.
 - `src/content/` — all game data as typed lists; add content here, not in the engine.
 - `src/components/` — React UI. `src/app/` — boot, game loop, session keeper, hotkeys.
-- `docs/` — architecture, conventions, testing, saves, and gameplay.
+- `docs/` — architecture, conventions, testing, saves, gameplay, and the planned home rework.
 
 ## Commands
 
@@ -37,6 +37,7 @@ node ../webgame-tools/bin/webgame-harness.mjs run --scenario test/firsts.mjs
 | Type-check, build, browser smoke tests | [docs/testing.md](docs/testing.md) |
 | Save shape, version, offline time | [docs/saves.md](docs/saves.md) |
 | Game systems and design rules | [docs/gameplay.md](docs/gameplay.md) |
+| Planned home rework (not yet implemented) | [docs/home-rework/README.md](docs/home-rework/README.md) |
 | Adding or editing game content | [src/content/MODDING.md](src/content/MODDING.md) |
 
 ## Non-negotiables
