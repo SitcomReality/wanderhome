@@ -1,5 +1,10 @@
 // Dual-beam headlights: corner emitters, soft cones, and occluder shadow wedges.
 //
+// M1 night balance: the beams are two gentle lamps, not searchlights — shorter reach
+// (150 → 126 world px), a slightly tighter cone (0.38 → 0.33 rad half-angle), a softer
+// radial falloff and a lower additive strength. The warm home fill in lighting.ts and
+// the lit window/door cores carry the parked scene instead.
+//
 // Beams are built into the existing reusable low-res beam canvas in world space, then
 // composited additively only over their screen-space bounding box. That keeps the cost
 // proportional to the lit area instead of reintroducing the full-screen textured blend
@@ -18,9 +23,10 @@ import { NODE } from '../../content/index';
 import { houseMeasure } from '../art/world/townArt';
 
 const TAU = Math.PI * 2;
-const HALF_ANGLE = 0.38; // ~22 degrees half-angle
-const REACH = 150; // world px
-const DPR2_REACH = 0.62; // fallback: shorter reach when backing DPR is 2
+const HALF_ANGLE = 0.33; // ~19 degrees half-angle (was 0.38 at M0; calmer, less searchlight)
+const REACH = 126; // world px (was 150); the visual-shadows tree strip spans dx 20..155,
+                   // so trees out to ~126 still catch the beam and read through the cuts
+const DPR2_REACH = 0.75; // fallback: slightly shorter reach when backing DPR is 2 (~94 px)
 const OCCLUDERS_DPR1 = 32;
 const OCCLUDERS_DPR2 = 16;
 const TEX_W = 256;
@@ -40,9 +46,10 @@ export function headlightDebugState(): { forced: boolean; moving: boolean } {
   return { forced: _debugMoving !== null, moving: _debugMoving ?? false };
 }
 
-/** Front-corner emitter positions in world space (also used by the lens/spill lights). */
+/** Front-corner emitter positions in world space (also used by the lens/spill lights).
+ *  M1: aligned with the new front bumper lamps in shellArt.drawExteriorTrim. */
 export function headlightEmitters(g: Game): { x: number; y: number }[] {
-  return [-1, 1].map((side) => g.toWorld(g.hw + 0.6, side * (g.hh - 2.5)));
+  return [-1, 1].map((side) => g.toWorld(g.hw + 4.5, side * (g.hh - 4.8)));
 }
 
 // ---------------------------------------------------------------- cone texture
@@ -70,7 +77,9 @@ function coneTexture(): HTMLCanvasElement | null {
       if (radial >= 1) continue;
       const core = 1 - ang;
       const angular = core * core * (3 - 2 * core);
-      const alpha = Math.pow(1 - radial, 1.25) * angular;
+      // M1: steeper radial falloff and a dimmer peak kill the hot apex core so the cone
+      // reads as a lamp pool that fades out, not a bright wedge.
+      const alpha = Math.pow(1 - radial, 1.65) * angular * 0.82;
       const i = (y * TEX_W + x) * 4;
       img.data[i] = 255; img.data[i + 1] = 234; img.data[i + 2] = 178;
       img.data[i + 3] = Math.round(Math.min(1, alpha) * 255);
@@ -197,7 +206,7 @@ export function drawHeadlightBeams(
     b.save();
     b.translate(e.x, e.y);
     b.rotate(g.v.angle);
-    b.globalAlpha = strength * 0.68;
+    b.globalAlpha = strength * 0.52;
     b.drawImage(tex, 0, -TEX_H / 2 * k, TEX_W * k, TEX_H * k);
     b.restore();
   }

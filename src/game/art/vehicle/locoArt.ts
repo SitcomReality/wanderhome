@@ -1,6 +1,16 @@
 // Locomotion drawn under the hull (wheels, legs, fins…), keyed by LocoDef.art ?? id.
 import { LOCO } from '../../../content';
 import { C, TAU } from '../primitives';
+import { layerSprite, stampLayer } from './layerCache';
+
+/** Axle x positions (vehicle-local) for the default wheels: two for the 6x4 starter,
+ *  three for mid-size homes and four for the long 14x10 envelope. Shared with the
+ *  leaf-spring art in shellArt so the struts meet the wheels. */
+export function wheelAxles(hw: number): number[] {
+  if (hw <= 32) return [-hw + 8.5, hw - 8.5];
+  if (hw <= 46) return [-hw + 9, 0, hw - 9];
+  return [-hw + 9, -hw / 3, hw / 3, hw - 9];
+}
 
 /** Locomotion drawn under the hull, in vehicle-local space. Unknown ids fall back to wheels. */
 export function drawLoco(ctx: C, id: string, hw: number, hh: number, t: number, moving: number) {
@@ -77,14 +87,54 @@ export function drawLoco(ctx: C, id: string, hw: number, hh: number, t: number, 
       break;
     }
     default: {
-      const xs = hw > 14 ? [-hw + 4, 0, hw - 4] : [-hw + 4, hw - 4];
-      for (const wx of xs) for (const sy of [-1, 1]) {
-        ctx.fillStyle = '#1e1e24'; ctx.fillRect(wx - 3.5, sy * (hh + 1.5) - 2, 7, 4);
-        ctx.fillStyle = '#555';
-        const off = (ph * 4) % 2.5;
-        for (let k = -3; k < 4; k += 2.5) ctx.fillRect(wx + ((k + off + 3.5) % 7) - 3.5, sy * (hh + 1.5) - 2, 0.7, 4);
-        ctx.fillStyle = '#c9c9c9'; ctx.fillRect(wx - 1, sy * (hh + 1.5) - 0.7, 2, 1.4);
+      // M1: chunky iron-tyred wheels with timber hubs, tread notches and a dark fender
+      // strip, outside a slightly refined hull line. At rest the wheel set is a cached
+      // layer; while rolling it is painted with the tread phase.
+      if (moving <= 0.1) {
+        const rec = layerSprite(`wheels:${hw}x${hh}`, -hw - 1, -hh - 6, hw * 2 + 2, hh * 2 + 12, (c) => paintWheels(c, hw, hh, 0, 0));
+        if (rec) { stampLayer(ctx, rec); break; }
       }
+      paintWheels(ctx, hw, hh, moving, ph);
     }
+  }
+}
+
+/** Default wheel art: iron tyres, timber hubs, fenders and contact shadows. */
+function paintWheels(ctx: C, hw: number, hh: number, moving: number, ph: number) {
+  const xs = wheelAxles(hw);
+  for (const wx of xs) for (const sy of [-1, 1]) {
+    const wy = sy * (hh + 2.6);
+    // fender / mudguard on the hull side
+    ctx.fillStyle = '#33261d';
+    ctx.beginPath(); ctx.roundRect(wx - 4.9, sy * (hh + 0.4) - 0.9, 9.8, 1.8, 0.9); ctx.fill();
+    ctx.fillStyle = 'rgba(255,238,208,0.22)';
+    ctx.fillRect(wx - 4.2, sy * (hh + 0.4) - 0.9, 8.4, 0.45);
+    // contact shadow under the tyre
+    ctx.fillStyle = 'rgba(0,0,0,0.2)';
+    ctx.beginPath(); ctx.ellipse(wx + 0.7, wy + 1.1, 5.0, 2.4, 0, 0, TAU); ctx.fill();
+    // tyre + sidewall
+    ctx.fillStyle = '#221d1b';
+    ctx.beginPath(); ctx.roundRect(wx - 4.6, wy - 2.45, 9.2, 4.9, 2.3); ctx.fill();
+    ctx.fillStyle = '#3d3531';
+    ctx.beginPath(); ctx.roundRect(wx - 4.1, wy - 2.05, 8.2, 4.1, 1.9); ctx.fill();
+    // tread notches rolling with speed
+    ctx.fillStyle = '#6a5d54';
+    const off = moving > 0.1 ? (ph * 4) % 2.4 : 0;
+    for (let k = -3.7 + off; k < 3.6; k += 2.4) {
+      ctx.fillRect(wx + k, wy - 2.45, 0.8, 0.9);
+      ctx.fillRect(wx + k, wy + 1.55, 0.8, 0.9);
+    }
+    // timber hub with iron rim and brass cap
+    ctx.fillStyle = '#4a3a2c';
+    ctx.beginPath(); ctx.arc(wx, wy, 2.15, 0, TAU); ctx.fill();
+    ctx.fillStyle = '#b98a52';
+    ctx.beginPath(); ctx.arc(wx, wy, 1.75, 0, TAU); ctx.fill();
+    ctx.fillStyle = '#8a5f36';
+    for (let i = 0; i < 4; i++) {
+      const a = i * (TAU / 4) + (moving > 0.1 ? ph * 0.4 : 0.35);
+      ctx.beginPath(); ctx.arc(wx + Math.cos(a) * 1.0, wy + Math.sin(a) * 1.0, 0.3, 0, TAU); ctx.fill();
+    }
+    ctx.fillStyle = '#e9c07c';
+    ctx.beginPath(); ctx.arc(wx - 0.4, wy - 0.4, 0.55, 0, TAU); ctx.fill();
   }
 }

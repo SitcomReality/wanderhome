@@ -42,10 +42,10 @@ export interface Light {
   r: number;              // pool radius in world px
   color: string;          // pool colour
   intensity: number;      // 0..1, already scaled by the sky model
-  kind: string;           // 'headlight' | 'lens' | 'cabin' | 'town' | 'window' | 'lamp' | 'lantern' | 'node' | 'landmark' | 'avatar' | 'emitter'
+  kind: string;           // 'headlight' | 'lens' | 'cabin' | 'door' | 'window' | 'town' | 'lamp' | 'lantern' | 'node' | 'landmark' | 'avatar' | 'emitter'
   /** True when the source is a physical emitter (lamp/lantern/node/landmark/emitter/lens) so
-   *  it gets a bright emissive core after the multiply. Spill pools (headlight/cabin/town)
-   *  do not — they are just ground/wall pools. */
+   *  it gets a bright emissive core after the multiply. Spill pools (headlight/cabin/door/
+   *  window/town) do not — they are just ground/wall pools. */
   emissive: boolean;
 }
 
@@ -119,11 +119,11 @@ let _frameLights = 0;
 let _frameEmissive = 0;
 
 /** Collect a bounded, view-culled light list (≤ maxLights) for the frame, in priority
- *  order: headlight spill, cabin/window spill, town plaza + lamps, watch lanterns,
- *  glowing nodes, landmarks, avatar lantern, bright emitters, then lowest-priority
- *  warm spill from visible house windows. Lamp intensities scale with
- *  `sky.emissionStrength`, so lights fade up at dusk/night and are off in daylight.
- *  Gameplay `daylight()` is not consulted here. */
+ *  order: headlight spill, the warm home halo plus hull-edge door/window spill, town
+ *  plaza + lamps, watch lanterns, glowing nodes, landmarks, avatar lantern, bright
+ *  emitters, then lowest-priority warm spill from visible house windows. Lamp
+ *  intensities scale with `sky.emissionStrength`, so lights fade up at dusk/night and
+ *  are off in daylight. Gameplay `daylight()` is not consulted here. */
 export function collectLights(g: Game, sky: SkyState, x0: number, y0: number, x1: number, y1: number): Light[] {
   const list = _lights;
   list.length = 0;
@@ -131,7 +131,7 @@ export function collectLights(g: Game, sky: SkyState, x0: number, y0: number, x1
   const margin = 60; // world px, beyond the view rect
   // DPR-2 fallback: slightly smaller pools keep the additive fill-rate inside budget
   // without removing any light sources (emissive panes/core stay full strength).
-  const poolScale = g.dpr > 1 ? 0.82 : 1;
+  const poolScale = g.dpr > 1 ? 0.72 : 1;
   const add = (x: number, y: number, r: number, color: string, intensity: number, kind: string): void => {
     r *= poolScale;
     if (list.length >= LIGHT_BUDGET.maxLights || intensity <= 0) return;
@@ -144,21 +144,26 @@ export function collectLights(g: Game, sky: SkyState, x0: number, y0: number, x1
   if (lamp <= 0.05 && g.speedNow <= 1) { _frameLights = 0; return list; }
 
   const cabin = g.st.light > 0 ? '#ffd166' : '#fff0df';
+  const moving = g.speedNow > 1;
+  const parked = !moving;
 
   // 1. Soft headlight spill ahead of the front bumper, plus the two lens markers.
   //    Full cone beams/occlusion are a separate beam pass; parked gets only a dim spill.
+  //    M1: the spill shrank with the calmed beams (26 r moving / 14 parked).
   if (lamp > 0.05) {
-    const moving = g.speedNow > 1;
-    const front = g.toWorld(g.hw + 26, 0);
-    add(front.x, front.y, moving ? 30 : 16, cabin, lamp * (moving ? 0.55 * Math.min(1, g.speedNow / 4) : 0.16), 'headlight');
+    const front = g.toWorld(g.hw + 22, 0);
+    add(front.x, front.y, moving ? 26 : 14, cabin, lamp * (moving ? 0.5 * Math.min(1, g.speedNow / 4) : 0.15), 'headlight');
     for (const e of headlightEmitters(g)) {
-      add(e.x, e.y, 2.5, '#fff3c4', lamp * (moving ? 0.9 : 0.5), 'lens');
+      add(e.x, e.y, 2.5, '#fff3c4', lamp * (moving ? 0.8 : 0.5), 'lens');
     }
   }
 
-  // 2. Cabin / warm window and door spill at the vehicle. Hidden interior lamps in the
-  //    roof-on world show as this spill; brighter when the driver is aboard.
-  add(g.v.x, g.v.y, Math.max(22, g.hw * 0.85) + g.st.light * 22, cabin, lamp * (0.3 + (g.av.inside ? 0.4 : 0)), 'cabin');
+  // 2. Cabin / warm home halo. M1 widens this pool so the parked home lights its own
+  //    ground and reads as the safest object in the dark. The warm door/window ground
+  //    fans live in worldRender's drawVehicleWindowCores (drawn after the multiply), so
+  //    no extra pools are needed and the 15-light night budget stays as before.
+  add(g.v.x, g.v.y, Math.max(26, g.hw * 1.0) + g.st.light * 20, cabin,
+    lamp * (0.36 + (g.av.inside ? 0.2 : parked ? 0.08 : 0)), 'cabin');
 
   // 3. Town plaza pool and lamps around it (mirrors townArt's lamp layout). Nearest
   //    town first so the cap keeps the most relevant ones.

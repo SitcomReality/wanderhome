@@ -3,27 +3,71 @@
 // per-cell canvases or gradients.
 import { FRAME } from '../../../content/index';
 import { C, TAU } from '../primitives';
+import { layerSprite, stampLayer } from './layerCache';
 
-/** Draws the floor/frame for a gw x gh grid with cell size cs (in current units). */
+/** Cached chassis deck: the rounded rim, recessed floor and material pattern are static
+ *  for a given frame/grid; only the geometry is cached, not the per-frame parts on top. */
 export function drawFrame(ctx: C, frameId: string, gw: number, gh: number, cs: number) {
+  const pad = cs * 0.26;
+  const hw = (gw * cs) / 2, hh = (gh * cs) / 2;
+  const x0 = -hw - pad, y0 = -hh - pad, w = (hw + pad) * 2, h = (hh + pad) * 2;
+  const rec = layerSprite(`frame:${frameId}:${gw}x${gh}:${cs}`, x0, y0, w, h, (c) => paintFrame(c, frameId, gw, gh, cs));
+  if (rec) stampLayer(ctx, rec); else paintFrame(ctx, frameId, gw, gh, cs);
+}
+
+function paintFrame(ctx: C, frameId: string, gw: number, gh: number, cs: number) {
   const f = FRAME[frameId] ?? FRAME.f_timber;
   const hw = (gw * cs) / 2, hh = (gh * cs) / 2;
-  const pad = cs * 0.17;
+  const pad = cs * 0.26;
+  const R = cs * 0.48;
 
-  // Exterior rim band (the floor extends slightly past the hull line).
+  // Rounded exterior chassis band: a real foundation under the cutaway walls, with
+  // corner brackets and a lit top edge so the house reads as an object on wheels.
   ctx.fillStyle = f.rim;
-  ctx.fillRect(-hw - pad, -hh - pad, hw * 2 + pad * 2, hh * 2 + pad * 2);
+  ctx.beginPath(); ctx.roundRect(-hw - pad, -hh - pad, hw * 2 + pad * 2, hh * 2 + pad * 2, R); ctx.fill();
+  // Bevel: light catches the top/left edge, the bottom/right sits in shade.
+  ctx.fillStyle = 'rgba(255,238,210,0.22)';
+  ctx.fillRect(-hw - pad + R * 0.6, -hh - pad + 0.25, hw * 2 + pad * 2 - R * 1.2, 0.85);
+  ctx.fillRect(-hw - pad + 0.25, -hh - pad + R * 0.6, 0.85, hh * 2 + pad * 2 - R * 1.2);
+  ctx.fillStyle = 'rgba(0,0,0,0.32)';
+  ctx.fillRect(-hw - pad + R * 0.6, hh + pad - 1.1, hw * 2 + pad * 2 - R * 1.2, 0.85);
+  ctx.fillRect(hw + pad - 1.1, -hh - pad + R * 0.6, 0.85, hh * 2 + pad * 2 - R * 1.2);
+  // Iron corner brackets + brass bolts.
+  for (const [sx, sy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]] as [number, number][]) {
+    const bx = sx * (hw + pad - 2.9), by = sy * (hh + pad - 2.9);
+    ctx.fillStyle = 'rgba(30,22,16,0.75)';
+    ctx.beginPath(); ctx.roundRect(bx, by, 2.9, 2.9, 0.8); ctx.fill();
+    ctx.fillStyle = 'rgba(255,238,210,0.16)';
+    ctx.fillRect(bx + 0.4, by + 0.4, 2.1, 0.55);
+    ctx.fillStyle = '#d9a05e';
+    ctx.beginPath(); ctx.arc(bx + 1.45, by + 1.45, 0.55, 0, TAU); ctx.fill();
+  }
 
-  // Continuous base material across the entire deck (replaces the checkerboard).
+  // Continuous base material across the entire deck, slightly inset to read as a floor
+  // sitting down inside the chassis band.
+  ctx.fillStyle = shade(f.rim, -0.2);
+  ctx.beginPath(); ctx.roundRect(-hw - 0.35, -hh - 0.35, gw * cs + 0.7, gh * cs + 0.7, cs * 0.3); ctx.fill();
   ctx.fillStyle = f.floor;
-  ctx.fillRect(-hw, -hh, gw * cs, gh * cs);
+  ctx.beginPath(); ctx.roundRect(-hw, -hh, gw * cs, gh * cs, cs * 0.2); ctx.fill();
+  // Recessed-floor bevel: shadow under the walls at the top/left, soft bounce at the bottom/right.
+  ctx.save();
+  ctx.beginPath(); ctx.roundRect(-hw, -hh, gw * cs, gh * cs, cs * 0.2); ctx.clip();
+  ctx.fillStyle = 'rgba(30,20,12,0.16)';
+  ctx.fillRect(-hw, -hh, gw * cs, cs * 0.34);
+  ctx.fillRect(-hw, -hh, cs * 0.34, gh * cs);
+  ctx.fillStyle = 'rgba(255,244,218,0.13)';
+  ctx.fillRect(-hw, hh - cs * 0.3, gw * cs, cs * 0.3);
+  ctx.fillRect(hw - cs * 0.3, -hh, cs * 0.3, gh * cs);
+  ctx.restore();
 
   // Subtle cell-boundary seams: hairline darker lines on the grid.
+  ctx.save();
+  ctx.beginPath(); ctx.roundRect(-hw, -hh, gw * cs, gh * cs, cs * 0.2); ctx.clip();
   ctx.strokeStyle = shade(f.floor, -0.25);
   ctx.lineWidth = cs * 0.04;
   ctx.beginPath();
   for (let x = 1; x < gw; x++) { const nx = -hw + x * cs; ctx.moveTo(nx, -hh); ctx.lineTo(nx, hh); }
-  for (let y = 1; y < gh; y++) { const ny = -hh + y * cs; ctx.moveTo(-hw, ny); ctx.lineTo(hw + cs, ny); }
+  for (let y = 1; y < gh; y++) { const ny = -hh + y * cs; ctx.moveTo(-hw, ny); ctx.lineTo(hw, ny); }
   ctx.stroke();
 
   // Material detail (subtle, low-frequency).
@@ -65,10 +109,7 @@ export function drawFrame(ctx: C, frameId: string, gw: number, gh: number, cs: n
     ctx.beginPath(); ctx.roundRect(-hw, -hh, gw * cs, hh * 2, cs * 0.5); ctx.fill();
     ctx.strokeStyle = 'rgba(255,255,255,0.25)'; ctx.lineWidth = cs * 0.05; ctx.stroke();
   }
-
-  // Top highlight rim.
-  ctx.fillStyle = 'rgba(255,255,255,0.16)';
-  ctx.fillRect(-hw - pad, -hh - pad, hw * 2 + pad * 2, pad * 0.5);
+  ctx.restore();
 }
 
 /** Darken a hex colour by a fraction (-1..1). */

@@ -3,16 +3,23 @@ import { COSMETICS } from '../../../content';
 import type { Game } from '../../engine';
 import { meta } from '../../family/meta';
 import { skyState } from '../palette';
+import { SHELL } from './shellArt';
 
 // ------------------------------------------------------------ drawing
 export function drawHouseExtras(ctx: CanvasRenderingContext2D, g: Game, t: number) {
-  const hw = g.hw, hh = g.hh;
+  // Cosmetics live on the roof now, so use the roof bounds (not the old hull-only box).
+  const hw = g.hw + SHELL.front, hh = g.hh + SHELL.side;
   const paint = COSMETICS.find((c) => c.id === meta.equipped.paint);
-  if (paint?.color) { ctx.strokeStyle = paint.color; ctx.lineWidth = 1.1; ctx.strokeRect(-hw - 1.3, -hh - 1.3, hw * 2 + 2.6, hh * 2 + 2.6); }
-  // trinket near the front
+  if (paint?.color) {
+    ctx.save();
+    ctx.strokeStyle = paint.color; ctx.lineWidth = 1.25; ctx.globalAlpha = 0.9;
+    ctx.beginPath(); ctx.roundRect(-g.hw - SHELL.rear + 0.8, -g.hh - SHELL.side + 0.8, g.hw * 2 + SHELL.rear + SHELL.front - 1.6, g.hh * 2 + SHELL.side * 2 - 1.6, 3.2); ctx.stroke();
+    ctx.restore();
+  }
+  // trinket on the front-right roof corner
   const tk = meta.equipped.trinket;
   if (tk !== 'trinket_none') {
-    ctx.save(); ctx.translate(hw - 2.2, -hh + 2.2);
+    ctx.save(); ctx.translate(hw - 4.2, -hh + 4.2);
     if (tk === 'trinket_gnome') {
       ctx.fillStyle = '#3a6ab0'; ctx.beginPath(); ctx.arc(0, 0.6, 1.2, 0, Math.PI * 2); ctx.fill();
       ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(0, 0.1, 0.9, 0, Math.PI); ctx.fill();
@@ -31,10 +38,10 @@ export function drawHouseExtras(ctx: CanvasRenderingContext2D, g: Game, t: numbe
     }
     ctx.restore();
   }
-  // flag at the back
+  // flag at the back-left roof corner
   const fl = COSMETICS.find((c) => c.id === meta.equipped.flag);
   if (fl?.color) {
-    ctx.save(); ctx.translate(-hw + 0.8, -hh + 0.8);
+    ctx.save(); ctx.translate(-g.hw - SHELL.rear + 2.4, -hh + 2.4);
     ctx.fillStyle = '#3a2a1a'; ctx.fillRect(-0.3, -9, 0.6, 9);
     const w = Math.sin(t * 5) * 0.8;
     if (fl.color === 'rainbow') {

@@ -76,10 +76,13 @@ interface SkyKey {
   shadowAlpha: number;
 }
 
-/** Key frames of the visual day. Times follow the existing clock: sunrise ~06:00, sunset ~18:00. */
+/** Key frames of the visual day. Times follow the existing clock: sunrise ~06:00, sunset ~18:00.
+ *  M1 night balance: deep night sits at #2c3d64 (was #25355a) so the home keeps its shape
+ *  under the warm pool/cabin fill instead of being crushed to a silhouette; the mood
+ *  ordering (night < golden < noon) is unchanged. */
 const SKY_KEYS: SkyKey[] = [
-  { h: 0.0, ambient: '#25355a', shadow: '#141c33', shadowAlpha: 0.19 }, // deep night
-  { h: 4.5, ambient: '#25355a', shadow: '#141c33', shadowAlpha: 0.19 }, // late night
+  { h: 0.0, ambient: '#2c3d64', shadow: '#141c33', shadowAlpha: 0.19 }, // deep night
+  { h: 4.5, ambient: '#2c3d64', shadow: '#141c33', shadowAlpha: 0.19 }, // late night
   { h: 5.5, ambient: '#4a4f7e', shadow: '#20264a', shadowAlpha: 0.22 }, // pre-dawn
   { h: 6.25, ambient: '#d8c6d8', shadow: '#4a4a86', shadowAlpha: 0.25 }, // dawn rose
   { h: 7.5, ambient: '#fff0df', shadow: '#586278', shadowAlpha: 0.27 }, // soft morning
@@ -87,9 +90,9 @@ const SKY_KEYS: SkyKey[] = [
   { h: 16.0, ambient: '#ffe0bd', shadow: '#4a4178', shadowAlpha: 0.3 }, // golden hour begins
   { h: 18.3, ambient: '#ffc09a', shadow: '#3d3a6e', shadowAlpha: 0.36 }, // deep golden
   { h: 19.5, ambient: '#777cab', shadow: '#2c3158', shadowAlpha: 0.26 }, // twilight
-  { h: 20.5, ambient: '#3d4a76', shadow: '#1a2340', shadowAlpha: 0.22 }, // dusk fades
-  { h: 22.0, ambient: '#25355a', shadow: '#141c33', shadowAlpha: 0.19 }, // night
-  { h: 24.0, ambient: '#25355a', shadow: '#141c33', shadowAlpha: 0.19 }, // wrap
+  { h: 20.5, ambient: '#42507f', shadow: '#1a2340', shadowAlpha: 0.22 }, // dusk fades
+  { h: 22.0, ambient: '#2c3d64', shadow: '#141c33', shadowAlpha: 0.19 }, // night
+  { h: 24.0, ambient: '#2c3d64', shadow: '#141c33', shadowAlpha: 0.19 }, // wrap
 ];
 
 const hexCache = new Map<string, [number, number, number]>();

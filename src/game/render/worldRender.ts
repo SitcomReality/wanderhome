@@ -16,6 +16,8 @@ import { SCALE, skyState, type SkyState } from '../art/palette';
 import { syncLightingLayers, collectLights, applyAmbientMultiply, drawLightPools, beamSurface, drawEmissiveCores, recordLightingTiming } from './lighting';
 import { drawShadowPass } from './shadows';
 import { drawHeadlightBeams } from './headlights';
+import { roofClosedAmount } from './vehicleRender';
+import { shellFxAnchors, shellOpeningFrame } from '../art/vehicle/shellArt';
 import { drawNode } from '../art/world/nodeArt';
 import { townSafeRadius } from '../sim/towns';
 import { CHUNK_PX, type ResNode } from '../world/world';
@@ -270,6 +272,7 @@ export function render(g: Game, ctx: CanvasRenderingContext2D, W: number, H: num
     const winStart = performance.now();
     drawHouseWindowCores(ctx, g, sky, z, W, H, camX, camY, ox, oy, x0, y0, x1, y1);
     drawVehicleWindowCores(ctx, g, sky, z, W, H, camX, camY, ox, oy);
+    drawVehicleRoofGlow(ctx, g, sky, z, W, H, camX, camY, ox, oy);
     windowsMs = performance.now() - winStart;
   }
   recordLightingTiming(cloudsMs, collectMs, ambientMs, poolsMs, beamsMs, emissiveMs, windowsMs);
@@ -478,43 +481,150 @@ function drawHouseWindowCores(
   ctx.restore();
 }
 
-// The vehicle's visible window and door warmth in the roof-on world view. Cell centres
-// are transformed into world space by the vehicle's pose, then painted bright after the
-// multiply — same language as the cutaway interior pass (vehicleRender cutaway branch).
+// The vehicle's visible window and door warmth in the roof-on world view. Openings sit on
+// the hull edge when the roof is open/cutaway and on the roof edge (the shell's porch and
+// dormer art) when it is closed; the same positions feed collectLights' spill pools.
+// Cores stay close to the real opening size so they read as lit panes, not white blobs.
 function drawVehicleWindowCores(
   ctx: CanvasRenderingContext2D, g: Game, sky: SkyState,
   z: number, W: number, H: number, camX: number, camY: number, ox: number, oy: number,
 ): void {
   const strength = sky.emissionStrength;
-  const alpha = Math.min(1, strength * 0.8 + 0.15);
+  const alpha = Math.min(1, strength * 0.8 + 0.12);
+  const closed = roofClosedAmount() > 0.5;
   const sx = (wx: number) => (wx - camX) * z + W / 2 + ox;
   const sy = (wy: number) => (wy - camY) * z + H / 2 + oy;
   ctx.save();
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.imageSmoothingEnabled = false;
   ctx.globalCompositeOperation = 'lighter';
-  // Doors/windows are hull-edge items; paint their warm cores at the edge midpoint so
-  // roof-on homes still glow in the right place at any size.
   for (const e of g.edgeLayer) {
     const def = EDGE[e.id];
     if (!def || (def.kind !== 'door' && def.kind !== 'window')) continue;
-    const p = g.cellLocal(e.cell);
-    const half = CELL / 2;
-    const lx = p.x + (e.side === 'e' ? half : e.side === 'w' ? -half : 0);
-    const ly = p.y + (e.side === 's' ? half : e.side === 'n' ? -half : 0);
+    let lx: number, ly: number;
+    if (closed) {
+      const f = shellOpeningFrame(g, e.side, e);
+      lx = f.x; ly = f.y;
+    } else {
+      const p = g.cellLocal(e.cell);
+      const half = CELL / 2;
+      lx = p.x + (e.side === 'e' ? half : e.side === 'w' ? -half : 0);
+      ly = p.y + (e.side === 's' ? half : e.side === 'n' ? -half : 0);
+    }
     const w = g.toWorld(lx, ly);
     const cx = sx(w.x), cy = sy(w.y);
+    const nx = e.side === 'e' ? 1 : e.side === 'w' ? -1 : 0;
+    const ny = e.side === 's' ? 1 : e.side === 'n' ? -1 : 0;
     if (def.kind === 'window') {
-      const h = SCALE.windowSize * z;
-      ctx.fillStyle = '#ffe9a8'; ctx.globalAlpha = alpha * 0.45;
-      ctx.fillRect(cx - h * 0.9, cy - h * 0.9, h * 1.8, h * 1.8);
-      ctx.fillStyle = '#fff3d6'; ctx.globalAlpha = alpha * 0.8;
-      ctx.fillRect(cx - h * 0.55, cy - h * 0.55, h * 1.1, h * 1.1);
+      const h = SCALE.windowSize * z * 0.58;
+      ctx.fillStyle = '#ffe9a8'; ctx.globalAlpha = alpha * 0.24;
+      ctx.beginPath(); ctx.ellipse(cx, cy, h * 1.45, h * 1.45, 0, 0, TAU); ctx.fill();
+      ctx.fillStyle = '#ffe9a8'; ctx.globalAlpha = alpha * 0.5;
+      ctx.fillRect(cx - h * 0.66, cy - h * 0.66, h * 1.32, h * 1.32);
+      ctx.fillStyle = '#fff3d6'; ctx.globalAlpha = alpha * 0.78;
+      ctx.fillRect(cx - h * 0.36, cy - h * 0.36, h * 0.72, h * 0.72);
     } else {
-      const h = SCALE.doorWidth * z;
-      ctx.fillStyle = '#ffd166'; ctx.globalAlpha = alpha * 0.6;
-      ctx.fillRect(cx - h * 0.8, cy - h * 0.8, h * 1.6, h * 1.6);
+      const h = SCALE.doorWidth * z * 0.56;
+      ctx.fillStyle = '#ffd166'; ctx.globalAlpha = alpha * 0.3;
+      ctx.beginPath(); ctx.ellipse(cx, cy, h * 1.45, h * 1.25, 0, 0, TAU); ctx.fill();
+      ctx.fillStyle = '#ffd166'; ctx.globalAlpha = alpha * 0.54;
+      ctx.fillRect(cx - h * 0.58, cy - h * 0.58, h * 1.16, h * 1.16);
+      ctx.fillStyle = '#fff0c0'; ctx.globalAlpha = alpha * 0.64;
+      ctx.fillRect(cx - h * 0.29, cy - h * 0.29, h * 0.58, h * 0.58);
+      // Ground spill: a soft fan just outside the threshold, elongated along the wall.
+      const out = closed ? 3.0 : 4.2;
+      const gp = g.toWorld(lx + nx * out, ly + ny * out);
+      const px = sx(gp.x), py = sy(gp.y);
+      const rot = g.v.angle + (nx !== 0 ? Math.PI / 2 : 0);
+      ctx.globalAlpha = alpha * 0.14;
+      ctx.fillStyle = '#ffd98a';
+      ctx.beginPath(); ctx.ellipse(px, py, h * 1.45, h * 0.82, rot, 0, TAU); ctx.fill();
+      ctx.globalAlpha = alpha * 0.08;
+      ctx.fillStyle = '#ffe9a8';
+      ctx.beginPath(); ctx.ellipse(px, py, h * 2.1, h * 1.15, rot, 0, TAU); ctx.fill();
     }
+  }
+  ctx.restore();
+}
+
+// Post-lighting roof character: the skylight and front gable pane glow over the shingles
+// at night, and warm chimney puffs drift up-screen in world space (not rotated with the
+// hull). Only active while the roof is actually closed; the cutaway has its own interior
+// lighting. Compositional only — no gameplay state is read beyond the visual sky clock.
+function drawVehicleRoofGlow(
+  ctx: CanvasRenderingContext2D, g: Game, sky: SkyState,
+  z: number, W: number, H: number, camX: number, camY: number, ox: number, oy: number,
+): void {
+  if (roofClosedAmount() <= 0.35) return;
+  const strength = sky.emissionStrength;
+  if (strength <= 0.05) return;
+  const { roof, box } = shellFxAnchors(g);
+  const t = g.time;
+  const sx = (wx: number) => (wx - camX) * z + W / 2 + ox;
+  const sy = (wy: number) => (wy - camY) * z + H / 2 + oy;
+  ctx.save();
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.imageSmoothingEnabled = false;
+  ctx.globalCompositeOperation = 'lighter';
+
+  // Soft warm wash over the roof itself so the shingles, ridge and details still read
+  // under the night ambient instead of collapsing to a black lid.
+  {
+    const centre = g.toWorld((box.x0 + box.x1) / 2, (box.y0 + box.y1) / 2);
+    const ccx = sx(centre.x), ccy = sy(centre.y);
+    const rx = ((box.x1 - box.x0) / 2) * z, ry = ((box.y1 - box.y0) / 2) * z;
+    ctx.save(); ctx.translate(ccx, ccy); ctx.rotate(g.v.angle);
+    ctx.fillStyle = '#ffbf78'; ctx.globalAlpha = 0.05 * strength;
+    ctx.beginPath(); ctx.ellipse(0, 0, rx * 0.92, ry * 0.86, 0, 0, TAU); ctx.fill();
+    ctx.fillStyle = '#ffe0a8'; ctx.globalAlpha = 0.03 * strength;
+    ctx.beginPath(); ctx.ellipse(0, 0, rx * 0.62, ry * 0.56, 0, 0, TAU); ctx.fill();
+    ctx.restore();
+  }
+
+  // Skylight panes: warm rounded panes + a soft halo over the shingles.
+  for (const s of roof.skylights) {
+    const w = g.toWorld(s.x, s.y);
+    const cx = sx(w.x), cy = sy(w.y);
+    ctx.save(); ctx.translate(cx, cy); ctx.rotate(g.v.angle);
+    ctx.fillStyle = '#ffd98a'; ctx.globalAlpha = 0.14 * strength;
+    ctx.beginPath(); ctx.ellipse(0, 0, s.w * 1.25 * z, s.h * 1.3 * z, 0, 0, TAU); ctx.fill();
+    ctx.fillStyle = '#ffe4a8'; ctx.globalAlpha = 0.55 * strength;
+    ctx.beginPath(); ctx.roundRect(-s.w * 0.42 * z, -s.h * 0.42 * z, s.w * 0.84 * z, s.h * 0.84 * z, 1.1 * z); ctx.fill();
+    ctx.fillStyle = '#fff6da'; ctx.globalAlpha = 0.55 * strength;
+    ctx.beginPath(); ctx.roundRect(-s.w * 0.26 * z, -s.h * 0.26 * z, s.w * 0.52 * z, s.h * 0.52 * z, 0.7 * z); ctx.fill();
+    ctx.restore();
+  }
+
+  // Front gable window.
+  {
+    const w = g.toWorld(roof.frontGable.x, roof.frontGable.y);
+    const cx = sx(w.x), cy = sy(w.y);
+    ctx.fillStyle = '#ffdf9e'; ctx.globalAlpha = 0.46 * strength;
+    ctx.beginPath(); ctx.arc(cx, cy, 1.65 * z, 0, TAU); ctx.fill();
+    ctx.fillStyle = '#fff6da'; ctx.globalAlpha = 0.62 * strength;
+    ctx.beginPath(); ctx.arc(cx, cy, 0.85 * z, 0, TAU); ctx.fill();
+  }
+
+  // Chimney smoke: warm puffs rising up-screen, lit from below near the home.
+  for (const c of roof.chimneys) {
+    const base = g.toWorld(c.x, c.y - 3.4);
+    const bx = sx(base.x), by = sy(base.y);
+    const ph = c.x * 0.13 + c.y * 0.07;
+    const count = c.hot ? 5 : 4;
+    for (let i = 0; i < count; i++) {
+      const p = ((t * (0.16 + (i % 2) * 0.03) + i / count + ph) % 1 + 1) % 1;
+      const px = bx + Math.sin(t * 0.7 + i * 1.9 + ph * 5) * (0.6 + p * 2.2) * z;
+      const py = by - p * (c.hot ? 11 : 9) * z;
+      const r = (1.0 + p * (c.hot ? 2.8 : 2.3)) * z;
+      ctx.fillStyle = '#ffe6bc'; ctx.globalAlpha = (1 - p) * (c.hot ? 0.2 : 0.15) * strength;
+      ctx.beginPath(); ctx.arc(px, py, r, 0, TAU); ctx.fill();
+      ctx.fillStyle = '#fff2de'; ctx.globalAlpha = (1 - p) * 0.1 * strength;
+      ctx.beginPath(); ctx.arc(px - r * 0.28, py + r * 0.22, r * 0.58, 0, TAU); ctx.fill();
+    }
+    // Ember/heat glow at the flue mouth.
+    const heat = c.hot ? 1 : 0.55;
+    ctx.fillStyle = '#ffb45c'; ctx.globalAlpha = 0.28 * strength * heat;
+    ctx.beginPath(); ctx.arc(bx, by, 2.2 * z, 0, TAU); ctx.fill();
   }
   ctx.restore();
 }

@@ -12,7 +12,8 @@ import { CELL, TAU } from '../core/constants';
 import { drawAvatar } from '../art/vehicle/avatarArt';
 import { drawLoco } from '../art/vehicle/locoArt';
 import { drawHouseExtras } from '../art/vehicle/houseArt';
-import { drawFrame, drawCutawayWalls, drawFrameOverlay } from '../art/vehicle/frameArt';
+import { drawFrame, drawFrameOverlay } from '../art/vehicle/frameArt';
+import { drawUnderbody, drawShellBase as drawShellWalls, drawShell as drawShellRoof, drawOpenShell, drawShellLamps } from '../art/vehicle/shellArt';
 import { drawPart, drawMultiPart, partSeed } from '../art/vehicle/moduleArt';
 import { drawCat } from '../art/vehicle/catArt';
 import { drawDressing } from '../art/vehicle/dressingArt';
@@ -30,6 +31,13 @@ interface DrawItem { worldY: number; draw: () => void; }
 /** Per-view roof fade state — visual only, no gameplay side effects. World and the
  *  Workshop can draw in the same frame, so they must not fight over one lerp value. */
 const roofFades = { world: { cur: 1, lastT: 0 }, garage: { cur: 0, lastT: 0 } };
+
+/** How closed the world roof currently is (0 = open/cutaway, 1 = closed). The lighting
+ *  pass reads this so the night window/door cores sit on the visible roof openings while
+ *  the roof is on, and on the hull edges while it is open. */
+export function roofClosedAmount(): number {
+  return Math.max(0, Math.min(1, roofFades.world.cur));
+}
 
 /** Target roof opacity: 1 = fully closed, 0 = fully cutaway/hidden. */
 function roofOpacityTarget(g: Game, cutaway: boolean, garage: boolean): number {
@@ -59,13 +67,6 @@ function roofOpacity(g: Game, cutaway: boolean, garage: boolean, t: number): num
   state.cur += (target - state.cur) * Math.min(1, dt * 2.5);
   state.lastT = t;
   return Math.min(1, Math.max(0, state.cur));
-}
-
-function shade(hex: string, frac: number): string {
-  const m = hex.match(/^#([\da-f]{2})([\da-f]{2})([\da-f]{2})$/i);
-  if (!m) return hex;
-  const t = (v: string) => Math.round(Math.min(255, Math.max(0, parseInt(v, 16) * (1 + frac))));
-  return `#${t(m[1]).toString(16).padStart(2, '0')}${t(m[2]).toString(16).padStart(2, '0')}${t(m[3]).toString(16).padStart(2, '0')}`;
 }
 
 /** Contact shading under a tall part: a dark ellipse at its base. */
@@ -156,149 +157,12 @@ function drawEdgeItem(ctx: C, e: { id: string; cell: number; side: 'n' | 'e' | '
   ctx.restore();
 }
 
-/** Hull-side shell door/window frames (roof-on view), drawn from the edge layer so the
- *  closed home still reads as having a real door and warm windows. */
-function drawShellOpenings(ctx: C, g: Game, opacity: number, hw: number, hh: number, pad: number) {
-  const glow = openingGlow(g);
-  for (const e of g.edgeLayer) {
-    const def = EDGE[e.id];
-    if (!def || (def.kind !== 'door' && def.kind !== 'window')) continue;
-    const p = g.cellLocal(e.cell);
-    // Place the fitting on the roof edge in the same direction as the opening.
-    let x = p.x, y = p.y;
-    if (e.side === 'e') x = hw + pad - 1.2;
-    else if (e.side === 'w') x = -hw - pad + 1.2;
-    else if (e.side === 's') y = hh + pad - 1.2;
-    else y = -hh - pad + 1.2;
-    ctx.save(); ctx.translate(x, y); ctx.globalAlpha = opacity;
-    if (e.side === 'e' || e.side === 'w') {
-      // vertical roof edge: opening runs along y
-      const w = def.kind === 'door' ? SCALE.doorWidth : SCALE.windowSize;
-      if (def.kind === 'door') {
-        ctx.fillStyle = '#4a3a30'; ctx.fillRect(-0.9, -w / 2 - 1.2, 2.6, 1.2); ctx.fillRect(-0.9, w / 2, 2.6, 1.2);
-        ctx.fillStyle = '#8a5a2a'; ctx.fillRect(-0.7, -w / 2 + 0.4, 2.0, w - 0.8);
-        if (glow > 0.05) { ctx.fillStyle = `rgba(255,209,102,${0.7 * glow})`; ctx.fillRect(-0.3, -w / 2 + 0.8, 1.2, w - 1.6); }
-      } else {
-        ctx.fillStyle = '#3a2a20'; ctx.fillRect(-1.0, -w / 2 - 0.8, 2.8, w + 1.6);
-        ctx.fillStyle = glow > 0.05 ? `rgba(255,233,168,${0.55 + 0.4 * glow})` : '#8fb6c2'; ctx.fillRect(-0.5, -w / 2, 1.8, w);
-        ctx.fillStyle = 'rgba(255,255,255,0.35)'; ctx.fillRect(-0.2, -w / 2 + 0.5, 0.6, w * 0.45);
-      }
-    } else {
-      const w = def.kind === 'door' ? SCALE.doorWidth : SCALE.windowSize;
-      if (def.kind === 'door') {
-        ctx.fillStyle = '#4a3a30'; ctx.fillRect(-w / 2 - 1.2, -0.9, 1.2, 2.6); ctx.fillRect(w / 2, -0.9, 1.2, 2.6);
-        ctx.fillStyle = '#8a5a2a'; ctx.fillRect(-w / 2 + 0.4, -0.7, w - 0.8, 2.0);
-        if (glow > 0.05) { ctx.fillStyle = `rgba(255,209,102,${0.7 * glow})`; ctx.fillRect(-w / 2 + 0.8, -0.3, w - 1.6, 1.2); }
-      } else {
-        ctx.fillStyle = '#3a2a20'; ctx.fillRect(-w / 2 - 0.8, -1.0, w + 1.6, 2.8);
-        ctx.fillStyle = glow > 0.05 ? `rgba(255,233,168,${0.55 + 0.4 * glow})` : '#8fb6c2'; ctx.fillRect(-w / 2, -0.5, w, 1.8);
-        ctx.fillStyle = 'rgba(255,255,255,0.35)'; ctx.fillRect(-w / 2 + 0.5, -0.2, w * 0.45, 0.6);
-      }
-    }
-    ctx.restore();
-  }
-}
-
-/** Exterior shell / roof. Drawn after the Y-sorted interior so it sits on top. */
-function drawShell(ctx: C, g: Game, t: number, opacity: number) {
-  const hw = g.hw, hh = g.hh;
-  const cs = CELL;
-  const pad = 4.5;
-  const layout = g.layout;
-  const roofBase = '#6b5a4a';
-  const roofLight = shade(roofBase, 0.35);
-  ctx.save();
-  ctx.globalAlpha = opacity;
-  ctx.fillStyle = roofBase;
-  ctx.beginPath(); ctx.roundRect(-hw - pad, -hh - pad, hw * 2 + pad * 2, hh * 2 + pad * 2, cs * 0.5); ctx.fill();
-  // ridge (front-to-back since +x is front)
-  ctx.fillStyle = roofLight;
-  ctx.fillRect(-hw + 1, -1, hw * 2 - 2, 1.1);
-  // corner posts
-  ctx.fillStyle = shade(roofBase, -0.25);
-  const cp = cs * 0.5;
-  for (const [x, y] of [[-hw - pad + 1, -hh - pad + 1], [hw + pad - 1 - cp, -hh - pad + 1], [-hw - pad + 1, hh + pad - 1 - cp], [hw + pad - 1 - cp, hh + pad - 1 - cp]]) {
-    ctx.fillRect(x, y, cp, cp);
-  }
-  ctx.restore();
-
-  if (opacity <= 0.05) return; // fully open: no roof body
-
-  const hotParts = layout ? layout.anchors.filter((a) => !!a.def.tags?.includes('hot') || !!a.def.burns || a.def.id === 'smelter' || a.def.id === 'kiln') : [];
-  const chimneyHints = layout ? layout.anchors.filter((a) => a.def.shell?.roofDetails?.includes('chimney')) : [];
-
-  // Chimneys from hot parts / shell hints (protrude above the roof).
-  const chimneys: { x: number; y: number }[] = [];
-  const addChimney = (idx: number, dx: number, dy: number) => {
-    const p = g.cellLocal(idx);
-    chimneys.push({ x: p.x + dx, y: p.y + dy });
-  };
-  for (const a of chimneyHints) addChimney(a.idx, 1.5, -2.2);
-  for (const a of hotParts) {
-    const already = chimneys.some((c) => Math.abs(c.x - (g.cellLocal(a.idx).x + 1.5)) < 2 && Math.abs(c.y - (g.cellLocal(a.idx).y - 2.2)) < 2);
-    if (!already) addChimney(a.idx, 1.5, -2.2);
-  }
-  ctx.save(); ctx.globalAlpha = opacity;
-  ctx.fillStyle = '#4a3a30';
-  for (const c of chimneys) {
-    ctx.fillRect(c.x - 0.9, c.y - 4.2, 1.8, 4.2);
-    ctx.fillStyle = '#6a5a50'; ctx.fillRect(c.x - 1.4, c.y - 4.8, 2.8, 1.1); ctx.fillStyle = '#4a3a30';
-    // smoke from hot chimneys
-    const hot = hotParts.some((a) => {
-      const p = g.cellLocal(a.idx);
-      return Math.abs(p.x - c.x) < 2.5 && Math.abs(p.y - c.y) < 3;
-    });
-    if (hot) {
-      const p = (((t * 0.3 + c.x * 0.1) % 1) + 1) % 1; // c.x can be negative; keep the phase 0..1
-      ctx.fillStyle = `rgba(232,228,220,${0.3 * (1 - p)})`;
-      ctx.beginPath(); ctx.arc(c.x + Math.sin(t * 1.2 + c.x) * 0.5, c.y - 4.8 - p * 6, 0.7 + p * 1.4, 0, TAU); ctx.fill();
-    }
-  }
-  ctx.restore();
-
-  // Mast / flag / balloon / vent hints from shell details.
-  ctx.save(); ctx.globalAlpha = opacity;
-  const mastHints = layout ? layout.anchors.filter((a) => a.def.shell?.roofDetails?.includes('mast')) : [];
-  for (const a of mastHints) {
-    const p = g.cellLocal(a.idx);
-    ctx.fillStyle = '#3a2a1a'; ctx.fillRect(p.x - 0.25, p.y - 7, 0.5, 7);
-    const w = Math.sin(t * 5) * 0.8;
-    ctx.fillStyle = '#e74c3c'; ctx.beginPath(); ctx.moveTo(p.x, p.y - 7); ctx.lineTo(p.x - 4, p.y - 6.2 + w); ctx.lineTo(p.x, p.y - 5); ctx.fill();
-  }
-  const balloonHints = layout ? layout.anchors.filter((a) => a.def.shell?.roofDetails?.includes('balloon') || a.def.id === 'balloon') : [];
-  for (const a of balloonHints) {
-    const p = g.cellLocal(a.idx);
-    const bob = Math.sin(t * 1.5) * 0.3;
-    ctx.fillStyle = 'rgba(0,0,0,0.12)'; ctx.beginPath(); ctx.arc(p.x + 1.5, p.y - 5 + bob, 4.2, 0, TAU); ctx.fill();
-    ctx.save(); ctx.translate(p.x, p.y - 5 + bob);
-    for (let i = 0; i < 4; i++) { ctx.fillStyle = i % 2 ? '#e85d75' : '#ffd166'; ctx.beginPath(); ctx.moveTo(0, 0); ctx.arc(0, 0, 4, (i / 4) * TAU, ((i + 1) / 4) * TAU); ctx.fill(); }
-    ctx.restore();
-  }
-  const ventHints = layout ? layout.anchors.filter((a) => a.def.shell?.roofDetails?.includes('vent')) : [];
-  for (const a of ventHints) {
-    const p = g.cellLocal(a.idx);
-    ctx.fillStyle = '#5a656c'; ctx.beginPath(); ctx.arc(p.x, p.y - 3, 1.1, 0, TAU); ctx.fill();
-    ctx.strokeStyle = 'rgba(0,0,0,0.3)'; ctx.lineWidth = 0.4; ctx.beginPath(); ctx.arc(p.x, p.y - 3, 1.1, 0, TAU); ctx.stroke();
-  }
-  ctx.restore();
-
-  // Hull-edge door and window fittings on the closed roof (real openings, warm at night).
-  drawShellOpenings(ctx, g, opacity, hw, hh, pad);
-
-  // Hitch at the front (+x edge).
-  ctx.save();
-  ctx.fillStyle = '#4a3a30';
-  ctx.fillRect(hw + pad - 2.6, -1.2, 2.6, 2.4);
-  ctx.fillStyle = '#6a5a50'; ctx.fillRect(hw + pad - 3.2, -1.8, 3.8, 3.6);
-  ctx.restore();
-}
-
-/** Shell base: low cutaway walls drawn *behind* the Y-sorted interior so parts
+/** Shell base: thick cutaway walls drawn *behind* the Y-sorted interior so parts
  *  read as inside the room when the roof is faded/open. */
 export function drawShellBase(ctx: C, g: Game, opacity: number) {
   if (opacity >= 0.9) return;
   ctx.save(); ctx.globalAlpha = (1 - opacity) * 0.95;
-  drawCutawayWalls(ctx, g.gridW, g.gridH, CELL);
+  drawShellWalls(ctx, g, 0, opacity);
   ctx.restore();
 }
 
@@ -309,13 +173,23 @@ export function drawVehicleLocal(g: Game, ctx: C, t: number, opts: { garage?: bo
   const garage = !!opts.garage;
   const cutaway = !!opts.cutaway;
 
-  drawLoco(ctx, g.loco, hw, hh, t, speed);
   const wind = g.wind() * g.openness(g.world.terrainAt(g.v.x, g.v.y));
   const v = g.v;
   const layout = g.layout;
   const cs = CELL;
 
   const roof = roofOpacity(g, cutaway, garage, t);
+  // Parked open/cutaway views use one cached shell layer (underbody + wheels + deck +
+  // walls + trim metalwork); rolling or closed views paint the layers separately.
+  let openCached = false;
+  if (roof < 0.9) {
+    openCached = drawOpenShell(ctx, g, t, speed);
+  }
+  if (!openCached) {
+    // Contact shadow, running boards and leaf springs sit under the wheels and deck.
+    drawUnderbody(ctx, g, t, speed);
+    drawLoco(ctx, g.loco, hw, hh, t, speed);
+  }
 
   ctx.save();
   // M6 light chassis personality: a small lean into turns and a frame-specific suspension
@@ -329,11 +203,11 @@ export function drawVehicleLocal(g: Game, ctx: C, t: number, opts: { garage?: bo
   if (!garage && speed > 2 && g.loco !== 'hover') ctx.translate(0, Math.sin(t * 18) * 0.25);
   if (g.loco === 'hover') ctx.translate(0, -1.5 + Math.sin(t * 3) * 0.6);
 
-  // ---- 1. Continuous deck (drawn once per frame) ----
-  drawFrame(ctx, g.frame, g.gridW, g.gridH, cs);
-
-  // ---- 2. Shell base (low cutaway walls behind the sorted interior) ----
-  drawShellBase(ctx, g, roof);
+  // ---- 1/2. Continuous deck + cutaway walls (already in the cached open-shell layer) ----
+  if (!openCached) {
+    drawFrame(ctx, g.frame, g.gridW, g.gridH, cs);
+    drawShellBase(ctx, g, roof);
+  }
 
   // ---- 3. Build Y-sorted draw items (parts, edges, driver, cat) ----
   const items: DrawItem[] = [];
@@ -466,7 +340,8 @@ export function drawVehicleLocal(g: Game, ctx: C, t: number, opts: { garage?: bo
   for (const it of items) it.draw();
 
   // ---- 4. Closed roof / shell (on top of the sorted interior) ----
-  drawShell(ctx, g, t, roof);
+  if (openCached) drawShellLamps(ctx, g, t);
+  else drawShellRoof(ctx, g, t, roof);
 
   // M5 completion flourish: lamps wake in sequence along the deck (additive, ephemeral).
   if (g.flourishT > 0 && g.flourishCells.length) {
