@@ -169,6 +169,12 @@ export function validate() {
   };
   for (const m of MODULES) {
     cost(m.cost, `part ${m.id}`);
+    // M6 home-crafting recipes (optional): their resource references must resolve too.
+    if (m.recipe) cost(m.recipe, `part ${m.id} recipe`);
+    if (m.fallbackRecipe) cost(m.fallbackRecipe, `part ${m.id} fallbackRecipe`);
+    const zeroCost = !m.cost || Object.keys(m.cost).length === 0;
+    if ((m.recipe || m.fallbackRecipe) && (m.cat === 'core' || zeroCost))
+      warn(`part ${m.id}: recipe fields on a core or zero-cost part have nothing to fall back from`);
     if (m.burns) res(m.burns.res, `part ${m.id} burns`);
     if (m.weapon?.ammo) res(m.weapon.ammo.res, `part ${m.id} ammo`);
     for (const r in m.process?.input ?? {}) res(r, `part ${m.id} input`);

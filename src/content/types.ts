@@ -137,6 +137,10 @@ export type PowerTier = 'traction' | 'shield' | 'weapon' | 'tool' | 'process' | 
 
 export interface ModuleDef {
   id: string; name: string; cat: ModCat; desc: string; cost: Cost; weight: number; color: string;
+  /** Home-crafting recipe for the finished part, placed straight into the locker; defaults to the part's normal `cost` when absent. */
+  recipe?: Cost;
+  /** Always-available improvised recipe for a critical part, for when its blueprint is not yet known. */
+  fallbackRecipe?: Cost;
   /** reuse another part's artwork (id), handy for mods */ art?: string;
   /** the kind of spot this part fits; defaults to 'exterior' for edge-tagged tools, else 'floor' */
   site?: SiteKind;
@@ -249,6 +253,12 @@ export interface FrameDef {
   comfort?: number; solarMul?: number;
   floor: string; floor2: string; rim: string; pattern: FramePattern; shop?: Shop;
 }
+
+// ---------------------------------------------------------------- dressing
+/** What a quarter-cell decoration depicts. Pure flavor: dressing has no stats and no build rules. */
+export type DressingKind = 'mug' | 'books' | 'lamp' | 'pot' | 'plant' | 'bowl';
+/** A stat-free quarter-cell decoration. */
+export interface DressingDef { id: string; name: string; kind: DressingKind; color: string }
 
 // ---------------------------------------------------------------- residents
 /** A settlement's people. Size-neutral: a hamlet and a city district both have residents. */

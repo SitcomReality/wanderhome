@@ -5,13 +5,14 @@ import { BIOME, EDGE, FRAME, GRID_MAX_H, GRID_MAX_W, LOCO, MOD, PART, RESIDENT_R
 import { meta, saveMeta } from '../family/meta';
 import { applyOfflineProgress } from './offline';
 import { validGoal } from './vehicle/plan';
+import { normalizeDressing } from './vehicle/dressing';
 import type { JourneyEntry, PanelPrefs } from '../core/types';
 
 export function save(g: Game) {
   if ((globalThis as any).__wanderhausNoSave) return;
   const data = {
-    v: 11, gen: meta.generation, seedStr: g.seedStr, coins: g.coins, res: g.res, keep: g.keep, collectCap: g.collectCap, goal: g.goal, seenRes: g.seenRes, gridW: g.gridW, gridH: g.gridH, grid: g.grid, gridRot: g.gridRot ?? {}, edgeLayer: g.edgeLayer ?? [], roofMode: g.roofMode ?? 'auto',
-    mediaBuffers: g.mediaBuffers ?? {}, networkSeen: g.networkSeen ?? [],
+    v: 12, gen: meta.generation, seedStr: g.seedStr, coins: g.coins, res: g.res, keep: g.keep, collectCap: g.collectCap, goal: g.goal, seenRes: g.seenRes, gridW: g.gridW, gridH: g.gridH, grid: g.grid, gridRot: g.gridRot ?? {}, edgeLayer: g.edgeLayer ?? [], roofMode: g.roofMode ?? 'auto',
+    mediaBuffers: g.mediaBuffers ?? {}, networkSeen: g.networkSeen ?? [], dressing: g.dressing ?? [],
     loco: g.loco, ownedLocos: g.ownedLocos, frame: g.frame, ownedFrames: g.ownedFrames, known: g.known, locker: g.locker, lockerFrom: g.lockerFrom, gridFrom: g.gridFrom, pins: g.pins, rumors: g.rumors,
     vx: g.v.x, vy: g.v.y, angle: g.v.angle, hp: g.v.hp,
     settings: g.settings, stats: g.stats, towns: g.towns, townSat: g.townSat, autoSellRes: g.autoSellRes, residentMemory: g.residentMemory,
@@ -84,6 +85,8 @@ export function applySave(g: Game, s: any) {
     }
   }
   g.networkSeen = Array.isArray(s.networkSeen) ? s.networkSeen.filter((x: unknown) => typeof x === 'string').slice(0, 64) : [];
+  // v12 stat-free dressing layer: quarter-cell props, independent of the grid.
+  g.dressing = normalizeDressing(g, s.dressing);
   if (!g.grid.includes('cockpit')) g.grid[g.cellIndex(g.gridW - 1, 0)] = 'cockpit';
   g.goal = validGoal(g, s.goal) ? s.goal : null;
   g.ownedLocos = (s.ownedLocos ?? ['wheels']).filter((l: string) => LOCO[l]);

@@ -2,15 +2,16 @@
 // the catalogue of every design. Views remember their last state in game.uiPrefs.workshop.
 import { useState } from 'react';
 import { CAT_INFO, MOD, ModCat } from '../../content/index';
+import type { Cost } from '../../content/index';
 import type { Game } from '../../game/engine';
 import { PartTraits } from '../common/PartInfo';
-import { Btn, CostView, PartIcon } from '../common/ui';
+import { Btn, Chip, CostView, PartIcon } from '../common/ui';
 import { activeCell } from './util';
 import { WorkOrderPanel } from './WorkOrder';
 
 type ShelfView = 'locker' | 'buildable' | 'all';
 
-export function PartsTab({ game, pick, setPick, setPickLocker, setSel, refresh, siteFocus, setSiteFocus, edgeMode }: {
+export function PartsTab({ game, pick, setPick, setPickLocker, setSel, refresh, siteFocus, setSiteFocus, edgeMode, dressMode }: {
   game: Game;
   pick: string | null;
   setPick: (id: string | null) => void;
@@ -20,6 +21,7 @@ export function PartsTab({ game, pick, setPick, setPickLocker, setSel, refresh, 
   siteFocus: number | null;
   setSiteFocus: (n: number | null) => void;
   edgeMode: boolean;
+  dressMode: boolean;
 }) {
   const saved = game.uiPrefs.workshop ?? {};
   const [view, setViewState] = useState<ShelfView>(() => saved.view === 'locker' || saved.view === 'all' ? saved.view : 'buildable');
@@ -27,6 +29,8 @@ export function PartsTab({ game, pick, setPick, setPickLocker, setSel, refresh, 
   const [query, setQueryState] = useState(saved.query ?? '');
   const [salvageId, setSalvageId] = useState<string | null>(null);
   const [fitPart, setFitPart] = useState<string | null>(null);
+  // M6 crafting: which row last refused to craft, with the engine's reason. Cleared on success.
+  const [craftMsg, setCraftMsg] = useState<{ id: string; msg: string } | null>(null);
   const [fitSite, setFitSite] = useState<number | null>(null);
   const savePref = (patch: { view?: ShelfView; cat?: ModCat | 'all'; query?: string }) => {
     game.uiPrefs.workshop = { ...(game.uiPrefs.workshop ?? {}), ...patch };
@@ -68,14 +72,21 @@ export function PartsTab({ game, pick, setPick, setPickLocker, setSel, refresh, 
   const shownLocker = lockerIds.filter((id) => catOk(id) && matches(id));
   const docked = game.docked;
 
-  const placeLocker = (id: string) => { if (edgeMode) return; setPick(id); setPickLocker(true); setSel(null); refresh(); };
+  const placeLocker = (id: string) => { if (edgeMode || dressMode) return; setPick(id); setPickLocker(true); setSel(null); refresh(); };
   const salvageLocker = (id: string) => { setSalvageId(id); refresh(); };
   const confirmSalvageLocker = (id: string) => { game.salvageLockerPart(id); setSalvageId(null); refresh(); };
   const pickBuild = (id: string) => {
-    if (edgeMode) return;
+    if (edgeMode || dressMode) return;
     setPickLocker(false);
     setPick(pick === id ? null : id);
     setSel(null);
+    refresh();
+  };
+  // M6 crafting: pay the recipe, one finished part into the locker. The part is never
+  // auto-placed and blueprint knowledge never changes; refusals come back inline.
+  const doCraft = (id: string) => {
+    const ok = game.craftPart(id);
+    setCraftMsg(ok ? null : { id, msg: game.lastPlaceError ?? 'Could not craft that part.' });
     refresh();
   };
   const pickRecent = (id: string) => {
@@ -94,23 +105,46 @@ export function PartsTab({ game, pick, setPick, setPickLocker, setSel, refresh, 
       : <span className="text-[10px] font-bold text-rose-300" title="This part needs a hull-edge/rail cell">✕ needs a rail</span>;
   };
 
+  // M6 crafting: the recipe line shared by known buildable parts and (in All designs)
+  // unknown critical parts whose improvised fallback recipe exists. Improvised recipes are
+  // costlier stand-ins used until the real blueprint is found.
+  const craftLine = (id: string, craft: { cost: Cost; improvised: boolean }) => (
+    <div className="mt-1 flex flex-wrap items-center gap-1.5">
+      <span className="text-[10px] font-semibold text-stone-400">Craft cost:</span>
+      <CostView cost={craft.cost} game={game} />
+      {craft.improvised && (
+        <Chip tone="info" title="Built from an always-available improvised recipe; find the blueprint for the efficient one">
+          fallback recipe — no blueprint
+        </Chip>
+      )}
+      <span onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()} data-craft={id}>
+        <Btn onClick={() => doCraft(id)} title="Craft one finished part into your locker from the hold's materials (does not place it)">🛠️ Craft to locker</Btn>
+      </span>
+      {craftMsg?.id === id && <span className="text-[10px] text-rose-300">✕ {craftMsg.msg}</span>}
+    </div>
+  );
+
   const rowActions = (id: string) => {
     const m = MOD[id];
     const planned = game.goal?.kind === 'module' && game.goal.id === id;
+    const craft = game.craftCost(id);
     return (
-      <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-        <CostView cost={m.cost} game={game} />
-        <span onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
-          {docked ? (
-            <>
-              <Btn onClick={() => { setFitPart(id); setFitSite((game.goal?.kind === 'module' && game.goal.id === id && typeof game.goal.site === 'number') ? game.goal.site : null); refresh(); }} title="Choose a fitting site on your caravan and fit this part here">🔧 Fit to my caravan</Btn>
+      <>
+        <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+          <CostView cost={m.cost} game={game} />
+          <span onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
+            {docked ? (
+              <>
+                <Btn onClick={() => { setFitPart(id); setFitSite((game.goal?.kind === 'module' && game.goal.id === id && typeof game.goal.site === 'number') ? game.goal.site : null); refresh(); }} title="Choose a fitting site on your caravan and fit this part here">🔧 Fit to my caravan</Btn>
+                <Btn onClick={() => { game.planGoal('module', id); refresh(); }} active={planned} title="Gather the missing resources for this part">🎯 {planned ? 'Planned' : 'Plan'}</Btn>
+              </>
+            ) : (
               <Btn onClick={() => { game.planGoal('module', id); refresh(); }} active={planned} title="Gather the missing resources for this part">🎯 {planned ? 'Planned' : 'Plan'}</Btn>
-            </>
-          ) : (
-            <Btn onClick={() => { game.planGoal('module', id); refresh(); }} active={planned} title="Gather the missing resources for this part">🎯 {planned ? 'Planned' : 'Plan'}</Btn>
-          )}
-        </span>
-      </div>
+            )}
+          </span>
+        </div>
+        {craft && craftLine(id, craft)}
+      </>
     );
   };
 
@@ -154,6 +188,11 @@ export function PartsTab({ game, pick, setPick, setPickLocker, setSel, refresh, 
       {edgeMode && (
         <div className="mb-2 rounded-lg border border-white/20 bg-amber-500/10 p-2 text-[11px] text-amber-200">
           Edge mode is active — place walls/partitions/railings on the workbench, or switch off Edge mode in the header to place parts.
+        </div>
+      )}
+      {dressMode && (
+        <div className="mb-2 rounded-lg border border-white/20 bg-emerald-500/10 p-2 text-[11px] text-emerald-200">
+          Dressing mode is active — part picking is paused. Pick a prop below the workbench and click a quarter of a cell; right-click or ✕ Dress in the header to exit.
         </div>
       )}
       <div className="mb-2 flex flex-wrap items-center gap-1">
@@ -318,6 +357,9 @@ export function PartsTab({ game, pick, setPick, setPickLocker, setSel, refresh, 
               const inLocker = (game.locker[id] ?? 0) > 0;
               const on = pick === id;
               const canAct = inLocker || known;
+              // M6: an unknown critical part can still be crafted from its improvised
+              // fallback recipe; known parts craft from the Buildable view instead.
+              const craft = game.craftCost(id);
               const choose = () => {
                 if (inLocker) { placeLocker(id); return; }
                 if (known) pickBuild(id);
@@ -347,6 +389,8 @@ export function PartsTab({ game, pick, setPick, setPickLocker, setSel, refresh, 
                           <CostView cost={m.cost} game={game} />
                           <Btn onClick={() => pickBuild(id)}>Build</Btn>
                         </>
+                      ) : craft ? (
+                        craftLine(id, craft)
                       ) : (
                         <span className="text-[10px] text-stone-500">Learn the blueprint in a town workshop</span>
                       )}

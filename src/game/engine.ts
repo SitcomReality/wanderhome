@@ -5,7 +5,7 @@
  */
 import type { OfflineReport } from './sim/offline';
 import { CELL, DAY, SAVE_KEY, TAU, nominalSpeed, noCaps, zeroRes } from './core/constants';
-import type { ActiveBuff, Beam, Bolt, BuildGoal, Cloud, DayPhase, DriveMode, HarvState, JourneyEntry, KnownTown, LogMsg, Mob, MoveOffer, Mover, Particle, Pickup, Popup, ProcState, Projectile, Resident, ResidentBond, ResidentMemory, Rumor, Settings, Spoils, TownCat, TownIntel, TownMemory, VisitedMark, WeaponState, WorkOrder, PartSource, PanelPrefs } from './core/types';
+import type { ActiveBuff, Beam, Bolt, BuildGoal, Cloud, DayPhase, DressingPlacement, DriveMode, HarvState, JourneyEntry, KnownTown, LogMsg, Mob, MoveOffer, Mover, Particle, Pickup, Popup, ProcState, Projectile, Resident, ResidentBond, ResidentMemory, Rumor, Settings, Spoils, TownCat, TownIntel, TownMemory, VisitedMark, WeaponState, WorkOrder, PartSource, PanelPrefs } from './core/types';
 import { BIOME, BuffDef, BuffStat, Cost, GRID_MAX_H, GRID_MAX_W, MobDef, RES_INFO, RES_LIST, Res, ResidentDef, STARTER_PARTS, Terrain, locoSpeed } from '../content/index';
 import { ActiveVisitor, Crew, Toast, applyNewRunPerks, extraCargo, extraComfort, legacyTick, meta, onDiscover, permMul, syncBook } from './family/index';
 import { hashString } from './world/noise';
@@ -25,6 +25,7 @@ import * as Exploration from './sim/exploration';
 import * as Effects from './sim/effects';
 import * as Input from './sim/vehicle/input';
 import * as Workshop from './sim/vehicle/workshop';
+import * as Dressing from './sim/vehicle/dressing';
 import * as Plan from './sim/vehicle/plan';
 import { fitWorkOrder, workOrderFor, validSite, siteFits, siteName, validSiteFor } from './sim/vehicle/workOrder';
 import { placeEdge as placeEdgeItem, removeEdge as removeEdgeItem } from './sim/vehicle/edges';
@@ -98,6 +99,11 @@ export class Game {
   /** Transient completion-flourish timer and the cells whose lamps wake in sequence. */
   flourishT = 0;
   flourishCells: number[] = [];
+  /** M6 stat-free quarter-cell dressing props (persist in the run save). */
+  dressing: DressingPlacement[] = [];
+  /** M6 expansion staging timer/direction for the short scaffold/dust feedback. */
+  expandFxT = 0;
+  expandFxDir: 'w' | 'h' = 'w';
   /** M5: power delivered to the drivetrain this tick (speed uses this, not total supply). */
   tractionPower = 0;
   /** M5: effective share (0..1) of installed shield capacity that is actually powered. */
@@ -425,6 +431,7 @@ export class Game {
       this.flourishT = Math.max(0, this.flourishT - dt);
       if (this.flourishT === 0) this.flourishCells = [];
     }
+    if (this.expandFxT > 0) this.expandFxT = Math.max(0, this.expandFxT - dt);
     sfxState.enabled = this.settings.sound; sfxState.volume = this.settings.volume;
     this.secT += dt;
     if (this.secT >= 1) {
@@ -505,6 +512,13 @@ export class Game {
   // ---- sim/avatar ----
   exitVehicle() { return Avatar.exitVehicle(this); }
   enterVehicle() { return Avatar.enterVehicle(this); }
+
+  // ---- M6 ---- (dressing layer and crafting)
+  placeDressing(id: string, cell: number, slot: number) { return Dressing.placeDressing(this, id, cell, slot); }
+  removeDressing(cell: number, slot: number) { return Dressing.removeDressing(this, cell, slot); }
+  dressingAt(cell: number, slot: number) { return Dressing.dressingAt(this, cell, slot); }
+  craftCost(id: string) { return Workshop.craftCostFor(this, id); }
+  craftPart(id: string) { return Workshop.craftPart(this, id); }
 
   // ---- sim/harvest ----
   hitNode(n: ResNode, power: number, yieldMul: number, collector: 'v' | 'a', fromX: number, fromY: number, finds?: { res: Res; chance: number }[]) { return Harvest.hitNode(this, n, power, yieldMul, collector, fromX, fromY, finds); }

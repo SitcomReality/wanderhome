@@ -81,7 +81,7 @@ export default async function ({ page, assert, screenshot, log }) {
 See `test/firsts.mjs`, `test/planner.mjs`, `test/park.mjs`, `test/settlements.mjs`,
 `test/settlement-save.mjs`, `test/settlements-visual.mjs`, `test/workorder.mjs`,
 `test/palette.mjs`, `test/locker.mjs`, `test/journal.mjs`, `test/home.mjs`,
-`test/home-life.mjs`, `test/home-physics.mjs`, `test/inhabitants.mjs`, `test/factory-network.mjs`, `test/parts.mjs`, `test/world-life.mjs`, `test/world-health.mjs`,
+`test/home-life.mjs`, `test/home-physics.mjs`, `test/inhabitants.mjs`, `test/factory-network.mjs`, `test/factory-progression.mjs`, `test/parts.mjs`, `test/world-life.mjs`, `test/world-health.mjs`,
 `test/visual-lighting.mjs` (M1 windows, clouds and lighting mood captures) and
 `test/visual-shadows.mjs` (M2 shadows, Y-sort and headlight captures) for
 working versions:
@@ -103,6 +103,7 @@ $V run --scenario test/home-life.mjs
 $V run --scenario test/home-physics.mjs
 $V run --scenario test/inhabitants.mjs
 $V run --scenario test/factory-network.mjs
+$V run --scenario test/factory-progression.mjs
 $V run --scenario test/parts.mjs
 $V run --scenario test/world-life.mjs
 $V run --scenario test/world-health.mjs
@@ -143,7 +144,7 @@ journal filters/sort/grouping/pin/hide, remembered panel state and Supplies chip
 `test/home-life.mjs` covers the cutaway driver vignette (now parked, since the driver keeps
 the helm while autopilot is steering). `test/home-physics.mjs` covers M3
 footprint/rotation/occupancy, edge blocking and doorways, reachability and last-door guards,
-driver relocation, the closed-roof/cutaway caravan prototype and a v11 save round-trip.
+driver relocation, the closed-roof/cutaway caravan prototype and a v12 save round-trip.
 `test/inhabitants.mjs` is the M4 acceptance scenario: direct-control sliding against a vault,
 the driver walking around it to the helm under autopilot, door-only exit/entry, a blocked
 route's readable journal line and Workshop warning, the cat walking then jumping onto a
@@ -153,9 +154,13 @@ scenario: auto-coupled and wire-bridged power, the helm/shield/processor priorit
 throttle, an 80% standalone processor, a boiler serving two smelters throttled to 8/12 with
 the boiler named as bottleneck and fixed by a hearth, a distiller → tank → combustion-engine
 chain that names its starved/full-tank bottlenecks and raises power/travel, sampled-rate
-offline buffer credit with no double credit, the read-only title preview, and a v11 save
-round-trip of stored fuel and flourish guards. `test/parts.mjs` covers catalogue
-search, recents and site-aware fitting. `test/world-life.mjs` covers varied starting
+offline buffer credit with no double credit, the read-only title preview, and a v12 save
+round-trip of stored fuel and flourish guards. `test/factory-progression.mjs` is the M6
+acceptance scenario: improvised and efficient crafting into the locker without teaching a
+blueprint, fallback recipes for critical machines, refined-material growth at 4×2, quarter-cell
+dressing (placement, removal, stat-free, growth shift), the Workshop Craft/Dress UI, a dressed
+cutaway capture, and a v12 save round-trip that repairs invalid and duplicate dressing
+entries. `test/parts.mjs` covers catalogue search, recents and site-aware fitting. `test/world-life.mjs` covers varied starting
 prosperity, the first-visit celebration/road reputation and the journey strip.
 
 `test/world-health.mjs` covers the terrain/town/errand/road/mover-goal regression:

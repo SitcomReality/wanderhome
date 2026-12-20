@@ -42,6 +42,11 @@ export function expandCost(w: number, h: number): Cost {
   const c: Cost = { coins: Math.round(40 * Math.pow(1.35, n - 6)), wood: 10 + n * 3, stone: 10 + n * 4 };
   if (n >= 10) c.iron = (n - 8) * 3;
   if (n >= 18) c.metal = (n - 16) * 2;
+  // Early rooms (and the first alcove at n = 6) stay raw-material affordable; later growth
+  // also asks for refined goods from the workshop machines (loom, tinker, kiln).
+  if (n >= 8) c.rope = Math.ceil((n - 6) / 2);
+  if (n >= 12) c.gears = Math.max(1, Math.floor((n - 10) / 2));
+  if (n >= 16) c.glass = Math.max(1, Math.floor((n - 14) / 2));
   return c;
 }
 
@@ -66,6 +71,9 @@ export function alcoveCost(w: number, h: number): Cost {
   };
   if (e.iron) c.iron = Math.max(1, Math.round(e.iron * 0.6));
   if (e.metal) c.metal = Math.max(1, Math.round(e.metal * 0.6));
+  if (e.rope) c.rope = Math.max(1, Math.round(e.rope * 0.6));
+  if (e.gears) c.gears = Math.max(1, Math.round(e.gears * 0.6));
+  if (e.glass) c.glass = Math.max(1, Math.round(e.glass * 0.6));
   return c;
 }
 

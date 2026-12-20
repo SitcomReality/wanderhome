@@ -15,9 +15,12 @@ import { drawHouseExtras } from '../art/vehicle/houseArt';
 import { drawFrame, drawCutawayWalls, drawFrameOverlay } from '../art/vehicle/frameArt';
 import { drawPart, drawMultiPart, partSeed } from '../art/vehicle/moduleArt';
 import { drawCat } from '../art/vehicle/catArt';
+import { drawDressing } from '../art/vehicle/dressingArt';
 import { skyState } from '../art/palette';
 import { meta } from '../family/meta';
-import { EDGE_ITEMS } from '../../content/index';
+import { EDGE_ITEMS, DRESSING_DEF } from '../../content/index';
+import { dressingSlotPoint } from '../sim/vehicle/dressing';
+import { angDiff } from '../core/math';
 import { C } from '../art/primitives';
 
 export type { PartOpts } from '../art/parts';
@@ -259,6 +262,14 @@ export function drawVehicleLocal(g: Game, ctx: C, t: number, opts: { garage?: bo
   const roof = roofOpacity(g, cutaway, garage, t);
 
   ctx.save();
+  // M6 light chassis personality: a small lean into turns and a frame-specific suspension
+  // wobble at speed. Purely visual; it never feeds back into handling.
+  if (!garage && g.loco !== 'hover') {
+    const flex = g.frame === 'f_timber' ? 1 : g.frame === 'f_glass' ? 0.55 : 0.8;
+    const turn = Math.max(-1, Math.min(1, angDiff(g.steerAngle, g.v.angle) / 0.45));
+    ctx.rotate(turn * 0.018 * flex * Math.min(1, speed / 6));
+    ctx.translate(0, Math.sin(t * 7.5) * 0.075 * flex * Math.min(1, speed / 10));
+  }
   if (!garage && speed > 2 && g.loco !== 'hover') ctx.translate(0, Math.sin(t * 18) * 0.25);
   if (g.loco === 'hover') ctx.translate(0, -1.5 + Math.sin(t * 3) * 0.6);
 
@@ -347,6 +358,23 @@ export function drawVehicleLocal(g: Game, ctx: C, t: number, opts: { garage?: bo
     });
   }
 
+  // Quarter-cell dressing props (stat-free, independent of the functional grid).
+  for (const d of g.dressing) {
+    const def = DRESSING_DEF[d.id];
+    if (!def) continue;
+    const p = dressingSlotPoint(g, d.cell, d.slot);
+    const w = g.toWorld(p.x, p.y + 1.4);
+    items.push({
+      worldY: w.y,
+      draw: () => {
+        ctx.save();
+        ctx.translate(p.x, p.y);
+        drawDressing(ctx, d.id, t, def.color);
+        ctx.restore();
+      },
+    });
+  }
+
   // Driver (g.av) — sorted by world base Y.
   if (g.av.inside && (!garage || cutaway)) {
     const world = g.toWorld(g.av.lx, g.av.ly + 2.5);
@@ -402,6 +430,33 @@ export function drawVehicleLocal(g: Game, ctx: C, t: number, opts: { garage?: bo
 
   // Hull cosmetics (paint, trinket, flag) — exterior, always on top.
   drawHouseExtras(ctx, g, t);
+
+  // M6 expansion staging: bolts, plating strips and a highlighted new bay (short, cosmetic).
+  if (g.expandFxT > 0) {
+    const a = Math.min(1, g.expandFxT / 0.45);
+    ctx.save();
+    ctx.globalAlpha = a;
+    const cells: number[] = [];
+    if (g.expandFxDir === 'w') for (let y = 0; y < g.gridH; y++) cells.push(g.cellIndex(0, y));
+    else for (let x = 0; x < g.gridW; x++) cells.push(g.cellIndex(x, g.gridH - 1));
+    for (const cell of cells) {
+      const p = g.cellLocal(cell);
+      ctx.fillStyle = 'rgba(255,209,102,0.10)';
+      ctx.fillRect(p.x - cs / 2 + 0.4, p.y - cs / 2 + 0.4, cs - 0.8, cs - 0.8);
+      ctx.strokeStyle = 'rgba(255,209,102,0.55)';
+      ctx.lineWidth = 0.35;
+      ctx.setLineDash([1.1, 1.1]);
+      ctx.strokeRect(p.x - cs / 2 + 0.4, p.y - cs / 2 + 0.4, cs - 0.8, cs - 0.8);
+      ctx.setLineDash([]);
+      ctx.fillStyle = '#e8b84a';
+      for (const [dx, dy] of [[-cs * 0.36, -cs * 0.36], [cs * 0.36, -cs * 0.36], [-cs * 0.36, cs * 0.36], [cs * 0.36, cs * 0.36]]) {
+        ctx.beginPath(); ctx.arc(p.x + dx, p.y + dy, 0.75, 0, TAU); ctx.fill();
+      }
+      ctx.fillStyle = 'rgba(255,255,255,0.5)';
+      ctx.fillRect(p.x - cs * 0.36, p.y - cs * 0.36, 0.5, cs * 0.72);
+    }
+    ctx.restore();
+  }
 
   // Existing vehicle status overlays (unchanged behaviour).
   if (!garage) {

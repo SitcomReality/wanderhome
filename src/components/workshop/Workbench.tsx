@@ -2,12 +2,14 @@
 // Now also shows multi-cell footprint previews, rotation state, edge-mode wall/partition placement,
 // and refusal reasons from `game.lastPlaceError`.
 import { useCallback, useEffect, useRef } from 'react';
-import { EDGE, EDGE_ITEMS, FRAMES, GRID_MAX_W, LOCOS, MOD } from '../../content/index';
+import { EDGE, EDGE_ITEMS, FRAMES, GRID_MAX_W, LOCOS, MOD, DRESSING_DEF } from '../../content/index';
+import { drawDressing } from '../../game/art/vehicle/dressingArt';
 import { drawPart } from '../../game/art/vehicle/moduleArt';
 import { setSpriteDeviceScale } from '../../game/art/spriteCache';
 import { drawTurret } from '../../game/art/vehicle/turretArt';
 import type { Game } from '../../game/engine';
 import { CELL } from '../../game/engine';
+import { dressingSlotPoint } from '../../game/sim/vehicle/dressing';
 import { cellX, cellY, coveredCells, fpOf } from '../../game/sim/vehicle/layout';
 import { Stats, cellChangeLabel } from '../../game/vehicleStats';
 import { drawNetworkOverlay, type NetOverlayMedia } from './networkOverlay';
@@ -18,6 +20,9 @@ export interface WorkbenchProps {
   rot: number; setRot: (n: number) => void;
   edgeMode: boolean; setEdgeMode: (v: boolean) => void;
   edgePick: string | null; setEdgePick: (id: string | null) => void;
+  /** M6 dressing mode: quarter-cell props; mutually exclusive with edge/pick/selection. */
+  dressMode: boolean; setDressMode: (v: boolean) => void;
+  dressPick: string | null; setDressPick: (id: string | null) => void;
   placeError: string | null; setPlaceError: (msg: string | null) => void;
   siteFocus: number | null; setSiteFocus: (n: number | null) => void;
   /** M5 network overlay medium ('off' draws nothing). */
@@ -28,7 +33,8 @@ export interface WorkbenchProps {
 const ROT_LABEL: Record<number, string> = { 0: '0°', 1: '90°', 2: '180°', 3: '270°' };
 
 export function Workbench({
-  game, pick, pickLocker, sel, hover, preview, rot, setRot, edgeMode, setEdgeMode, edgePick, setEdgePick, placeError, setPlaceError,
+  game, pick, pickLocker, sel, hover, preview, rot, setRot, edgeMode, setEdgeMode, edgePick, setEdgePick,
+  dressMode, setDressMode, dressPick, setDressPick, placeError, setPlaceError,
   siteFocus, setSiteFocus, net, setPick, setPickLocker, setSel, setHover, refresh,
 }: WorkbenchProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -44,6 +50,11 @@ export function Workbench({
   siteFocusRef.current = siteFocus;
   const edgeModeRef = useRef(edgeMode);
   edgeModeRef.current = edgeMode;
+  // Dress mode + chosen prop live in refs too: the RAF loop reads them every frame.
+  const dressModeRef = useRef(dressMode);
+  dressModeRef.current = dressMode;
+  const dressPickRef = useRef(dressPick);
+  dressPickRef.current = dressPick;
   const active = (idx: number) => activeCell(game, idx);
   const selDef = sel !== null && game.grid[sel] ? MOD[game.grid[sel]!] : null;
 
@@ -107,6 +118,7 @@ export function Workbench({
       const pv = previewRef.current;
       const sf = siteFocusRef.current;
       const em = edgeModeRef.current;
+      const dm = dressModeRef.current;
       const changes: { idx: number; label: string }[] = [];
 
       // ---- M5 network overlay: port nubs, connector flow and buffer bars in vehicle-local
@@ -141,6 +153,51 @@ export function Workbench({
             ctx.beginPath(); ctx.moveTo(cp.x - CELL / 2, cp.y + CELL / 2); ctx.lineTo(cp.x + CELL / 2, cp.y + CELL / 2);
           }
           ctx.strokeStyle = taken ? '#f87171' : '#7fd1e8'; ctx.lineWidth = 1; ctx.setLineDash([5, 5]); ctx.stroke(); ctx.setLineDash([]);
+        }
+      }
+
+      // ---- dress mode: quarter guide on the hovered cell + ghost of the chosen prop ----
+      if (dm) {
+        const dhv = hoverRef.current;
+        if (dhv !== null && active(dhv)) {
+          const cp = game.cellLocal(dhv);
+          const fx = (hoverPtRef.current.x - cp.x) / CELL + 0.5; // 0..1 across the cell
+          const fy = (hoverPtRef.current.y - cp.y) / CELL + 0.5;
+          if (fx >= 0 && fx < 1 && fy >= 0 && fy < 1) {
+            const slot = (fx < 0.5 ? 0 : 1) + (fy < 0.5 ? 0 : 2); // 0=NW 1=NE 2=SW 3=SE
+            // faint quarter grid so the four slots read as separate targets
+            ctx.strokeStyle = 'rgba(255,255,255,0.22)'; ctx.lineWidth = 0.25;
+            ctx.beginPath();
+            ctx.moveTo(cp.x, cp.y - CELL / 2); ctx.lineTo(cp.x, cp.y + CELL / 2);
+            ctx.moveTo(cp.x - CELL / 2, cp.y); ctx.lineTo(cp.x + CELL / 2, cp.y);
+            ctx.stroke();
+            const q = dressingSlotPoint(game, dhv, slot);
+            const occupied = !!game.dressingAt(dhv, slot);
+            const ddef = dressPickRef.current ? DRESSING_DEF[dressPickRef.current] : null;
+            ctx.save();
+            if (occupied) {
+              // removal target: soft rose ring + cross, gently pulsing
+              ctx.strokeStyle = `rgba(244,114,142,${0.6 + 0.25 * Math.sin(t * 5)})`; ctx.lineWidth = 0.5;
+              ctx.beginPath(); ctx.arc(q.x, q.y, CELL / 5, 0, Math.PI * 2); ctx.stroke();
+              ctx.beginPath();
+              ctx.moveTo(q.x - 1.2, q.y - 1.2); ctx.lineTo(q.x + 1.2, q.y + 1.2);
+              ctx.moveTo(q.x + 1.2, q.y - 1.2); ctx.lineTo(q.x - 1.2, q.y + 1.2);
+              ctx.stroke();
+            } else if (ddef) {
+              // ghost of the real prop art about to be placed, pulsing softly inside a colour ring
+              ctx.strokeStyle = ddef.color; ctx.lineWidth = 0.4;
+              ctx.globalAlpha = 0.55 + 0.25 * Math.sin(t * 5);
+              ctx.beginPath(); ctx.arc(q.x, q.y, CELL / 4, 0, Math.PI * 2); ctx.stroke();
+              ctx.globalAlpha = 0.55 + 0.15 * Math.sin(t * 5);
+              ctx.translate(q.x, q.y);
+              drawDressing(ctx, ddef.id, t, ddef.color);
+            } else {
+              // nothing picked: a faint dot keeps the slot visible as clickable
+              ctx.fillStyle = 'rgba(255,255,255,0.35)';
+              ctx.beginPath(); ctx.arc(q.x, q.y, 0.6, 0, Math.PI * 2); ctx.fill();
+            }
+            ctx.restore();
+          }
         }
       }
 
@@ -190,7 +247,7 @@ export function Workbench({
       }
       // ghost / footprint preview of the picked or moved part at the hover anchor,
       // coloured green when the whole footprint fits, red when blocked.
-      if (!em && hv !== null && active(hv) && (pk || sl !== null)) {
+      if (!em && !dm && hv !== null && active(hv) && (pk || sl !== null)) {
         const moving = sl !== null;
         const id = moving ? game.grid[sl] : pk;
         if (typeof id !== 'string') return;
@@ -306,6 +363,32 @@ export function Workbench({
   };
 
   const onClick = (e: React.MouseEvent<HTMLCanvasElement>) => {
+    // ---- dress mode: place / remove a quarter-cell prop ----
+    if (dressMode) {
+      const r = e.currentTarget.getBoundingClientRect();
+      const W = r.width, H = r.height;
+      const S = benchScale(game, W, H);
+      const lx = (e.clientX - r.left - W / 2) / S, ly = (e.clientY - r.top - H / 2) / S;
+      const gx = Math.floor(lx / CELL + game.gridW / 2), gy = Math.floor(ly / CELL + game.gridH / 2);
+      let idx: number | null = null;
+      if (gx >= 0 && gy >= 0 && gx < game.gridW && gy < game.gridH) idx = gy * GRID_MAX_W + gx;
+      if (idx === null) { setSel(null); setSiteFocus(null); setPlaceError(null); refresh(); return; }
+      const p = game.cellLocal(idx);
+      const fx = (lx - p.x) / CELL + 0.5; // 0..1 across the cell
+      const fy = (ly - p.y) / CELL + 0.5;
+      const slot = (fx < 0.5 ? 0 : 1) + (fy < 0.5 ? 0 : 2); // 0=NW 1=NE 2=SW 3=SE
+      if (game.dressingAt(idx, slot)) {
+        const ok = game.removeDressing(idx, slot);
+        setPlaceError(ok ? null : 'Could not remove that prop.');
+      } else if (dressPick) {
+        const ok = game.placeDressing(dressPick, idx, slot);
+        setPlaceError(ok ? null : game.lastPlaceError ?? 'That prop cannot go there.');
+      } else {
+        setPlaceError('Pick a prop from the dressing list first.');
+      }
+      setSel(null); setSiteFocus(null); refresh(); return;
+    }
+
     // ---- edge mode: place on / remove from a cell boundary ----
     if (edgeMode) {
       const r = e.currentTarget.getBoundingClientRect();
@@ -368,11 +451,11 @@ export function Workbench({
           hoverRef.current = null;
           if (!flushRef.current) flushRef.current = requestAnimationFrame(flushHover);
         }}
-        onContextMenu={(e) => { e.preventDefault(); if (edgeMode) { setEdgeMode(false); setEdgePick(null); } setPick(null); setPickLocker(false); setSel(null); setSiteFocus(null); setPlaceError(null); }} />
+        onContextMenu={(e) => { e.preventDefault(); if (edgeMode) { setEdgeMode(false); setEdgePick(null); } if (dressMode) { setDressMode(false); setDressPick(null); } setPick(null); setPickLocker(false); setSel(null); setSiteFocus(null); setPlaceError(null); }} />
       <div className="pointer-events-none absolute left-3 top-3 rounded-lg bg-black/50 px-2 py-1 text-[11px] text-stone-300">
         {FRAMES.find((f) => f.id === game.frame)?.name} · {LOCOS.find((l) => l.id === game.loco)?.name} · {game.gridW}×{game.gridH}
       </div>
-      {(pick || sel !== null || focusSite !== null || edgeMode || placeError) && (
+      {(pick || sel !== null || focusSite !== null || edgeMode || dressMode || placeError) && (
         <div className="pointer-events-none absolute bottom-3 left-1/2 -translate-x-1/2 rounded-full bg-black/70 px-3 py-1 text-xs text-amber-100">
           {placeError ? (
             <span className="text-rose-300">✕ {placeError}</span>
@@ -381,6 +464,12 @@ export function Workbench({
               <span className="font-semibold">Edge mode:</span>{' '}
               {edgePick ? <span className="text-stone-200">{EDGE_ITEMS.find((e) => e.id === edgePick)?.name ?? edgePick}</span> : <span className="text-stone-400">pick an edge item</span>}
               : click a boundary to place · click an existing edge to remove · right-click to exit
+            </>
+          ) : dressMode ? (
+            <>
+              <span className="font-semibold">Dressing:</span>{' '}
+              {dressPick ? <span className="text-stone-200">{DRESSING_DEF[dressPick]?.name ?? dressPick}</span> : <span className="text-stone-400">pick a prop</span>}
+              : click a quarter of a cell to place · click a prop to remove · right-click to exit
             </>
           ) : pick ? (
             <>

@@ -110,7 +110,7 @@ connected tank buffers instead of the hold, a Fuel Tank stores it, and a Combust
 burns it from the pipe to add its 15 power. Empty tanks starve the engine, a full tank stalls
 the refiller with a clear reason, and freeing room lets it resume.
 
-Network buffers and the once-only completion guards are saved (run format v11). Away time
+Network buffers and the once-only completion guards are saved (run format v12). Away time
 credits buffered fuel/heat from the same sampled-rate path as the hold, capped by free tank
 space, so a connected chain cannot double-credit on save/load. The title-screen preview is
 read-only for network buffers and never plays the completion flourish.
@@ -133,6 +133,33 @@ as a gift. A finished part works without its blueprint, and installing it never 
 blueprint. The Workshop catalogue starts on Buildable with a My locker strip, keeps All designs
 for browsing, and offers search, category chips, recently built/used parts, planned markers and
 site-aware ordering, so the question is “what fits here?” rather than “which row was it?”.
+
+### Making it yourself
+
+From M6, blueprints are not just shopping lists. **Craft to locker** in the Workshop consumes
+a part's recipe — advanced machines want refined goods such as metal, gears, rope or glass —
+and places one finished part straight into the locker without spending blueprint knowledge or
+fitting it. Known blueprints use the efficient recipe; the handful of critical progression
+machines (smelter, kiln, distiller, tinker bench, combustion engine, boiler, loom) also have an
+always-available, costlier **improvised fallback recipe** so a run can never stall on one
+town's unlucky blueprint stock. Towns still sell both blueprints and finished parts, and the
+tinker still leaves gifts. Crafting never teaches a blueprint (even an improvised one), and a refusal
+explains itself in the Workshop bar.
+
+Chassis growth is now a small project too. The first rear alcove still costs its familiar
+raw materials, but later columns/rows ask for refined goods (rope from the loom, gears from
+the tinker bench, glass from the kiln, then metal). Paying completes the expansion immediately
+— no timer and no failure state — and for a moment bolts, plating strips and a little dust pick
+out the new bay. Dressing props move with the deck when a column is added.
+
+The domestic layer is a saved, stat-free **dressing** layer of quarter-cell props: a mug,
+stack of books, tea light, copper pot, clay plant or fruit bowl. Each cell offers four
+quarter spots; props never touch occupancy, pathfinding, stats or the network and can be placed
+or removed in the Workshop's **Dress** mode. The title-screen preview, network buffers and
+dressing repairs all follow the same save (run format v12) and idle-safe rules.
+
+The vehicle also leans gently into turns and gives a frame-specific suspension wobble at
+speed, purely for feel — handling stays with the driving model.
 
 ### Settlements, from hamlet to city
 
@@ -249,7 +276,7 @@ resources and panels from anywhere, or set a waypoint.
 | Settlements & residents | procedural towns, path networks, local architecture, schedules, traits, memories, cats and moving day | `game/world/settlement/`, `game/sim/residents/` |
 | Parking | timed stops, waypoint arrivals, town browsing | `game/sim/vehicle/rest.ts` |
 | Supplies & plans | per-resource collection limits, build goals, plan-aware sell protection and foraging | `game/sim/vehicle/plan.ts` |
-| Workshop and locker | site-aware placement, cutaway, synergies, locker/unfit/salvage, locomotion/frames, rear alcove | `game/sim/vehicle/workshop.ts`, `vehicleStats.ts`, `components/workshop/` |
+| Workshop and locker | site-aware placement, cutaway, synergies, locker/unfit/salvage, craft-to-locker and fallbacks, locomotion/frames, rear alcove with refined growth, dressing layer | `game/sim/vehicle/workshop.ts`, `dressing.ts`, `vehicleStats.ts`, `components/workshop/` |
 | Exploration | landmarks, buffs, rumours, map reveals | `game/sim/exploration.ts` |
 | Offline | away earnings at the sampled rate | `game/sim/offline.ts` |
 | Family | generations, sparks, perks, inheritance, Scrapbook, postcards, milestones, visitors, coffee, cat | `game/family/` |

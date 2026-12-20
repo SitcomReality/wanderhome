@@ -3,7 +3,7 @@
 // (every known part is drawn with a canvas icon), so it should only re-render when the player
 // actually interacts with it. All mutations that change what it shows call `refresh()`.
 import { memo, useCallback, useEffect, useMemo, useState, useRef } from 'react';
-import { MOD, EDGE_ITEMS } from '../../content/index';
+import { MOD, EDGE_ITEMS, DRESSING } from '../../content/index';
 import type { Game } from '../../game/engine';
 import type { PanelPrefs } from '../../game/core/types';
 import { Stats, computeStats } from '../../game/vehicleStats';
@@ -49,6 +49,10 @@ function WorkshopComponent({ game, onClose, preselectPart }: { game: Game; onClo
   // Edge mode: wall / partition / doorway / railing placement on cell boundaries.
   const [edgeMode, setEdgeMode] = useState<boolean>(false);
   const [edgePick, setEdgePick] = useState<string | null>(null);
+  // M6 dressing mode: stat-free quarter-cell props on the deck. Mutually exclusive with
+  // edge mode and part picking; the chosen prop lives in dressPick (null = none).
+  const [dressMode, setDressMode] = useState<boolean>(false);
+  const [dressPick, setDressPick] = useState<string | null>(null);
   // Transient refusal reason shown after a failed placement / edge fit; cleared on success.
   const [placeError, setPlaceError] = useState<string | null>(null);
   // M5 network overlay medium ('off' hides it). Session-only: PanelPrefs has no field for it
@@ -80,7 +84,7 @@ function WorkshopComponent({ game, onClose, preselectPart }: { game: Game; onClo
   }, [sel, game.gridRot]);
 
   useEffect(() => {
-    if (pick) { setSel(null); setEdgeMode(false); setRot(0); setPlaceError(null); }
+    if (pick) { setSel(null); setEdgeMode(false); setDressMode(false); setDressPick(null); setRot(0); setPlaceError(null); }
   }, [pick]);
 
   // Open the Parts tab and pick a part sent in from the command palette.
@@ -91,6 +95,8 @@ function WorkshopComponent({ game, onClose, preselectPart }: { game: Game; onClo
       setPickLocker(false);
       setSel(null);
       setEdgeMode(false);
+      setDressMode(false);
+      setDressPick(null);
       setAppliedPreselect(preselectPart);
     }
   }, [preselectPart, appliedPreselect, game.known]);
@@ -174,9 +180,13 @@ function WorkshopComponent({ game, onClose, preselectPart }: { game: Game; onClo
               ))}
             </div>
             <div className="h-4 bg-white/10 w-px mx-2" />
-            <button onClick={() => { setEdgeMode((v) => !v); if (!edgeMode) { setPick(null); setSel(null); } setPlaceError(null); }}
+            <button onClick={() => { setEdgeMode((v) => !v); if (!edgeMode) { setPick(null); setSel(null); setDressMode(false); setDressPick(null); } setPlaceError(null); }}
               className={`ml-2 rounded-lg px-2 py-1 text-xs transition ${edgeMode ? 'bg-amber-400 text-stone-900' : 'text-stone-300 hover:bg-white/10'}`} title="Edge mode: walls, partitions, doorways and railings on cell boundaries">
               {edgeMode ? '✕ Edge' : '🧱 Edge'}
+            </button>
+            <button onClick={() => { setDressMode((v) => !v); if (!dressMode) { setPick(null); setSel(null); setEdgeMode(false); setEdgePick(null); } setPlaceError(null); }}
+              className={`ml-2 rounded-lg px-2 py-1 text-xs transition ${dressMode ? 'bg-amber-400 text-stone-900' : 'text-stone-300 hover:bg-white/10'}`} title="Dressing mode: cozy props on the quarters of a deck cell — no cost, no stats">
+              {dressMode ? '✕ Dress' : '🪴 Dress'}
             </button>
             <button onClick={onClose} className="ml-2 rounded-lg px-2 py-1 text-stone-300 hover:bg-white/10">✕</button>
           </div>
@@ -189,6 +199,8 @@ function WorkshopComponent({ game, onClose, preselectPart }: { game: Game; onClo
               rot={rot} setRot={setRot}
               edgeMode={edgeMode} setEdgeMode={setEdgeMode}
               edgePick={edgePick} setEdgePick={setEdgePick}
+              dressMode={dressMode} setDressMode={setDressMode}
+              dressPick={dressPick} setDressPick={setDressPick}
               placeError={placeError} setPlaceError={setPlaceError}
               net={netMedia} />
             {/* inspector + spec sheet */}
@@ -203,7 +215,7 @@ function WorkshopComponent({ game, onClose, preselectPart }: { game: Game; onClo
             {/* M5 network diagnostics: compact always-visible section above the tabs. */}
             <NetworkPanel game={game} media={netMedia} preview={preview} />
             <div className="mt-2.5">
-              {tab === 'parts' && <PartsTab game={game} pick={pick} setPick={setPick} setPickLocker={setPickLocker} setSel={setSel} refresh={refresh} siteFocus={siteFocus} setSiteFocus={setSiteFocus} edgeMode={edgeMode} />}
+              {tab === 'parts' && <PartsTab game={game} pick={pick} setPick={setPick} setPickLocker={setPickLocker} setSel={setSel} refresh={refresh} siteFocus={siteFocus} setSiteFocus={setSiteFocus} edgeMode={edgeMode} dressMode={dressMode} />}
 
               {tab === 'chassis' && <ChassisTab game={game} refresh={refresh} />}
 
@@ -213,7 +225,7 @@ function WorkshopComponent({ game, onClose, preselectPart }: { game: Game; onClo
         </div>
 
         {edgeMode && (
-          <div className="absolute bottom-1 left-1/2 -translate-x-1/2 flex gap-1">
+          <div className="absolute bottom-1 left-1/2 -translate-x-1/2 flex max-w-[95%] flex-wrap justify-center gap-1">
             <span className="px-2 py-1 rounded bg-black/70 text-[10px] text-stone-300">Place an edge</span>
             {EDGE_ITEMS.map((e) => (
               <button key={e.id} onClick={() => setEdgePick(e.id)} title={e.desc}
@@ -222,6 +234,18 @@ function WorkshopComponent({ game, onClose, preselectPart }: { game: Game; onClo
               </button>
             ))}
             <span className="px-2 py-1 rounded bg-black/70 text-[10px] text-stone-400">click a boundary to place · click an edge to remove</span>
+          </div>
+        )}
+        {dressMode && (
+          <div className="absolute bottom-1 left-1/2 -translate-x-1/2 flex max-w-[95%] flex-wrap justify-center gap-1">
+            <span className="px-2 py-1 rounded bg-black/70 text-[10px] text-stone-300">Dressing</span>
+            {DRESSING.map((d) => (
+              <button key={d.id} data-dressing={d.id} onClick={() => setDressPick(dressPick === d.id ? null : d.id)} title={d.name}
+                className={`rounded px-2 py-1 text-[10px] border transition ${dressPick === d.id ? 'bg-amber-400 text-stone-900 border-amber-400' : 'border-white/10 text-stone-300 hover:bg-white/10'}`} style={{ borderColor: d.color }}>
+                {d.name}
+              </button>
+            ))}
+            <span className="px-2 py-1 rounded bg-black/70 text-[10px] text-stone-400">pick a prop · click a quarter of a cell to place · click a prop to remove · right-click to exit</span>
           </div>
         )}
       </div>

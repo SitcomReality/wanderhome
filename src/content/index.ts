@@ -15,5 +15,6 @@ export { LOCOS } from './vehicle/locomotion';
 export { FRAMES } from './vehicle/frames';
 export { MODULES, CAT_INFO } from './vehicle/parts';
 export { EDGE_ITEMS, EDGE_KIND_DEFAULTS } from './vehicle/edges';
+export { DRESSING, DRESSING_DEF } from './dressing';
 export * from './registry';
 export * from './queries';

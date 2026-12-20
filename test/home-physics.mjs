@@ -1,6 +1,6 @@
 // M3 physical-vehicle scenario: footprint/rotation/occupancy, edge blocking,
 // reachability and last-door guards, relocation, the canonical caravan prototype
-// (closed roof vs cutaway) and a save v11 round-trip.
+// (closed roof vs cutaway) and a save v12 round-trip.
 const SEED = 'mossy-teapot-42';
 
 export default async function ({ page, assert, screenshot, log }) {
@@ -228,7 +228,7 @@ export default async function ({ page, assert, screenshot, log }) {
   await page.press('Escape');
   await page.pause(250);
 
-  // ---- (d) save v11 round-trip ----
+  // ---- (d) save v12 round-trip ----
   await page.evaluate(`(() => {
     const g = window.__wanderhaus;
     g.roofMode = 'cutaway';
@@ -237,7 +237,7 @@ export default async function ({ page, assert, screenshot, log }) {
     globalThis.__wanderhausNoSave = true;
   })()`);
   const rawVersion = await page.evaluate('JSON.parse(localStorage.getItem("wanderhaus-save-v1")).v');
-  assert.equal(rawVersion, 11, 'the run save is version 11');
+  assert.equal(rawVersion, 12, 'the run save is version 12');
   await page.reload();
   await page.waitFor('window.__APP_READY__ === true');
   await page.pause(500);
@@ -255,17 +255,17 @@ export default async function ({ page, assert, screenshot, log }) {
     };
   })()`);
   log('save round-trip: ' + JSON.stringify(round));
-  assert.equal(round.gridW, 5, 'save v11 keeps the active deck width');
-  assert.equal(round.gridH, 2, 'save v11 keeps the active deck height');
-  assert.equal(round.hold, 'hold', 'save v11 keeps the multi-cell vault');
-  assert.equal(round.steam, 'steam', 'save v11 keeps the multi-cell boiler');
-  assert.equal(round.door, 'door', 'save v11 keeps the door');
-  assert.equal(round.rotHold, 0, 'save v11 keeps rotation');
-  assert.equal(round.rotSteam, 0, 'save v11 keeps rotation for the boiler anchor');
-  assert.deepEqual(round.edge, [{ id: 'partition', cell: 1, side: 'e' }], 'save v11 keeps the edge layer');
-  assert.equal(round.roofMode, 'cutaway', 'save v11 keeps the roof preference');
-  assert.equal(round.holdCells, 2, 'save v11 rebuilds derived footprint coverage');
-  assert.equal(round.doorCount, 1, 'save v11 keeps the single canonical door');
+  assert.equal(round.gridW, 5, 'save v12 keeps the active deck width');
+  assert.equal(round.gridH, 2, 'save v12 keeps the active deck height');
+  assert.equal(round.hold, 'hold', 'save v12 keeps the multi-cell vault');
+  assert.equal(round.steam, 'steam', 'save v12 keeps the multi-cell boiler');
+  assert.equal(round.door, 'door', 'save v12 keeps the door');
+  assert.equal(round.rotHold, 0, 'save v12 keeps rotation');
+  assert.equal(round.rotSteam, 0, 'save v12 keeps rotation for the boiler anchor');
+  assert.deepEqual(round.edge, [{ id: 'partition', cell: 1, side: 'e' }], 'save v12 keeps the edge layer');
+  assert.equal(round.roofMode, 'cutaway', 'save v12 keeps the roof preference');
+  assert.equal(round.holdCells, 2, 'save v12 rebuilds derived footprint coverage');
+  assert.equal(round.doorCount, 1, 'save v12 keeps the single canonical door');
 
   console.log(JSON.stringify({ mechanics, edges, proto, round }));
 }

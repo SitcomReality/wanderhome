@@ -8,6 +8,7 @@ import { completeGoal } from './plan';
 import { siteFits, validSiteFor } from './workOrder';
 import { cellX, cellY, coveredCells, fpOf, computeLayout, checkAccess, type Layout } from './layout';
 import { pruneEdges } from './edges';
+import { shiftDressingForWidth } from './dressing';
 
 
 /**
@@ -66,6 +67,37 @@ export function noteRecent(g: Game, id: string) {
   g.recentParts = g.recentParts.filter((x) => x !== id);
   g.recentParts.unshift(id);
   if (g.recentParts.length > 8) g.recentParts.length = 8;
+}
+
+/** M6 fabrication: the recipe used to make a finished part into the locker. Known blueprints
+ *  use the efficient `recipe` (defaulting to the part's normal cost); critical parts without
+ *  their blueprint fall back to the always-available `fallbackRecipe` (improvised, costlier). */
+export function craftCostFor(g: Game, id: string): { cost: Cost; improvised: boolean } | null {
+  const d = MOD[id];
+  if (!d || d.cat === 'core') return null;
+  if (g.known.includes(id)) return { cost: d.recipe ?? d.cost, improvised: false };
+  if (d.fallbackRecipe) return { cost: d.fallbackRecipe, improvised: true };
+  return null;
+}
+
+/** Craft one finished part into the locker (never auto-sold, never fitted). */
+export function craftPart(g: Game, id: string): boolean {
+  const d = MOD[id];
+  if (!d) { g.lastPlaceError = 'Unknown part.'; return false; }
+  if (d.cat === 'core') { g.lastPlaceError = 'The cockpit is the heart of the home and cannot be crafted.'; return false; }
+  const c = craftCostFor(g, id);
+  if (!c) { g.lastPlaceError = 'That blueprint has not been found yet.'; return false; }
+  if (!g.canAfford(c.cost)) { g.lastPlaceError = 'Not enough materials to craft that part.'; return false; }
+  g.pay(c.cost);
+  g.locker[id] = (g.locker[id] ?? 0) + 1;
+  g.lockerFrom[id] = 'crafted';
+  noteRecent(g, id);
+  g.lastPlaceError = null;
+  sfx('buy', 0.9);
+  g.addLog(c.improvised
+    ? `🛠️ Crafted ${d.name} with an improvised recipe — find the blueprint for the efficient one.`
+    : `🛠️ Crafted ${d.name} into the locker.`, '#7fd1e8');
+  return true;
 }
 
 interface Board {
@@ -364,6 +396,23 @@ export function buildFrame(g: Game, id: string) {
   return true;
 }
 
+/** Short visual feedback for a completed expansion (no timer/failure state; purely cosmetic). */
+function stageExpansion(g: Game, dir: 'w' | 'h', alcove: boolean): void {
+  g.expandFxT = 1.6;
+  g.expandFxDir = dir;
+  g.shake(1.4);
+  const cells: number[] = [];
+  if (dir === 'w') for (let y = 0; y < g.gridH; y++) cells.push(g.cellIndex(0, y));
+  else for (let x = 0; x < g.gridW; x++) cells.push(g.cellIndex(x, g.gridH - 1));
+  for (const cell of cells) {
+    const p = g.cellLocal(cell);
+    const w = g.toWorld(p.x, p.y);
+    g.burst(w.x, w.y, 5, ['#d9c08a', '#c2a878', '#e8dcc0', '#a89270'], 38, 0.75, 1.3);
+    g.burst(w.x, w.y, 2, ['#ffffff', '#ffd166'], 26, 0.5, 1.0);
+  }
+  g.popup(g.v.x, g.v.y - g.hh - 12, alcove ? 'ALCOVE GROWN' : 'DECK EXPANDED', '#ffd166');
+}
+
 /** Width expansions add a new rear column, so every existing edge boundary shifts one column. */
 function shiftEdgesForWidth(g: Game): void {
   g.edgeLayer = g.edgeLayer.map((e) => ({ ...e, cell: e.cell + 1 }));
@@ -381,12 +430,14 @@ export function expand(g: Game, dir: 'w' | 'h') {
     for (let y = 0; y < GRID_MAX_H; y++) for (let x = GRID_MAX_W - 1; x > 0; x--) g.gridRot[g.cellIndex(x, y)] = g.gridRot[g.cellIndex(x - 1, y)];
     for (let y = 0; y < GRID_MAX_H; y++) { g.grid[g.cellIndex(0, y)] = null; delete g.gridFrom[g.cellIndex(0, y)]; delete g.gridRot[g.cellIndex(0, y)]; }
     shiftEdgesForWidth(g);
+    shiftDressingForWidth(g);
     g.gridW++;
     // A width expansion builds the same room an alcove would have; either plan completes.
     completeGoal(g, 'alcove');
   } else g.gridH++;
   g.computeStats();
   g.relocateDriver();
+  stageExpansion(g, dir, false);
   sfx('buy');
   g.addLog(`Chassis expanded to ${g.gridW}×${g.gridH}!`, '#2ecc71');
   completeGoal(g, 'expand');
@@ -408,12 +459,14 @@ export function expandAlcove(g: Game) {
   for (let y = 0; y < GRID_MAX_H; y++) for (let x = GRID_MAX_W - 1; x > 0; x--) g.gridRot[g.cellIndex(x, y)] = g.gridRot[g.cellIndex(x - 1, y)];
   for (let y = 0; y < GRID_MAX_H; y++) { g.grid[g.cellIndex(0, y)] = null; delete g.gridFrom[g.cellIndex(0, y)]; delete g.gridRot[g.cellIndex(0, y)]; }
   shiftEdgesForWidth(g);
+  shiftDressingForWidth(g);
   g.gridW++;
   // A second window in the new rear wall; the bay below it stays open floor.
   g.grid[g.cellIndex(0, 0)] = 'window';
   g.gridFrom[g.cellIndex(0, 0)] = 'crafted';
   g.computeStats();
   g.relocateDriver();
+  stageExpansion(g, 'w', true);
   sfx('buy');
   g.addLog(`🪟 The rear wall moves back — a cozy ${g.gridW}×${g.gridH} alcove, and a second window lights the road.`, '#ffd166');
   // The alcove completes both the alcove plan and any generic chassis-expansion plan.

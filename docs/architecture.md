@@ -82,13 +82,26 @@ compatible facing ports across cell boundaries, and wire/pipe/duct conduits) and
 per-part status/factors. Power keeps a helm reserve first, then allocates shields, weapons,
 tools, processors and comfort in priority order, returning surplus to traction; heat and
 fuel throttle proportionally. Fuel buffers live in `Game.mediaBuffers` and persist in the
-run save (v11); topology and throttle state re-derive on load. Stored fuel can be built by a
+run save (now v12); topology and throttle state re-derive on load. Stored fuel can be built by a
 connected distiller, held by a tank, and burned by a connected combustion engine; an
 unconnected network-aware consumer keeps working at its standalone baseline. A once-only
 completion flourish is guarded by `Game.networkSeen` (persisted) and never runs on the title
 preview. The old `hot`/`cold`/`noisy` adjacency tags are now also spatial fields with distance
 decay in `computeStats` (adjacent anchors still weigh 1, so the familiar Workshop notes and
 values remain the baseline while a distant boiler or saw is felt more softly).
+
+M6 progression adds **fabrication** and a **dressing** layer. `craftPart` in
+`sim/vehicle/workshop.ts` consumes a content `recipe` (default: the part's normal cost) into
+the locker when the blueprint is known, or an always-available `fallbackRecipe` for critical
+machines when the blueprint is missing; it never teaches a blueprint and never fits the part.
+Growth cost formulas in `content/queries.ts` keep the first alcove raw-material affordable
+and add refined rope/gears/glass to later tiles; `Workshop.expand`/`expandAlcove` set a short
+transient `expandFxT` staging effect (bolts, plating, dust) and shift the dressing layer with
+the rest of the deck. `Game.dressing` is an independent list of `{ id, cell, slot }` quarter
+props (slot 0–3 in a 2×2 grid per cell) with no effect on stats, occupancy or pathing; it is
+saved (v12), validated/deduped on load, rendered in the world Y-sort, and placed/removed in
+the Workshop's Dress mode. The vehicle also has a small visual-only lean into turns and a
+frame-dependent suspension wobble; it never changes handling.
 
 Lighting is driven by the visual `skyState`: a flat ambient `multiply` fill
 (skipped near noon when there are no lights), additive cached glow pools from a bounded
@@ -160,7 +173,8 @@ src/
         stations.ts             station spots derived from part content + driver goal shape
         network.ts              pure machine-port topology (auto-coupling, components, buffers)
         machines.ts             per-tick power/heat/fuel solve, allocation, summaries, flourish
-        workshop.ts             place/move/rotate/unfit/salvage parts, edge checks, relocation
+        workshop.ts             place/move/rotate/unfit/salvage parts, craft-to-locker, edge checks, relocation
+        dressing.ts             stat-free quarter-cell dressing layer (placement, repairs, growth shift)
         workOrder.ts            town work orders: quote missing materials, atomic buy-and-fit
       cat.ts                    the deck cat agent: walking, jumps, perch scoring, rest modes
       inhabitants.ts            occasional journal lines drawn from real driver/cat state
@@ -249,6 +263,7 @@ test/                       browser scenarios; see docs/testing.md
   home-physics.mjs          footprints, walls/door, driver path, cat perch/jump (M3/M4 notes)
   inhabitants.mjs           M4 driver collision/helm/door, cat walk+jump/perch loss, narrative
   factory-network.mjs       M5 auto-coupling/conduits, power priority, heat/fuel chains, offline, save
+  factory-progression.mjs   M6 crafting/fallbacks, refined growth, dressing, Workshop UI, save v12
   parts.mjs                 workshop catalogue search, recents and site-aware fitting
   world-life.mjs            town variety, celebration/reputation and journey strip
   world-health.mjs          terrain/town/road/errand/mover regressions

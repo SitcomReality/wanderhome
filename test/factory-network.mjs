@@ -412,7 +412,7 @@ export default async function ({ page, assert, screenshot, log }) {
     globalThis.__wanderhausNoSave = true;
     return { v: JSON.parse(localStorage.getItem('wanderhaus-save-v1')).v, fuel: g.mediaBuffers[idx].fuel };
   })()`);
-  assert.equal(saved.v, 11, 'the run save is version 11');
+  assert.equal(saved.v, 12, 'the run save is version 12');
   await page.reload();
   await page.waitFor('window.__APP_READY__ === true');
   await page.pause(500);
