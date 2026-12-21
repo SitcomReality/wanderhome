@@ -150,7 +150,7 @@ samples frame pacing with beams forced and logs lighting/shadow timing. It reuse
 door/window floor modules), hull-edge door/window placement rules (hull-only mounts, window
 +1 comfort) and the last-door guard, rear door/window remapping on growth and the alcove's
 rear-hull window, reaching 14×10 with access intact and a wicker frame refusing at its 96-tile
-support, a v14 save round-trip at 14×10, and the driver exiting/entering through the hull
+support, a v15 save round-trip at 14×10, and the driver exiting/entering through the hull
 door on a fresh page.
 
 `test/m0-scale.mjs` is the M0 acceptance scenario for world scale: the `SCALE` contract
@@ -173,34 +173,51 @@ and the auto-fit camera at 6×4 → 10×6 → 14×10 through
 `.artifacts/m1/evidence/` (day/night home closed+open, HUD day/night, Workshop default/
 details/placing/selected/closed and the 6×4/10×6/14×10 fits).
 
-`test/m2-hand.mjs` is the rework M2 acceptance scenario. It checks the mode-free shell (no
-visible Edge/Dress/Net/Cutaway/Leads/Chassis controls, no `[data-tab]`/`[data-mode]` hooks;
-roof Auto/Open/Closed and overlay None/Power/Heat/Fuel in the canvas corner); the one-hand
-grammar through the `workshopProbe()` state (hand/selection/overlay/roof/undo-redo depth):
-place an owned part, move, rotate, remove, undo and redo; a failed placement is
-history-neutral and shows its site reason; structure items are catalogue objects (a
-drag-painted wall run is one undo entry, walls can be moved, mount refusals explain
-themselves); decor props take free tile-local positions (multiple per tile, spacing
-refusals, move/remove, v14 save round-trip); known unowned parts have a **Make for locker**
-primary and the Wishlist view lists pins, seen designs and rumours; the home inspector
-covers growth and its undo; and Esc/right-click cancel, `R`, Delete and the undo/redo
-shortcuts work. Passing captures are copied to `.artifacts/m2/evidence/`.
+`test/m2-hand.mjs` is the rework M2 acceptance scenario (updated for M3). It checks the
+mode-free shell (no visible Edge/Dress/Net/Cutaway/Leads/Chassis controls, no
+`[data-tab]`/`[data-mode]` hooks; roof Auto/Open/Closed and overlay None/Power/Heat/Fuel in
+the canvas corner); the one-hand grammar through the `workshopProbe()` state
+(hand/selection/overlay/roof/undo-redo depth): place an owned part, move, rotate, remove,
+undo and redo; a failed placement is history-neutral and shows its site reason; structure
+items are catalogue objects (a drag-painted wall run is one undo entry, walls can be moved,
+mount refusals explain themselves); decor props take free tile-local positions (multiple
+per tile, spacing refusals, move/remove, v15 save round-trip); known unowned parts have
+**Add to project**/Remove-from-project primary actions and **Make for locker** in details;
+the Wishlist view lists pins, seen designs and rumours; the home inspector adds a growth
+ghost to the project and Build expands the deck while clearing undo (undo cannot shrink
+built growth); and Esc/right-click cancel, `R`, Delete and the undo/redo shortcuts work.
+Passing captures are copied to `.artifacts/m2/evidence/`.
 
-`test/workorder.mjs` covers a docked work order: a stale/failed fit changes nothing, plan
-replacement waits for confirmation, "Buy what's here" buys only what coins/cargo allow, and
-"Gather instead" leaves a site ghost. `test/palette.mjs` covers the `K` search palette.
+`test/m3-project.mjs` is the rework M3 acceptance scenario. It checks the mode-free shell
+and absence of any visible Edge/Dress/Net/Plan/Leads/Cutaway control or `[data-plan]` hook;
+the shared project card in the Workshop, Supplies and the HUD; catalogue Add to project /
+Remove from project primaries with Make for locker in details; ghost placement from the
+ghost hand, move, rotate, delete, reorder and remove, all undoable before Build; an
+unaffordable ghost surviving v15 save/reload and completing through the one offline path
+(exactly once, no double-spend reported by a second offline call); Build clearing the undo
+history so completed construction cannot be rolled back; pause/resume/cancel and refused
+ghost edits while armed; Run diagnosing a power-starved Claw Arm including ghosts with no
+real-game mutation or `networkSeen` change, and Show power; town **Buy missing here**
+fitting a project item atomically; one rectangular expansion with module ghost-site
+remapping; and a final v15 reload. Captures live under `.artifacts/m3/evidence/`.
+
+`test/workorder.mjs` covers a docked work order on the project: a stale/failed fit changes
+nothing, **Add to project** leaves a free unarmed site ghost, and **Buy missing here**
+atomically buys the shortfall, fits the part and satisfies the ghost (no parallel plan).
+`test/palette.mjs` covers the `K` search palette.
 `test/locker.mjs` covers buying a finished part without its blueprint, install → unfit →
 refit → move → salvage, and a save/reload round-trip. `test/journal.mjs` covers town intel,
-journal filters/sort/grouping/pin/hide, remembered panel state and Supplies chips (on a v14
+journal filters/sort/grouping/pin/hide, remembered panel state and Supplies chips (on a v15
 save). `test/home.mjs` covers the furnished 6×4 starter (2×2 cockpit, 1×2 bunk, crate, claw,
-hull-edge door/window, 16 free floor tiles), site rules, the rear alcove at 6×4 — cost
-{coins 30, wood 20, stone 20}, anchors shifted one column, a rear-hull window edge and no
-floor window — and generic expansion clearing the alcove plan; `test/home-life.mjs` covers
+hull-edge door/window, 16 free floor tiles), site rules, the rear alcove at 6×4 through
+the project — planning is free, Build spends {coins 30, wood 20, stone 20}, anchors shift
+one column, a rear-hull window edge and no floor window — and a generic expansion through
+the same project path; `test/home-life.mjs` covers
 the cutaway driver vignette (now parked, since the driver keeps
 the helm while autopilot is steering). `test/home-physics.mjs` covers the pre-rework
 physical-vehicle workstream: footprint/rotation/occupancy, edge blocking and doorways,
 reachability and last-door guards, driver relocation, the closed-roof/cutaway caravan
-prototype and a v14 save round-trip. `test/inhabitants.mjs` is the pre-rework residents
+prototype and a v15 save round-trip. `test/inhabitants.mjs` is the pre-rework residents
 workstream scenario: direct-control sliding against a vault,
 the driver walking around it to the helm under autopilot, door-only exit/entry, a blocked
 route's readable journal line and Workshop warning, the cat walking then jumping onto a
@@ -210,18 +227,18 @@ networks workstream scenario: auto-coupled and wire-bridged power, the helm/shie
 throttle, an 80% standalone processor, a boiler serving two smelters throttled to 8/12 with
 the boiler named as bottleneck and fixed by a hearth, a distiller → tank → combustion-engine
 chain that names its starved/full-tank bottlenecks and raises power/travel, sampled-rate
-offline buffer credit with no double credit, the read-only title preview, and a v14 save
+offline buffer credit with no double credit, the read-only title preview, and a v15 save
 round-trip of stored fuel and flourish guards. `test/factory-progression.mjs` is the
-pre-rework crafting/dressing workstream scenario: improvised and efficient crafting into the locker without teaching a
-blueprint, fallback recipes for critical machines, refined-material growth at 8×4 (credit at 9×4), free-position
-dressing (placement, removal, stat-free, growth shift), the Workshop Make-for-locker and Decor
-catalogue, a dressed
-cutaway capture, and a v14 save round-trip that repairs invalid, out-of-tile and crowding dressing
-entries. `test/parts.mjs` covers catalogue search and site-aware fitting. `test/world-life.mjs` covers varied starting
-prosperity, the first-visit celebration/road reputation and the journey strip (on a v14
+pre-rework crafting/dressing workstream scenario: improvised and efficient crafting into the
+locker without teaching a blueprint, fallback recipes for critical machines, refined-material
+growth through project ghosts (the third width expansion spends rope), free-position dressing
+(placement, removal, stat-free, growth shift), the Workshop Make-for-locker detail action and
+Decor catalogue, a dressed cutaway capture, and a v15 save round-trip that repairs invalid,
+out-of-tile and crowding dressing entries. `test/parts.mjs` covers catalogue search and site-aware fitting. `test/world-life.mjs` covers varied starting
+prosperity, the first-visit celebration/road reputation and the journey strip (on a v15
 save).
 
-`test/settlement-save.mjs` covers settlement memory on a current v14 save: town wealth,
+`test/settlement-save.mjs` covers settlement memory on a current v15 save: town wealth,
 memory, bonds and docked passengers/offers round-trip, and a pre-rework (v12) save is copied
 to `wanderhaus-save-unreadable-backup` with its run data intact before a fresh 6×4 starter
 home is built.
@@ -252,23 +269,29 @@ client coordinates for a grid cell, with an optional tile-local offset, using th
 `benchScale`) and `layerDebug()` (static
 shell-layer cache keys, world roof-closed amount and motion state) — and the M2 workshop
 probe `workshopProbe()` (hand kind/id/rotation, selection kind, overlay, roof view/mode,
-`canUndo`/`canRedo`, history depth and cursor (past length), grid visibility, failure and status
-line, read back from the DOM attributes listed below). The debug launch also
+`canUndo`/`canRedo`, history depth and cursor (past length), grid visibility, failure and
+status line, plus the M3 project fields (projectArmed/projectPaused/projectItems/
+projectBlocked/buildFx/runOpen), read from the DOM attributes and live game state). The debug launch also
 accepts `&seed=NAME` to pin a fresh world's seed. These handles are absent
 in normal play and are only used by tests; no debug UI is drawn.
 
 Tests select controls through stable data attributes rather than emoji or layout:
 `data-hud` (workshop, town, park, drive, step, action, help-close, ...), `data-workshop-root`/
 `data-workshop-close`/`data-workshop-stage`/`data-status-line`,
-`data-shelf`, `data-cat`, `data-part`, `data-edge`, `data-dressing`, `data-plan`, `data-craft`,
-`data-stat`/`data-stat-details`, `data-project-card`/`data-project-toggle`, and the M2
-state hooks `data-hand`/`data-hand-id`/`data-hand-rot`, `data-selection`/`data-selection-idx`,
+`data-shelf`, `data-cat`, `data-part`, `data-edge`, `data-dressing`, `data-add-project`,
+`data-remove-project`, `data-stat`/`data-stat-details`, the shared project card
+(`data-project-card`/`data-project-toggle`/`data-project-status`/`data-project-item`/
+`data-project-remove`/`data-project-up`/`data-project-down`/`data-project-build`/
+`data-project-pause`/`data-project-resume`/`data-project-cancel`/`data-project-buy`/
+`data-project-open-stores`), the Workshop Run controls (`data-run`/`data-run-panel`/
+`data-run-summary`/`data-run-show`/`data-run-close`), and the M2 state hooks
+`data-hand`/`data-hand-id`/`data-hand-rot`, `data-selection`/`data-selection-idx`,
 `data-overlay` (with `data-net` aliases kept one release for the M1 selectors), `data-roof`/
 `data-roof-view`, `data-home`, `data-home-inspector`, `data-inspector`, `data-receipt`,
 `data-site-reason`, `data-undo`/`data-redo`/`data-can-undo`/`data-can-redo` and
-`data-history-depth`/`data-history-index`. The old `data-mode`, `data-tab` and header
-Net group are gone; `data-net` now only aliases the corner overlay buttons (off/power/heat/fuel)
-for one release of M1 selectors. Keep these attributes when
+`data-history-depth`/`data-history-index`. The old `data-mode`, `data-tab`, `data-plan`,
+`data-craft` and header Net group are gone; `data-net` now only aliases the corner overlay
+buttons (off/power/heat/fuel) for one release of M1 selectors. Keep these attributes when
 restyling or moving a control; update the scenario if an interaction genuinely changes.
 `test/visual-baselines.mjs` is the reference for a clean, fixed-seed capture.
 
@@ -292,7 +315,7 @@ stop autosave and unload handlers from writing the test run to the browser profi
   inheritance appears, a new run starts clean.
 - **Idle safety:** leave the game alone for a while; the house recovers from breakdowns and
   keeps earning.
-- **UI:** the HUD, workshop, town, Supplies & Plans, memories, and family panels all open and
+- **UI:** the HUD, workshop, town, Supplies, memories, and family panels all open and
   close; the game still works with the UI hidden (`H`) and at a narrow width. `K` opens the
   command palette, which searches towns, parts, resources and panels.
 - **Home:** a new house has the furnished 6×4 starter — a 2×2 cockpit at the front, a 1×2
@@ -319,9 +342,15 @@ stop autosave and unload handlers from writing the test run to the browser profi
   page. Supplies shows best-known sell/buy chips.
 - **World:** varying starting prosperity, a first-visit lantern/fiddle celebration with
   road-travelling reputation, and the journal's "road behind you" strip.
-- **Plans:** plan a chassis expansion or known part from the Workshop, confirm the HUD goal bar
-  appears away from town, set a collection limit, and confirm it survives a close/reopen. Build
-  the planned item and confirm the plan clears.
+- **Project & Build:** add a growth or known-part ghost from the Workshop (Add to project),
+  move/rotate/remove/reorder it and undo; confirm the same project card appears on the HUD
+  and in Supplies. Build an affordable project and a deliberately unaffordable one: the
+  first consumes materials at once, the second gathers over time (and after an away
+  period). Pause/resume/cancel; confirm undo cannot roll back built construction. Set a
+  collection limit and confirm it survives a close/reopen.
+- **Run:** with a power-starved tool or machine, open Run in the Workshop and confirm the
+  summary names the problem and Show power turns on the overlay; confirm the design and
+  resources were unchanged, then add a power-source ghost and Run again before Build.
 - **Mouse & parking:** left-clicking the world must not set a waypoint; right-clicking must.
   Park, resume, and confirm a manual waypoint parks on arrival and auto-resumes after its timer.
   Open a town panel while docked and confirm the house stays put while browsing.

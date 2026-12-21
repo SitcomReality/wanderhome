@@ -1,10 +1,14 @@
 # The Workshop and the home
 
 **Status:** decided design (D4–D12). M2 (2026-12-21) implemented the one-hand half: the
-explicit hand/selection/view/overlay state, the catalogue (Make for locker still primary for
-known unowned parts until M3), undo/redo, free decor, site reasons and the visual feedback
-pass. The project/Build/Run half below is still M3, and routes plus the Space/Comfort
-overlays are M5. Implementation state and invariants are in [engineering.md](engineering.md).
+explicit hand/selection/view/overlay state, the catalogue, undo/redo, free decor, site
+reasons and the visual feedback pass. M3 (2026-12-21) implemented the project/Build/Run
+half: one saved ordered project of ghosts, free ghost editing before Build, Build arming
+and crew builds through the normal simulation and offline path, the shared ProjectCard in
+Workshop/Supplies/HUD, per-item town "buy missing here", and the side-effect-free Run
+diagnostic. Structure fittings and decor remain immediate (user scope decision); routes
+and the Space/Comfort overlays are M5, and full pin/offered-fix diagnostics are M5 too.
+Implementation state and invariants are in [engineering.md](engineering.md).
 **Use:** this is the behaviour of the building mode. Visual tokens and art direction are in
 [visual-language.md](visual-language.md).
 

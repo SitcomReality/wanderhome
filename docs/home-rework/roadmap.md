@@ -1,10 +1,10 @@
 # Roadmap
 
-**Status:** implementation order. G0 is approved (2026-12-20); M0, M1 and M2 are implemented
-and verified (2026-12-21); M3–M7 are pending, and the M0–M3 human review is still ahead.
-**Use:** follow this order. A milestone ends with its exit checks; the next one does not
-start until they pass. M0–M3 are the vertical slice. M4 onward wait for a human review of
-that slice.
+**Status:** implementation order. G0 is approved (2026-12-20); M0, M1, M2 and M3 are
+implemented and verified (2026-12-21); M4–M7 are pending, and the M0–M3 human review is the
+next gate. **Use:** follow this order. A milestone ends with its exit checks; the next one
+does not start until they pass. M0–M3 are the vertical slice. M4 onward wait for a human
+review of that slice.
 
 The design they implement is in [decisions.md](decisions.md), [scale.md](scale.md),
 [workshop.md](workshop.md), and [visual-language.md](visual-language.md). The technical
@@ -18,8 +18,8 @@ constraints are in [engineering.md](engineering.md).
 | M0 | Scale and tile foundation | The game is at its final scale: H = 8, 6×4/14×10 tile home, new footprints and building proportions. | Implemented (2026-12-21) — [m0-grid](../../test/m0-grid.mjs), [m0-scale](../../test/m0-scale.mjs), full scenario suite |
 | M1 | Visual language and stage | The home looks like a home and the workshop starts looking like its drawing table. | Implemented (2026-12-21) — [m1-visual](../../test/m1-visual.mjs) |
 | M2 | One hand | Building is direct, mode-free, and safely undoable. | Implemented (2026-12-21) — [m2-hand](../../test/m2-hand.mjs), captures under `.artifacts/m2/evidence/` |
-| M3 | Imagine and build | Planning is free, one project commits it, Run explains it, and the crew builds it. | Pending |
-| — | **Vertical-slice gate** | Human review of G0 + M0–M3 before depth work begins. | Pending |
+| M3 | Imagine and build | Planning is free, one project commits it, Run explains it, and the crew builds it. | Implemented (2026-12-21) — [m3-project](../../test/m3-project.mjs), captures under `.artifacts/m3/evidence/` |
+| — | **Vertical-slice gate** | Human review of G0 + M0–M3 before depth work begins. | Pending (human review is the next step) |
 | M4 | Shape the home | Hulls grow as shaped, material, roofed homes, not rectangles. | Pending |
 | M5 | Rooms, routes, reasons | Enclosure and connections become spatial systems the player can read. | Pending |
 | M6 | Home at work and rest | The house is visibly alive, with causality and camp rituals, without needs meters. | Pending |
@@ -220,8 +220,9 @@ workshop.
   `WorkshopState` (`components/workshop/types.ts`): `hand` (empty / palette part with
   rotation / edge item / dressing prop), `selection` (part, edge, prop, empty site, or the
   home), `view` (roof Auto/Open/Closed — internal `roofMode` still stores `'cutaway'` for
-  Open), `overlay` (None/Power/Heat/Fuel; Space/Comfort wait for M5), and `project` (the
-  existing single plan goal; M3 adds ghosts/armed state). Pointer target, drag gesture, last
+  Open), `overlay` (None/Power/Heat/Fuel; Space/Comfort wait for M5), and `project` (at M2
+  the existing single plan goal; M3 replaced it with the ordered ghost project). Pointer
+  target, drag gesture, last
   failure and feedback pulses are transient. The old tab strip, Edge/Dress buttons, header
   Net group, Leads tab and mode banners are gone.
 - **One controller, one history.** Panels act through a `WorkshopController`; every design
@@ -230,8 +231,9 @@ workshop.
   `useDesignHistory` (`components/workshop/useDesignHistory.ts`), a session-only stack of
   before/after snapshots. Undo/redo covers materials, locker, frame/locomotion and growth;
   plan completion sits outside the snapshot and is never rolled back; failed actions restore
-  the before-state and push nothing; drag-paint runs are one entry. History is not saved,
-  and the stack lives only for the open Workshop session.
+  the before-state and push nothing; drag-paint runs are one entry. (M3 later put ghost
+  items in the snapshot and cleared the stack on Build/Cancel/each crew build.) History is
+  not saved, and the stack lives only for the open Workshop session.
 - **Free props.** `Game.dressing` stores `{ id, cell, x, y }` tile-local offsets from the
   cell centre (clamped to ±0.40, gently snapped to centre/quarter points, ~0.42-tile
   spacing, several props per tile) instead of quarter-cell slots — the v14 save-shape
@@ -241,8 +243,8 @@ workshop.
   with the same hand (edge drag-paint paints a run as one undo entry; `edges.moveEdge`
   relocates an item freely). The Wishlist is a catalogue view alongside My locker /
   Buildable / All designs. Owned cards' one primary action is **Place**; known unowned
-  cards keep **Make for locker** with the legacy Plan secondary — Add to project, ghosts,
-  Build and Run remain M3.
+  cards keep **Make for locker** with the legacy Plan secondary (M3 replaced those with
+  **Add to project** / **Remove from project** and moved Make for locker into details).
 - **Home inspector.** Frame, locomotion and growth (expand/alcove) moved from the old
   Chassis tab into a Home inspector opened from the top-bar home summary.
 - **Feedback, visual only.** Ghost with lift shadow and magnetise ring, settle ring on
@@ -279,6 +281,60 @@ Work:
 double-spending materials; a power-starved claw can be diagnosed and fixed with Run before
 committing; there is exactly one project model; no visible Plan mode/filter/button remains;
 the slice includes one expansion and the completed, buildable 6×4 home.
+
+**Implemented (2026-12-21), with the user's scope decisions:**
+
+- **One project.** `game.project` (`{ items, armed, paused }`) replaces the old single
+  `game.goal` / `BuildGoal`. Items are ordered module, frame, locomotion, expand and alcove
+  ghosts; costs are always derived from content (including sequential growth costs) and
+  never stored. Ghosts can be added at valid sites (affordable or not), moved, rotated,
+  removed and reordered before Build; ghost edits are undoable through the session design
+  history. Ghosts do not occupy the deck, navigate or affect stats. The one shared
+  `ProjectCard` renders the same project in the Workshop, Supplies and the world HUD.
+- **Catalogue and screens.** Owned parts keep **Place**; known unowned blueprints use
+  **Add to project** (a ghost hand: click a valid site) or **Remove from project** once
+  planned; **Make for locker** is a details action. Supply has **Add another to project**.
+  The Home inspector adds/removes growth, frame and locomotion project items; owned
+  frame/locomotion swaps remain immediate. Structure fittings (walls/doors/windows) and
+  decor remain immediate as in M2 — the project covers costed additions; roof items and
+  routes stay with M4/M5. No visible Plan/Edge/Dress/Net/Leads/Cutaway control remains.
+- **Build.** Arming consumes available materials and builds affordable items in order
+  through the real Workshop primitives, immediately (no timer or second queue); missing
+  materials are gathered through the existing autopilot/protection path. Pause, resume and
+  cancel work on an armed project; Cancel clears unbuilt ghosts and leaves built parts.
+  `updateProject` runs each tick and at the end of `applyOfflineProgress`, so an armed
+  project completes while away through the one offline path (the away report acknowledges
+  crew-built items). Completion guards hold across reload, undo/redo and offline. Build and
+  each crew build clear the session undo history, so undo can never roll back completed
+  construction; built items use the normal unfit/salvage rules. The brief build ceremony
+  (`game.buildFx` scaffold/puff/settle) is visual only, skippable, and never delays the
+  result; audio remains M6.
+- **Town work orders.** "Buy missing here" is an atomic per-project-item quote and fit at
+  the docked town; it buys the shortfall, installs the part and satisfies that module
+  ghost. The work-order panel offers **Buy missing here** and **Add to project**; the old
+  partial-buy, plan-replacement and gather-instead flows are gone.
+- **Run.** A transient Workshop Run panel calls `diagnoseDesign`: a silent clone
+  materializes every project ghost through the real build path (growth remaps sites, tools
+  and weapons are evaluated active), `computeStats` and the real network solver run, and
+  the first useful problem is reported (e.g. "Power 5.0 / 7.0 — Claw Arm is slow because
+  power is short.") with a Show power/heat/fuel action. Run mutates nothing, writes no
+  save, spends nothing, triggers no rewards or network completion state, and is discarded
+  on close. Full pins and offered ghost fixes remain M5.
+- **Save and expansion.** The run format moved from v14 to v15 with the saved project
+  (ghosts, armed, paused). Pre-v15 saves are backed up and replaced with a fresh starter
+  (D15, no migration). One expansion is proved through the existing rectangular growth
+  route, including remapping module ghost sites on width growth; the shaped hull arrives
+  in M4.
+- **Evidence:** `test/m3-project.mjs` (shell without forbidden controls, shared project
+  card in all three surfaces, catalogue actions, ghost editing/undo before Build, an
+  unaffordable ghost surviving v15 save/reload/offline and completing once, Build clearing
+  undo, pause/resume/cancel, Run diagnosing a power-starved Claw Arm with and without a
+  ghost fix, town buy-missing, one expansion with site remap, final reload) and captures
+  under `.artifacts/m3/evidence/` (`m3-ghost-in-project.png`, `m3-ghost-armed.png`,
+  `m3-offline-built.png`, `m3-run-starved.png`, `m3-run-fixed.png`, `m3-expanded.png`,
+  `m3-final-home.png`). Existing scenarios were updated to the project API and v15.
+
+The vertical-slice human review is still ahead: M4–M7 must not start until it passes.
 
 ## Vertical-slice gate
 

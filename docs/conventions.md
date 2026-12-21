@@ -97,13 +97,21 @@ hard gate, and the codebase is deliberately compact.
   one explicit `WorkshopState` (hand, selection, roof view, overlay, project) and panels act
   only through the `WorkshopController`; every design edit commits through
   `sim/vehicle/design.ts` actions into `useDesignHistory` (session-only undo; failed commits
-  restore the before-state and push nothing; plan completion is never rolled back). Keep the
-  stable hooks (`data-workshop-root`, `data-workshop-close`, `data-workshop-stage`,
-  `data-status-line`, `data-plan`, `data-shelf`, `data-hand`, `data-selection`, `data-overlay`,
-  `data-roof`, `data-home`, ...) when moving controls, and do not reintroduce `data-mode` or
-  `data-tab`. Dressing placements are free tile-local `{ id, cell, x, y }` positions, not
-  quarter-cell slots. M2's new chip/receipt motion respects `prefers-reduced-motion: reduce`
+  restore the before-state and push nothing). Since M3 snapshots carry the project's ghost
+  items while preserving armed/paused; Build, Cancel and each crew build clear the history,
+  so completed construction is never rolled back. Keep the stable hooks
+  (`data-workshop-root`, `data-workshop-close`, `data-workshop-stage`, `data-status-line`,
+  `data-shelf`, `data-hand`, `data-selection`, `data-overlay`, `data-roof`, `data-home`,
+  `data-project-*`, `data-add-project`/`data-remove-project`, `data-run*`, ...) when moving
+  controls, and do not reintroduce `data-mode`, `data-tab`, `data-plan` or `data-craft`.
+  Dressing placements are free tile-local `{ id, cell, x, y }` positions, not quarter-cell
+  slots. M2's new chip/receipt motion respects `prefers-reduced-motion: reduce`
   (the CSS animations/transitions turn off; the canvas settle/refuse rings stay brief).
+- **M3 project conventions:** `game.project` is the single build list (`project.ts`); ghost
+  edits go through design actions, Build/arms and crew builds go through `project.ts` and the
+  real Workshop primitives, and the shared `ProjectCard` is used in Workshop, Supplies and the
+  HUD (do not fork the data). `plan.ts` is only the active-gated gathering/protection view;
+  Run (`run.ts`) must stay a silent-clone diagnostic that never mutates the real game.
 - Canvas components scale by `devicePixelRatio` (capped at 2), size the backing store, and
   cancel any `requestAnimationFrame` in the effect cleanup.
 - Keep the game playable with the UI hidden (`H`) and at narrow widths; avoid fixed pixel

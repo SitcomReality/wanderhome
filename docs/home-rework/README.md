@@ -1,9 +1,10 @@
 # The Home Rework
 
 **Status:** approved and under way. G0 (scale lineup) is approved (2026-12-20). M0 — the
-scale and tile foundation —, M1 — visual language and stage —, and M2 — the one-hand
-Workshop — are implemented and verified (2026-12-21). M3–M7 are pending, and the M0–M3
-vertical-slice review is still ahead. This remains the source of truth for the rest of the pass.
+scale and tile foundation —, M1 — visual language and stage —, M2 — the one-hand
+Workshop — and M3 — imagine and build — are implemented and verified (2026-12-21). M4–M7
+are pending, and the M0–M3 vertical-slice review is the next gate. This remains the source
+of truth for the rest of the pass.
 **Use:** read this file, then [decisions.md](decisions.md), before changing the game's scale,
 vehicle, Workshop, or interface.
 
@@ -86,9 +87,9 @@ Do not start M0 until the lineup is approved. **Approved (2026-12-20);** see
 approval and is implemented (2026-12-21).
 
 **M0–M3 — The vertical slice.** This is where the scale foundation, the visual stage, the
-one-hand Workshop, and the free-project/Run loop are proven. M0, M1 and M2 are implemented
-(2026-12-21); M3 is not started. Stop for a human review when M3 is done. Do not start
-M4 (shaped hull and roof) until the slice passes the gate in
+one-hand Workshop, and the free-project/Run loop are proven. M0, M1, M2 and M3 are
+implemented (2026-12-21). Stop for the human review of the slice before starting M4. Do not
+start M4 (shaped hull and roof) until the slice passes the gate in
 [roadmap.md](roadmap.md#vertical-slice-gate).
 
 ## Working agreement
@@ -120,7 +121,7 @@ M4 (shaped hull and roof) until the slice passes the gate in
 **M0 is implemented and verified** (2026-12-21): the world runs at H = 8 (child 6, cat 4),
 the home grid is 6×4 → 14×10 with frame support caps, all part footprints are explicit,
 doors/windows are hull-edge items, town houses and trees follow the scale contract, and the
-save format moved to v13 (v14 since M2). Evidence: [test/m0-grid.mjs](../../test/m0-grid.mjs),
+save format moved to v13 (v14 at M2, v15 since M3). Evidence: [test/m0-grid.mjs](../../test/m0-grid.mjs),
 [test/m0-scale.mjs](../../test/m0-scale.mjs), and the full scenario suite.
 
 **M1 is implemented and verified** (2026-12-21): the Workshop and world HUD now use one
@@ -144,12 +145,32 @@ state (hand, selection, roof view, overlay, project) replaces the tabs, Edge/Dre
 booleans; roof Auto/Open/Closed and overlay None/Power/Heat/Fuel live in the canvas corner.
 Owned parts place freely, structure and decor are ordinary catalogue objects, props take
 free tile-local positions, and every design edit in the open session is undoable (plan
-completion is deliberately not rolled back). Known-but-unowned parts keep **Make for
-locker** as the catalogue primary with the legacy Plan as a secondary; Add to project /
-ghosts / Build / Run stay in M3. The save format moved to v14 (free dressing positions;
-v13 and older are backed up and replaced, not migrated). Evidence:
-[test/m2-hand.mjs](../../test/m2-hand.mjs), captures under `.artifacts/m2/evidence/`, and
-the full scenario suite. M3–M7 are pending, and the M0–M3 human review is still ahead.
+completion is deliberately not rolled back). At M2, known-but-unowned parts kept **Make for
+locker** as the catalogue primary with the legacy Plan as a secondary; M3 replaced those
+with the project ghost actions. The save format moved to v14 at M2 (free dressing
+positions) and to v15 at M3. Evidence: [test/m2-hand.mjs](../../test/m2-hand.mjs), captures
+under `.artifacts/m2/evidence/`, and the full scenario suite.
+
+**M3 is implemented and verified** (2026-12-21): planning is free and one project commits it.
+`game.project` (ordered ghost items, armed, paused) replaces the old single goal; any known
+costed addition can be ghosted at a valid site, moved/rotated/removed/reordered before
+Build, and the shared ProjectCard appears in the Workshop, Supplies and the world HUD. The
+catalogue uses Place / Add to project / Remove from project with Make for locker as a detail
+action; town work orders are per-item **Buy missing here**; structure and decor stay
+immediate. **Build** arms the project, consumes available materials, and builds affordable
+items in order through the real primitives with no timer, while the autopilot gathers the
+rest; an armed project completes through the one offline path and its away report
+acknowledges crew builds. Pause, resume and cancel work on unbuilt items; completed
+construction is never undone (Build and crew builds clear the session undo history), and
+completion guards hold across reload, undo/redo and offline. **Run** is a transient,
+side-effect-free diagnostic of the current design including ghosts, using the real network
+solver, with a Show power/heat/fuel action. The brief scaffold/puff/settle ceremony is
+visual-only and skippable (audio stays M6). The save format moved to v15 (the saved
+project; v14 and older are backed up and replaced, not migrated), and one rectangular
+expansion is tested with ghost-site remapping. Evidence:
+[test/m3-project.mjs](../../test/m3-project.mjs), captures under `.artifacts/m3/evidence/`,
+and the updated scenario suite. M4–M7 are pending, and the M0–M3 human review is the next
+gate.
 
 The roadmap's table is the progress tracker. When a milestone is approved, update its row and
 link the evidence (fixed captures, scenario names, or a short verification note). Do not mark

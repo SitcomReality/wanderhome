@@ -1,14 +1,15 @@
 # Implementation guide
 
-**Status:** implementation constraints. M0 (2026-12-21), M1 (2026-12-21) and M2 (2026-12-21)
-are implemented and verified: the `SCALE` contract, the 6×4 → 14×10 tile grid with frame
-support caps, explicit part footprints, the hull-edge door/window model, one port per
-footprint side, spawn-clearing world scale, the M1 visual language — tokens/icons/shared
-components, the shell and roof, the night rebalance, the paper Workshop stage and the
-warm-ink HUD — and now the M2 one-hand Workshop (one explicit state, controller and session
-undo, free prop positions, save v14). The later-milestone constraints below (project/Build/
-Run, hull mask, rooms/routes) still apply to milestones that have not started; M0–M3 human
-review is still ahead.
+**Status:** implementation constraints. M0, M1, M2 and M3 (all 2026-12-21) are implemented
+and verified: the `SCALE` contract, the 6×4 → 14×10 tile grid with frame support caps,
+explicit part footprints, the hull-edge door/window model, one port per footprint side,
+spawn-clearing world scale, the M1 visual language — tokens/icons/shared components, the
+shell and roof, the night rebalance, the paper Workshop stage and the warm-ink HUD — the
+M2 one-hand Workshop (one explicit state, controller and session undo, free prop positions)
+and now the M3 project/Build/Run loop (one saved project, ghost planning, armed crew builds
+with offline completion, Run diagnostics, save v15). The later-milestone constraints below
+(hull mask, roof layer, rooms/routes, life/audio) still apply to milestones that have not
+started; the M0–M3 human review is the next gate.
 **Use:** read with the design docs. This file says how to build the rework without
 recreating the old accidental systems.
 
@@ -92,9 +93,8 @@ recreating the old accidental systems.
   redesign is M7.
 - **Camera boundary.** The user chose Workshop-stage-only camera work; the world's
   parked/controlling camera is unchanged.
-- **Persistence.** No save-shape change in M1: the run format remained v13 (M2 moved it to
-  v14), and no migration
-  or content remap was added.
+- **Persistence.** No save-shape change in M1: the run format remained v13 at that point
+  (M2 moved it to v14 and M3 to v15), and no migration or content remap was added.
 
 ## M2 one-hand Workshop (landed 2026-12-21)
 
@@ -103,7 +103,7 @@ recreating the old accidental systems.
   `PointerTarget` the workbench computes (cell, tile-local x/y, nearest boundary, nearest
   prop) and the `WorkshopController` panels call instead of mutating game state. The shell
   derives `view` from `game.roofMode` (`'cutaway'` → player-facing **Open**; the internal
-  value is unchanged for save compatibility) and `project` from `game.goal`.
+  value is unchanged for save compatibility) and (since M3) `project` from `game.project`.
 - **Command layer and preview.** `sim/vehicle/design.ts` is the single surface between the
   UI and the mutating primitives in `workshop.ts`/`edges.ts`/`dressing.ts`:
   `DesignAction` is the union of player-editable operations; `applyDesignAction` wraps the
@@ -116,9 +116,10 @@ recreating the old accidental systems.
   actions as one entry and, on refusal, restores the before-state and pushes nothing;
   `beginGroup()`/`endGroup()` make a drag-paint run one entry; `commitMutation()` wraps
   direct mutations (town work-order fits). Undo/redo restore the snapshot, recompute
-  stats/layout and relocate the driver. Snapshots exclude `goal` (plan completion is not
-  rolled back), logs, discovery guards, media buffers, gathering policy and UI prefs, and
-  the stack is never saved.
+  stats/layout and relocate the driver. Snapshots exclude logs, discovery guards, media
+  buffers, gathering policy and UI prefs; at M2 they also excluded the plan goal, and since
+  M3 they carry the project ghost items while preserving armed/paused (see the M3 section).
+  The stack is never saved.
 - **Interaction.** The Workbench computes the pointer target and runs the hand grammar:
   click to place/install (hand stays while copies remain), select, move, rotate (`R`),
   drag-to-move with off-board part → locker and prop → remove; holding an edge/prop and
@@ -129,23 +130,103 @@ recreating the old accidental systems.
   stat/cost/locker deltas from the preview. All feedback is visual; no audio.
 - **Structure and decor.** `Catalogue.tsx` (replacing `PartsTab`/`LeadsTab`) shows My
   locker / Buildable / All designs / Wishlist with categories including Structure
-  (`EDGE_ITEMS`) and Decor (`DRESSING`); cards have exactly one primary action — **Place**
-  for owned parts, structure and decor; **Make for locker** for known unowned parts; the
-  legacy Plan stays secondary — and hover shows traits, ports, cost and a generated
-  teaching line. `HomeInspector.tsx` (replacing `ChassisTab`) holds frame, locomotion and
-  growth, opened from the top-bar home summary (`data-home`). `Inspector.tsx` shows the
-  held item or the selected part/edge/prop; `edges.moveEdge` relocates an edge item freely
-  (no cost, validated mount/occupancy/door/access).
+  (`EDGE_ITEMS`) and Decor (`DRESSING`); cards have exactly one primary action — at M2
+  **Place** for owned parts, structure and decor, **Make for locker** for known unowned
+  parts with the legacy Plan secondary (M3 replaced those with Add to project / Remove from
+  project and moved Make for locker into details; see above) — and hover shows traits,
+  ports, cost and a generated teaching line. `HomeInspector.tsx` (replacing `ChassisTab`)
+  holds frame, locomotion and growth, opened from the top-bar home summary (`data-home`).
+  `Inspector.tsx` shows the held item or the selected part/edge/prop/ghost; `edges.moveEdge`
+  relocates an edge item freely (no cost, validated mount/occupancy/door/access).
 - **Free dressing.** `sim/vehicle/dressing.ts` stores `{ id, cell, x, y }` tile-local
   offsets (see below), rendered by `vehicleRender.ts` at the free position.
-- **Save.** The run format is **v14**: the only shape change is the free dressing layer.
-  v13 and older saves are backed up at boot and replaced with a fresh starter; no
-  migration. History, selection, overlay and hover state stay transient.
+- **Save.** At M2 the run format is **v14**: the only shape change is the free dressing
+  layer. v13 and older saves are backed up at boot and replaced with a fresh starter; no
+  migration. History, selection, overlay and hover state stay transient. (M3 moved the
+  format to v15 with the saved project.)
 - **Evidence.** `test/m2-hand.mjs` (mode-free shell, ghost/receipt/site reasons,
   place/move/rotate/remove/undo/redo, failed-action neutrality, edge drag-paint and wall
-  move, free prop positions and v14 round-trip, catalogue primary actions and Wishlist,
-  home inspector/growth, shortcuts) with captures under `.artifacts/m2/evidence/`;
-  existing scenarios updated to the new hooks and v14.
+  move, free prop positions and v15 round-trip, catalogue primary actions and Wishlist,
+  home inspector/project growth, shortcuts) with captures under `.artifacts/m2/evidence/`;
+  existing scenarios updated to the new hooks and v15.
+
+## M3 project, Build and Run (landed 2026-12-21)
+
+- **One project model.** `src/game/sim/vehicle/project.ts` owns `Project = { items, armed,
+  paused }` and `ProjectItem = { kind, id, site?, rot? }` (`module`, `frame`, `loco`,
+  `expand`, `alcove`). `game.project` replaces the old `game.goal`/`BuildGoal`. Costs are
+  always derived from content; `projectItemCosts()` prices the list in order (growth costs
+  use the dimensions the earlier growth items reach), never stored. `projectDirect`,
+  `projectNeeds`, `projectInputs`, `projectEntries`, `projectCoins`, `projectReady`,
+  `projectLabel`, `projectHas` and `projectModuleItems` are the display/derived helpers.
+- **Ghost rules.** `addProjectItem`/`removeProjectItem`/`moveProjectItem`/
+  `rotateProjectItem`/`reorderProjectItem` are free and undoable before Build; they refuse
+  while armed. Module ghosts have a valid active site and rotation, refuse overlap with
+  other ghosts and with real parts, and are not occupancy/navigation/stats. Width growth
+  shifts module ghost sites (`shiftProjectForExpansion`) exactly like the grid, dressing
+  and edges. Frame/loco/expand/alcove ghosts have no floor occupancy. Structure fittings
+  (walls/doors/windows) and decor remain immediate as in M2 (user scope decision); the
+  project covers costed additions, with roof items/routes to come in M4/M5.
+- **Build.** `armProject` sets armed/paused, lifts blocking collection caps, and calls
+  `updateProject` once; `updateProject` is also called from `Game.update` and from
+  `applyOfflineProgress`. It builds affordable items strictly in order through the real
+  Workshop primitives (no timer, no second queue), stops silently when the next item is
+  unaffordable, keeps the item with a readable `game.projectBlocked` when it is invalid,
+  and drains the list. `pauseProject`/`resumeProject`/`cancelProject` gate or discard
+  unbuilt ghosts; built parts stay. `plan.ts` is now the active-gated gathering/protection
+  view over the project: unarmed or paused behaves like no plan (ordinary foraging,
+  protection 0, no project cap). The autopilot, sell-floor protection, recipe costs and
+  one offline path are reused, not duplicated.
+- **Completion and undo.** Primitives call `satisfyProjectItem(kind, id, site?)` instead of
+  completing a goal; a direct owned install/place/frame/loco/expand can satisfy its ghost.
+  Completed items leave the list; the project disarms once and logs completion. Ghost items
+  are part of `DesignSnapshot`; `armed`/`paused` are not restored. Build (arming), Cancel
+  and every crew build clear the session undo history (`useDesignHistory.clear()`), so
+  undo/redo can never roll back completed construction; built parts use the normal
+  unfit/salvage rules. Completion/one-shot guards survive reload and undo/redo.
+- **Ceremony.** Each built item pushes a transient `game.buildFx` entry (life ~1.1 s) that
+  drives a brief scaffold/puff/settle canvas effect; `Game.update` decays it. The result is
+  applied immediately and never waits on the animation; clicking/Esc or `skipBuildFx()`
+  clears it. Audio stays M6.
+- **Town work orders.** `buyMissingHere(g, index)` atomically quotes and fits one module
+  project item at the docked town (reusing `workOrderFor`/`fitWorkOrder`); fitting
+  satisfies the ghost. `WorkOrderPanel` offers **Buy missing here** and **Add to project**
+  (ghost at the site, no arm, no spending); the old replacement confirmation, partial
+  "buy what's here" and "gather instead" flows are gone. Old plan fields are no longer
+  persisted; there is no parallel planner or transaction.
+- **Run.** `src/game/sim/vehicle/run.ts` (`diagnoseDesign`) uses `cloneForPreview`
+  (silent clone, `legacyOn=false`, huge clone resources), materializes every buildable
+  ghost through `updateProject` (dropping blocked ghosts so growth remapping matches real
+  building), marks harvesters and weapons active so tools/weapons draw their real power,
+  calls `computeStats()` and the real `solveNetworks()`, and reports the first useful
+  problem (shortage ratio, then bad status, then warn) plus per-medium supply/demand. It
+  never mutates the real game, spends, logs, plays sound, saves, writes `networkSeen` or
+  triggers rewards. The Workshop Run panel is transient local state; closing or leaving
+  discards it, and Show power/heat/fuel sets that overlay. Pins and offered ghost fixes
+  remain M5.
+- **UI.** The one shared `ProjectCard` (`components/workshop/ProjectCard.tsx`) renders the
+  same project in the Workshop right panel, the Supplies modal and the world HUD, with
+  actions supplied per screen. Catalogue primaries: owned **Place**, known unowned **Add to
+  project** (ghost hand), already planned **Remove from project**; details keep **Make for
+  locker** and **Add another to project**. HomeInspector adds/removes growth/frame/loco
+  project items (owned swaps stay immediate). Ghosts are drawn at their sites/edges by the
+  Workbench (module footprints with rotation, expansion/alcove placeholders, selected ghost
+  outline, ghost-hand preview); buildFx is drawn over the site. A transient Run panel lives
+  in the Workshop. Debug probes: `workshopProbe()` adds projectArmed/projectPaused/
+  projectItems/projectBlocked/buildFx/runOpen.
+- **Save.** The run format is **v15**; the only shape change is `project` replacing `goal`
+  (ghosts, armed, paused, site/rotation). v14 and older saves are backed up at boot and
+  replaced with a fresh starter (D15, no migration). `buildFx`, `buildSerial`,
+  `projectBlocked`, undo history, hand, selection, overlay, Run and hover state stay
+  transient. Export envelope and storage keys are unchanged.
+- **Evidence.** `test/m3-project.mjs` (mode-free shell, shared project card in Workshop/
+  Supplies/HUD, catalogue Add/Remove/Make-for-locker, ghost move/rotate/delete/reorder/
+  remove and undo/redo before Build, unaffordable ghost surviving v15 save/reload/offline
+  and completing exactly once, Build clearing undo, pause/resume/cancel, Run diagnosing a
+  power-starved Claw Arm with and without a ghost fix without side effects + Show power,
+  town buy-missing, one expansion with ghost-site remapping, final reload) and captures
+  under `.artifacts/m3/evidence/`; existing scenarios updated to the project API and v15.
+  The M0–M3 human review remains ahead.
 
 ## The unit and coordinate model
 
@@ -214,14 +295,14 @@ edges and the alcove adds a rear-hull window.
 edge pick, dress mode, dress pick, network media) are gone; `components/workshop/types.ts`
 now defines the one explicit model:
 
-- `hand`: nothing, a palette item (owned part with rotation, edge item, or dressing prop) —
-  in M2 a connection endpoint is not a hand yet (routes are M5);
+- `hand`: nothing, a palette item (owned part with rotation, a known-blueprint ghost part,
+  edge item, or dressing prop) — a connection endpoint is not a hand yet (routes are M5);
 - `selection`: a part anchor, an edge boundary, a prop, an empty site (the fitting
-  context), or the home;
+  context), a project ghost, or the home;
 - `view`: roof auto/open/closed (player-facing Open stores internal `roofMode: 'cutaway'`);
 - `overlay`: none/power/heat/fuel (space/comfort arrive in M5);
-- `project`: the existing single plan goal; M3 adds the ordered ghost project and Build
-  state.
+- `project`: the one ordered build project (`game.project`: ghost items, armed, paused),
+  shown by the shared ProjectCard.
 
 Palette category, valid targets, and inspector content are derived. Do not add another
 boolean for the next feature.
@@ -240,40 +321,46 @@ Components should not directly mutate grid, edge, dressing, project, or route ar
 panels act through the `WorkshopController`.
 
 Undo/redo spans the design session and every design-domain action (materials, locker,
-frame/locomotion, growth); plan completion is deliberately outside the snapshot, M3 Build
-will stay non-undoable, and completed construction uses unfit/salvage and one-shot guards.
-The undo stack is not part of the save and lives only for the open Workshop session.
+frame/locomotion, growth, and project ghost edits before Build). Project ghost items are
+part of the snapshot; armed/paused are not restored. Build (arming), Cancel and every crew
+build clear the session history, so completed construction can never be undone — built
+parts use unfit/salvage and one-shot guards. The undo stack is not part of the save and
+lives only for the open Workshop session.
 
 ## Project and build
 
-Promote the existing goal, `planNeeds`, protection, autopilot, recipes, and completion logic
-into a project of ordered operations:
+**Landed in M3.** `project.ts` is the one project of ordered operations; the old goal,
+`planNeeds`, protection, autopilot, recipes and completion logic were promoted/reused, not
+duplicated:
 
 - a **ghost/project** is persisted as a list of desired additions with derived costs;
 - an **armed build** is a committed project whose items are built as supplies become
   available;
 - available materials are consumed through the normal content recipe/cost path; missing
   supplies are gathered by the existing autopilot and protected from selling;
-- an owned part can be installed directly without entering the project; a completed build
-  can use existing unfit/salvage rules;
-- town work orders are an action on this same project, not a second transaction model;
-- no new build timer, parallel countdown, or second offline calculator. If the project can
-  finish while away, its supplies and completion come through the normal simulation path and
-  the normal completion guards. The visual ceremony is transient and can be skipped or
+- an owned part is installed directly without entering the project; a completed build uses
+  the existing unfit/salvage rules;
+- town work orders are a per-item "buy missing here" action on this same project, not a
+  second transaction model;
+- there is no build timer, parallel countdown or second offline calculator: `updateProject`
+  runs from `Game.update` and `applyOfflineProgress`, and completion uses the normal
+  simulation path and one-shot guards; the visual ceremony is transient, skippable or
   acknowledged on return.
 
-The project is shown by the same data in the Workshop, Supplies, and HUD. Do not store three
-copies or let screens disagree about what is planned.
-
-Build and undo must not double-award a goal, double-consume materials, or resurrect a
-completed project. Add explicit tests for reload, redo, and offline finish.
+The project is shown by the same data (the shared ProjectCard) in the Workshop, Supplies,
+and HUD. Build and undo cannot double-award a goal, double-consume materials, or resurrect a
+completed project; tests cover reload, undo/redo and offline finish. Structure fittings and
+decor remain immediate; roof items and routes are M4/M5.
 
 ## Run
 
-Run takes a snapshot of the current design (installed plus ghost additions), evaluates it
-with the real network/production logic, and presents a concise diagnosis. It writes no
-persistent state and triggers no rewards. The temporary evaluation can reuse the simulation
-functions rather than duplicating the solver. Leaving Run discards it.
+**Landed in M3.** `run.ts` takes a silent clone of the current design (installed plus ghost
+additions materialized through the real project build path), evaluates it with the real
+network/production logic, and presents a concise diagnosis. It writes no persistent state,
+spends nothing and triggers no rewards or network completion state; the temporary evaluation
+reuses the simulation functions rather than duplicating the solver. The Workshop Run panel is
+transient; closing it or leaving the Workshop discards it. Pins and offered ghost fixes are
+M5.
 
 ## Hull, roof, and routes
 
@@ -322,21 +409,27 @@ with a clear message. The v13 save round-trips the grid (stride 14), gridRot, ed
 validates edge sides/mounts and `repairLayout` prunes invalid edges and guarantees a door
 edge.
 
-**Landed in M2:** the run format is **v14**. The only shape change is the free dressing
-layer (`{ id, cell, x, y }` tile-local offsets instead of quarter-cell slots); the current
-v14 save round-trips the grid, edges, dressing, buffers, goal and provenance. v13 and older
-saves are backed up and replaced with a fresh starter — no migration step. The undo
-history, hand, selection, overlay and hover state stay transient (never saved).
+**Landed in M2:** the run format moved to **v14**. The only shape change was the free
+dressing layer (`{ id, cell, x, y }` tile-local offsets instead of quarter-cell slots); the
+then-current v14 save round-tripped the grid, edges, dressing, buffers, goal and provenance.
+v13 and older saves were backed up and replaced with a fresh starter — no migration step.
+The undo history, hand, selection, overlay and hover state stay transient (never saved).
 
-Things that need saved form when they become real:
+**Landed in M3:** the run format is **v15**. The only shape change is `project` replacing
+`goal`: `{ items, armed, paused }` with module/frame/loco/expand/alcove ghosts (module
+items carry `site` and `rot`). The current v15 save round-trips the grid, edges, dressing,
+buffers, project and provenance; `validateProject` drops malformed/unknown items on load
+(blocked sites are kept), and the derived costs are never saved. `buildFx`, `buildSerial`,
+`projectBlocked`, undo history, hand, selection, overlay, Run and hover state are transient.
+v14 and older saves are backed up and replaced with a fresh starter (D15, no migration).
+The storage keys and `format: "wanderhaus"` export envelope are unchanged.
 
-- tile grid dimensions/active hull, part anchors/footprints/rotation, edge items including
-  openings and windows;
-- the current project, ghosts, armed state, and per-item progress/status;
-- roof items, materials, and active hull mask;
+Things that still need saved form when they become real:
+
+- roof items, materials, and the active hull mask;
 - route endpoints/waypoints (derived paths can be recomputed);
 - room names (derived rooms and local conditions can be recomputed);
-- any counters needed to keep one-shot completion guards honest.
+- any further counters needed to keep one-shot completion guards honest.
 
 Derived layout, nav caches, network topology, animation state, selection, and preview state
 stay transient and are rebuilt on load. A damaged save should degrade to a safe state rather
@@ -367,8 +460,8 @@ The harness must continue to set `window.__APP_READY__`. Do not remove the one-s
 the title preview boundary to make a screenshot easier.
 
 **Landed in M0:** `test/m0-grid.mjs` (6×4 starter, 14×10 envelope and frame support caps,
-footprint audit, hull-edge door/window access and last-door guard, growth remapping, v14
-save round-trip (v13 at M0), driver exit/enter through the hull door) and `test/m0-scale.mjs`
+footprint audit, hull-edge door/window access and last-door guard, growth remapping, the
+current save round-trip (v13 at M0, now v15), driver exit/enter through the hull door) and `test/m0-scale.mjs`
 (fixed-seed, UI-hidden captures plus in-game measurements of people/door/window/tree/house
 ranges against the approved sheet). The full 24-scenario suite passes with re-run
 visual-baseline/lighting/shadow checks.
@@ -381,20 +474,33 @@ six-bar Details, Project card, quiet grid, staged placement/inspector/roof/net/e
 pass; auto-fit camera at 6×4, 10×6 and 14×10 via `workbenchProbe`). Existing scenarios were
 updated to the stable data hooks (`data-hud`, `data-shelf`, `data-plan`, `data-workshop-close`)
 and `workbenchPoint`; visual captures live under `.artifacts/m1/evidence/`. M1 made no save
-change: the format was still v13 at the time (M2 moved it to v14). The scenario has since
-been updated to the M2 controls (overlay selectors, roof Open, no Edge/Dress/tabs,
-Structure/Decor cards, the home inspector).
+change: the format was still v13 at the time (M2 moved it to v14 and M3 to v15). The
+scenario has since been updated to the current controls (overlay selectors, roof Open, no
+Edge/Dress/tabs, Structure/Decor cards, the home inspector; the old `data-plan` hook was
+replaced by `data-project-*` in M3).
 
 **Landed in M2:** `test/m2-hand.mjs` is the acceptance scenario: the mode-free shell (no
 Edge/Dress/Net/Cutaway/Leads/Chassis controls or old mode hooks; roof/overlay in the canvas
 corner), the hand grammar (ghost, receipt strip, site reasons, place/move/rotate/remove,
 undo/redo, failed actions history-neutral), structure items as catalogue objects
 (drag-paint run as one undo entry, wall move, mount refusals), free decor positions with
-the v14 round-trip, Make-for-locker primaries and the Wishlist view, the home inspector
-with growth undo, and the keyboard shortcuts. Captures live under `.artifacts/m2/evidence/`.
-Existing scenarios were updated to the new hooks and save v14 (craft button, Decor
-category, `[data-home]`, `[data-overlay]`, free dressing APIs); `test/settlement-save.mjs`
-keeps its pre-rework v12 old-save case to prove the discard-and-backup policy.
+the current save round-trip, the catalogue Add/Remove-project primaries (Make for locker in
+details), the Wishlist view, the home inspector's project growth (a ghost freely planned,
+then Build, with undo unable to roll back built growth), and the keyboard shortcuts.
+Captures live under `.artifacts/m2/evidence/`. Existing scenarios were updated to the
+project API, current hooks and v15 (Decor category, `[data-home]`, `[data-overlay]`, free
+dressing APIs); `test/settlement-save.mjs` keeps its pre-rework v12 old-save case to prove
+the discard-and-backup policy.
+
+**Landed in M3:** `test/m3-project.mjs` is the acceptance scenario (see the M3 section
+above for what it covers); captures live under `.artifacts/m3/evidence/`. Existing
+scenarios were updated to the project API and v15: `test/m2-hand.mjs` (project growth +
+Build clears undo), `test/planner.mjs` (shared project card after a growth ghost),
+`test/workorder.mjs` (Add to project then Buy missing here), `test/home.mjs` (alcove and
+expansion via the project), `test/factory-progression.mjs` (growth ghosts and costs, Make
+for locker in details), `test/parts.mjs` (in-project marker), plus the v15 save round-trip
+assertions in `test/m0-grid.mjs`, `test/factory-network.mjs`, `test/home-physics.mjs`,
+`test/settlement-save.mjs`, and `test/journal.mjs` (Supplies title).
 
 ## Likely file touch points
 
@@ -403,7 +509,7 @@ keeps its pre-rework v12 old-save case to prove the discard-and-backup policy.
 | Scale/art constants and town resident/tree/house art | `src/game/art/palette.ts`, `src/game/art/world/`, `src/game/art/vehicle/houseArt.ts`, `src/game/art/vehicle/moduleArt.ts` |
 | Grid, footprints, edges, content validation | `src/content/registry.ts`, `src/content/types.ts`, `src/content/vehicle/` |
 | Layout, movement, access, workshop operations | `src/game/engine.ts`, `src/game/sim/vehicle/layout.ts`, `workshop.ts`, `dressing.ts`, `edges.ts`, `design.ts`, `nav.ts`, `src/game/sim/avatar.ts`, `cat.ts` |
-| Planning, recipes, project, network input, rooms, routes | `src/game/sim/vehicle/plan.ts`, `workOrder.ts`, `network/`, and the relevant new/extended modules |
+| Planning, recipes, project, Run, network input, rooms, routes | `src/game/sim/vehicle/project.ts`, `plan.ts`, `run.ts`, `workOrder.ts`, `network/`, and the relevant new/extended modules |
 | Workshop and HUD UI | `src/components/workshop/` (shell `Workshop.tsx`/`Workbench.tsx`, `types.ts` + controller, `useDesignHistory.ts`, `Catalogue.tsx`, `Inspector.tsx`, `HomeInspector.tsx`, `ProjectCard.tsx`, `WorkOrder.tsx`), `src/components/hud/`, shared UI components |
 | Save/load | `src/game/sim/persistence.ts`, `src/game/saveTransfer.ts` |
 | Tests and visual references | `test/`, `docs/home-rework/reference/` |

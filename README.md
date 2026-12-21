@@ -44,7 +44,7 @@ The user-facing name is **Wanderhome**, but the localStorage keys and exported s
 - `wanderhaus-meta-v1`
 - export bundle `format: "wanderhaus"`
 
-The run format is at version 14. The keys and export format stay stable so the current save and export files keep working. Old run-save versions are not a compatibility target — pre-v14 (v13 and older) saves are backed up and replaced with a fresh starter; see [`docs/saves.md`](docs/saves.md).
+The run format is at version 15. The keys and export format stay stable so the current save and export files keep working. Old run-save versions are not a compatibility target — pre-v15 (v14 and older) saves are backed up and replaced with a fresh starter; see [`docs/saves.md`](docs/saves.md).
 
 ## Tests
 
@@ -60,6 +60,9 @@ node ../webgame-tools/bin/webgame-harness.mjs run --scenario test/firsts.mjs
 
 # M2 one-hand Workshop acceptance (place/move/undo, structure runs, free decor, catalogue)
 node ../webgame-tools/bin/webgame-harness.mjs run --scenario test/m2-hand.mjs
+
+# M3 project/Build/Run acceptance (ghosts, offline build, Run, buy missing, expansion)
+node ../webgame-tools/bin/webgame-harness.mjs run --scenario test/m3-project.mjs
 ```
 
 The browser harness uses system Firefox over WebDriver BiDi and writes artifacts to `.artifacts/webgame/`. Build first (`npm run build`); the harness serves `dist/`.
@@ -73,7 +76,7 @@ Detailed docs live in [`docs/`](docs/):
 - [`docs/testing.md`](docs/testing.md) — build, harness, scenario tests
 - [`docs/saves.md`](docs/saves.md) — save format, version, offline time
 - [`docs/gameplay.md`](docs/gameplay.md) — systems and design rules
-- [`docs/home-rework/README.md`](docs/home-rework/README.md) — the home rework: G0 approved (2026-12-20), M0 scale foundation, M1 visual language/stage and M2 one-hand Workshop implemented (2026-12-21), M3–M7 pending
+- [`docs/home-rework/README.md`](docs/home-rework/README.md) — the home rework: G0 approved (2026-12-20), M0 scale foundation, M1 visual language/stage, M2 one-hand Workshop and M3 project/Build/Run implemented (2026-12-21), M4–M7 pending and the vertical-slice review ahead
 
 Historical notes: [`docs/performance-ui-review.md`](docs/performance-ui-review.md) and [`docs/art-biomes-scale.md`](docs/art-biomes-scale.md).
 

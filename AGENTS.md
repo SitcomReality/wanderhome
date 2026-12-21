@@ -18,8 +18,9 @@ This file is the entry point. Keep it short; details live in [`docs/`](docs/).
   overlay state with session undo (`components/workshop/types.ts`, `useDesignHistory.ts`,
   backed by `sim/vehicle/design.ts`).
 - `docs/` — architecture, conventions, testing, saves, gameplay, and the home rework
-  (G0 approved; M0 scale foundation, M1 visual language/stage, and M2 one-hand Workshop
-  implemented; M3–M7 pending; M2 evidence `test/m2-hand.mjs`).
+  (G0 approved; M0 scale foundation, M1 visual language/stage, M2 one-hand Workshop and M3
+  project/Build/Run implemented; M4–M7 pending and the M0–M3 human review ahead; M3 evidence
+  `test/m3-project.mjs`).
 
 ## Commands
 
@@ -43,14 +44,14 @@ node ../webgame-tools/bin/webgame-harness.mjs run --scenario test/firsts.mjs
 | Type-check, build, browser smoke tests | [docs/testing.md](docs/testing.md) |
 | Save shape, version, offline time | [docs/saves.md](docs/saves.md) |
 | Game systems and design rules | [docs/gameplay.md](docs/gameplay.md) |
-| Home rework status (G0 approved; M0, M1 and M2 implemented; M3–M7 pending) | [docs/home-rework/README.md](docs/home-rework/README.md) |
+| Home rework status (G0 approved; M0–M3 implemented; M4–M7 pending; vertical-slice review ahead) | [docs/home-rework/README.md](docs/home-rework/README.md) |
 | Adding or editing game content | [src/content/MODDING.md](src/content/MODDING.md) |
 
 ## Non-negotiables
 
 - **Current saves round-trip; old versions do not have to.** Keep the `wanderhaus-*`
   localStorage keys and the `format: "wanderhaus"` export format so the current save and
-  export files keep working. The run format is version 14. Old save versions are not a
+  export files keep working. The run format is version 15. Old save versions are not a
   compatibility target: do not spend complexity on migrations solely to keep them loading.
   See [docs/saves.md](docs/saves.md).
 - **The build stays self-contained.** `dist/index.html` must not load anything over the

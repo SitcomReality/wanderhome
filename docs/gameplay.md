@@ -30,7 +30,7 @@ and lifetime totals survive retirement.
 | `T` | take or release the wheel; manual driving is 25% faster |
 | `P` | park for a while / resume autopilot |
 | `Space` | honk inside / swing at critters and nodes outside |
-| `G` / `B` / `I` / `J` / `L` | Workshop / town journal / Supplies & plans / Memories / Family |
+| `G` / `B` / `I` / `J` / `L` | Workshop / town journal / Supplies & project / Memories / Family |
 | `K` | Command palette: search towns, parts, resources and panels |
 | `H` | hide the UI |
 | `Esc` | close the open panel |
@@ -92,10 +92,11 @@ fitting or prop to select it, then click an empty spot to move it, `R` to rotate
 Holding a wall, railing, door or window and dragging across boundaries paints a run (one
 undo entry for the whole run); holding a prop paints a cluster. `Esc`/right-click cancels
 the gesture, then the hand, then the selection. Undo/redo (top-bar buttons and
-Ctrl/Cmd+Z / Shift+Ctrl/Cmd+Z / Ctrl+Y) covers every Workshop edit in the open session —
-placing, moving, rotating, removing, locker crafting and salvage, growth, frame and
-locomotion — but never rolls back a completed plan, and the history is not saved. M3's
-Build will stay non-undoable by design.
+Ctrl/Cmd+Z / Shift+Ctrl/Cmd+Z / Ctrl+Y) covers every Workshop design edit in the open
+session — placing, moving, rotating, removing, locker crafting and salvage, and project
+ghost edits before Build — and is not saved. Build (arming the project), Cancel and every
+completed crew build clear the session history, so undo can never roll back construction
+that actually happened; built parts use the normal unfit/salvage rules.
 
 An invalid target shows a short reason at the site, not a banner — "Doors and windows sit
 on the hull rim", "A door needs a walkable tile on its inside", "That would cut off the
@@ -108,12 +109,15 @@ settles with a ring, refusals pulse softly, and undo is quiet.
 The catalogue's four views are **My locker**, **Buildable**, **All designs** and
 **Wishlist** (pinned blueprints, designs seen in town, and rumours). Categories include
 Structure (doors, windows, walls, partitions, doorways, railings) and Decor (props). Every
-card has exactly one primary action: **Place** for owned parts, structure and decor; **Make
-for locker** for a known-but-unowned blueprint (the legacy Plan stays a secondary action
-until M3 replaces it with Add to project / Build). Hovering a card shows its traits, ports,
-cost and one teaching line. The top-bar home summary opens the **Home inspector**, which
-holds the frame, locomotion and growth (expand/alcove) actions that used to live in the old
-Chassis tab.
+card has exactly one primary action: **Place** for owned parts, structure and decor;
+**Add to project** for a known-but-unowned blueprint (a ghost in hand, clicked onto a
+valid site) and **Remove from project** once it is planned; **Make for locker** is a detail
+action (with **Add another to project** when a ghost already exists). Hovering a card shows
+its traits, ports, cost and one teaching line. The top-bar home summary opens the **Home
+inspector**, which holds frame, locomotion and growth: unowned frame/locomotion and growth
+add/remove project items, while owned frame/locomotion swaps remain immediate. Structure
+fittings and decor are still placed immediately as in M2; the project covers the costed
+additions (modules, frames, locomotion, growth).
 
 Hovering or moving a part previews short labels at each affected neighbour ("Smelter: faster
 cycles", "Bunk: noisier here") and the Inspector keeps the exact notes. The committed layout
@@ -165,16 +169,19 @@ connected tank buffers instead of the hold, a Fuel Tank stores it, and a Combust
 burns it from the pipe to add its 15 power. Empty tanks starve the engine, a full tank stalls
 the refiller with a clear reason, and freeing room lets it resume.
 
-Network buffers and the once-only completion guards are saved (run format v14). Away time
+Network buffers and the once-only completion guards are saved (run format v15). Away time
 credits buffered fuel/heat from the same sampled-rate path as the hold, capped by free tank
 space, so a connected chain cannot double-credit on save/load. The title-screen preview is
 read-only for network buffers and never plays the completion flourish.
 
-The first expansion is a **rear alcove**. Its plan shows a dashed future column attached to the
-rear of the house; building it moves the rear wall back one bay, lights a second window as a
-new rear-hull window edge (no floor tile is spent) and leaves a clear bay for a sleeping nook
-or a little metalworking corner. The first one is tuned to be affordable around a first
-ordinary town visit — {coins 30, wood 20, stone 20} from the 6×4 starter.
+The first expansion is a **rear alcove**. Its project ghost shows a dashed future column
+attached to the rear of the house; arming Build and waiting for materials moves the rear wall
+back one bay once its derived cost is available, lights a second window as a new rear-hull
+window edge (no floor tile is spent) and leaves a clear bay for a sleeping nook or a little
+metalworking corner. The first one is tuned to be affordable around a first ordinary town
+visit — {coins 30, wood 20, stone 20} from the 6×4 starter. Width growth also shifts the
+sites of any module ghosts still waiting in the project, exactly like real parts and
+dressing.
 
 ### The locker
 
@@ -202,16 +209,18 @@ town's unlucky blueprint stock. Towns still sell both blueprints and finished pa
 tinker still leaves gifts. Crafting never teaches a blueprint (even an improvised one), and a refusal
 explains itself in the Workshop bar.
 
-Chassis growth is a small project too. The deck can reach 14×10 (140 tiles) from the 6×4
-starter, and costs are rebased to that starter: the first expansion costs the familiar raw
-materials, later columns/rows ask for refined goods (rope from the loom, gears from the
-tinker bench, glass from the kiln, then metal). Each frame also carries a **support** limit
-on how many deck tiles it can hold — timber and iron carry the full envelope, lighter frames
-cap growth earlier — and the Home inspector shows the limit and refuses with a readable reason
-when the next tiles would exceed it. Paying completes the expansion immediately
-— no timer and no failure state — and for a moment bolts, plating strips and a little dust pick
-out the new bay. Rear doors and windows stay on the hull when the deck grows, and dressing
-props move with the deck when a column is added.
+Chassis growth is a small project like any other. The deck can reach 14×10 (140 tiles) from
+the 6×4 starter, and costs are rebased to that starter: the first expansion costs the
+familiar raw materials, later columns/rows ask for refined goods (rope from the loom, gears
+from the tinker bench, glass from the kiln, then metal). Costs are derived when the project
+is priced and again when the crew reaches the item, so a second queued growth is priced at
+the deck the first one reaches. Each frame also carries a **support** limit on how many deck
+tiles it can hold — timber and iron carry the full envelope, lighter frames cap growth
+earlier — and the Home inspector shows the limit and a blocked item keeps a readable reason
+instead of being dropped. There is no timer: an affordable item builds as soon as its cost
+is on board (immediately when Build is pressed with the materials), and for a moment bolts,
+plating strips and a little dust pick out the new bay. Rear doors and windows stay on the
+hull when the deck grows, and dressing props move with the deck when a column is added.
 
 The domestic layer is a saved, stat-free **dressing** layer: a mug,
 stack of books, tea light, copper pot, clay plant or fruit bowl placed anywhere inside a
@@ -220,7 +229,7 @@ the art stays inside the tile, gently snapped onto the centre and quarter points
 props can share a tile as long as they keep a little space between them. Props never touch
 occupancy, pathfinding, stats or the network, and are placed, moved and removed with the
 same one hand as everything else (Decor category). The title-screen preview, network buffers and
-dressing repairs all follow the same save (run format v14) and idle-safe rules.
+dressing repairs all follow the same save (run format v15) and idle-safe rules.
 
 The vehicle also leans gently into turns and gives a frame-specific suspension wobble at
 speed, purely for feel — handling stays with the driving model.
@@ -302,21 +311,33 @@ and they step down, give you a small thank-you, and become part of that town. Th
 remembers that they left, and the new one remembers they arrived. The whole moving day,
 goal included, survives a save.
 
-**Supplies & plans (I)** can be opened anywhere, not just in town. Ordinary shopping now goes
-through a town **work order**: learn a design in the town's **Blueprints** tab, choose **Fit to
-my caravan**, pick a fitting site and use **Buy missing & fit** as one atomic transaction. If
-another plan is active you are asked before it is replaced. **Buy what's here** buys only what
-coins and cargo allow and leaves an explicit plan and site ghost; **Gather instead** reserves the
-site while you save. Plans and locks are still the long-term path for gathering and offline
-progress.
+**Supplies & project (I)** can be opened anywhere, not just in town. The current project is
+one ordered list of known additions — modules, frames, locomotion, growth — and is the same
+object in the Workshop, Supplies and the world HUD (the shared project card). Planning is
+free: **Add to project** at a valid site adds a ghost (also affordable or not), and ghosts
+can be moved, rotated, removed and reordered until **Build** arms the project. Once armed,
+available materials are consumed in order and the crew builds each item as its cost arrives;
+missing supplies are gathered by the normal autopilot and protected from auto-sell. There is
+no construction timer or second queue, and an armed project may finish while you are away.
+Pause, resume and cancel apply to items not yet built; built parts stay. Ghost edits are
+refused while armed (cancel or leave them until Build).
+
+A town **work order** is the per-item **Buy missing here** action on that same project: in a
+town's **Blueprints** tab, choose **Fit to my caravan**, pick a fitting site, and either add
+the ghost to the project or buy its shortfall and fit it atomically at current prices. There
+is no separate plan transaction and no replacement dialog. The project card shows per-item
+costs, status and blocked reasons; **Run** opens a transient, side-effect-free diagnostic of
+the current design including ghosts, using the real power/heat/fuel solve, and reports the
+first thing worth fixing with a button to show that overlay. Run spends nothing, writes no
+save and is discarded when closed. The full pin/offered-fix diagnostics arrive in M5.
 
 Each resource has a **Lock** (a floor that is never auto-sold) and a **Collect up to** limit (an
-upper bound where the house stops gathering it). A **plan** is a specific known part, frame,
-locomotion, or chassis expansion. While a plan is active, the house protects its materials
-from auto-sell, prioritises the matching nodes, leaves cargo room for the remaining
-requirements, and stops gathering once it has enough. Setting a plan lifts any collection
-limit that would block it (it never lowers one). Refined materials such as metal or gears
-also pull in the inputs for any installed processor that makes them.
+upper bound where the house stops gathering it). While a project is armed (and not paused),
+the house protects its materials from auto-sell, prioritises the matching nodes, leaves cargo
+room for the remaining requirements, and stops gathering once it has enough. Arming lifts any
+collection limit that would block it (it never lowers one); a paused or unarmed project
+gathers nothing on its behalf. Refined materials such as metal or gears also pull in the
+inputs for any installed processor that makes them.
 
 ### Journal, navigation and the road behind you
 
@@ -337,12 +358,12 @@ resources and panels from anywhere, or set a waypoint.
 | Harvest | edge tools hit nodes; drops, magnets, and processing chains | `game/sim/harvest.ts` |
 | Combat | weapons, projectiles, critters, damage, temporary breakdowns | `game/sim/weapons.ts`, `critters.ts` |
 | Towns and trade | docking, prices, stock, blueprints (town "Blueprints" tab), finished parts, rumours, auto-sell, best-known intel, reputation | `game/sim/towns.ts` |
-| Work orders | fit a known part at a chosen site in one town visit: quote missing materials, buy here / gather the rest, atomic buy-missing-and-fit | `game/sim/vehicle/workOrder.ts`, `game/sim/vehicle/plan.ts` |
+| Work orders | per-project-item **Buy missing here**: quote the shortfall at this town, buy it and fit atomically, satisfying that ghost; **Add to project** leaves the ghost | `game/sim/vehicle/workOrder.ts`, `project.ts`, `plan.ts` |
 | Town watch | static town defenses, safe zones, no spawns near settlements | `game/sim/towns.ts` |
 | Settlements & residents | procedural towns, path networks, local architecture, schedules, traits, memories, cats and moving day | `game/world/settlement/`, `game/sim/residents/` |
 | Parking | timed stops, waypoint arrivals, town browsing | `game/sim/vehicle/rest.ts` |
-| Supplies & plans | per-resource collection limits, build goals, plan-aware sell protection and foraging | `game/sim/vehicle/plan.ts` |
-| Workshop and locker | one-hand placement/move/rotate/remove with undo, site-aware fitting, cutaway, synergies, locker/unfit/salvage, make-for-locker and fallbacks, locomotion/frames, rear alcove with refined growth, free-position dressing layer | `game/sim/vehicle/workshop.ts`, `design.ts`, `dressing.ts`, `vehicleStats.ts`, `components/workshop/` |
+| Supplies & project | per-resource collection limits, the shared project card, active-project sell protection/foraging, Run diagnostics | `game/sim/vehicle/project.ts`, `plan.ts`, `run.ts` |
+| Workshop and locker | one-hand placement/move/rotate/remove with undo, project ghosts and Build, site-aware fitting, cutaway, synergies, locker/unfit/salvage, make-for-locker and fallbacks, locomotion/frames, rear alcove with refined growth, free-position dressing layer | `game/sim/vehicle/workshop.ts`, `project.ts`, `design.ts`, `dressing.ts`, `vehicleStats.ts`, `components/workshop/` |
 | Exploration | landmarks, buffs, rumours, map reveals | `game/sim/exploration.ts` |
 | Offline | away earnings at the sampled rate | `game/sim/offline.ts` |
 | Family | generations, sparks, perks, inheritance, Scrapbook, postcards, milestones, visitors, coffee, cat | `game/family/` |

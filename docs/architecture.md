@@ -4,11 +4,12 @@
 > including the implemented M0 scale foundation (the person-scale world, the 6×4 starter
 > growing to a 14×10 envelope, explicit footprints, and hull-edge doors and windows), M1
 > (the paper Workshop, warm-ink HUD, drawn icon/token system, the final shell and roof, and
-> the rebalanced night), and M2 (the one-hand, mode-free Workshop with session undo and
-> free prop positions). The remaining home rework (M3–M7: project/Build/Run, hull shapes,
-> rooms/routes, living home, one language everywhere) is planned in
-> [home-rework/README.md](home-rework/README.md). Where they differ, this file is the
-> current behavior, not the target.
+> the rebalanced night), M2 (the one-hand, mode-free Workshop with session undo and
+> free prop positions), and M3 (one saved build project, ghost planning, Build/crew
+> builds, offline completion and the side-effect-free Run diagnostic). The remaining home
+> rework (M4–M7: hull shapes, rooms/routes, living home, one language everywhere) is
+> planned in [home-rework/README.md](home-rework/README.md). Where they differ, this file
+> is the current behavior, not the target.
 
 Wanderhome is a React shell around a mutable simulation. `Game` owns all run state; focused
 modules mutate it once per tick; React reads it and draws HUD/modals over a single Canvas 2D
@@ -107,7 +108,7 @@ compatible facing ports across cell boundaries, and wire/pipe/duct conduits) and
 per-part status/factors. Power keeps a helm reserve first, then allocates shields, weapons,
 tools, processors and comfort in priority order, returning surplus to traction; heat and
 fuel throttle proportionally. Fuel buffers live in `Game.mediaBuffers` and persist in the
-run save (v14); topology and throttle state re-derive on load. Stored fuel can be built by a
+run save (v15); topology and throttle state re-derive on load. Stored fuel can be built by a
 connected distiller, held by a tank, and burned by a connected combustion engine; an
 unconnected network-aware consumer keeps working at its standalone baseline. A once-only
 completion flourish is guarded by `Game.networkSeen` (persisted) and never runs on the title
@@ -132,16 +133,21 @@ transient `expandFxT` staging effect (bolts, plating, dust) and shift the dressi
 the rest of the deck. `Game.dressing` is an independent list of free-position props
 (`{ id, cell, x, y }`: the owning tile plus the offset from the tile centre in CELL units,
 clamped to ±0.40 and gently snapped) with no effect on stats, occupancy or pathing; it is
-saved (v14), validated/clamped/deduped on load, rendered in the world Y-sort, and
+saved (v15), validated/clamped/deduped on load, rendered in the world Y-sort, and
 placed/moved/removed with the Workshop's one hand. M2 also added the design command layer:
 `sim/vehicle/design.ts` wraps every player-editable operation in a `DesignAction` with
 site-readable refusals (`applyDesignAction`) and a side-effect-free preview
 (`previewDesignAction`, a silent clone of the game used for ghosts, receipts and
-site-reason chips), and `components/workshop/useDesignHistory.ts` keeps the session-only
-undo/redo stack of design snapshots (materials, locker, frame/locomotion, growth; plan
-completion is deliberately excluded and the stack is never saved). The vehicle also has a
-small visual-only lean into turns and a frame-dependent suspension wobble; it never changes
-handling.
+site-reason chips). `components/workshop/useDesignHistory.ts` keeps the session-only
+undo/redo stack of design snapshots (materials, locker, frame/locomotion, growth and
+project ghost items; armed/paused are preserved, and Build/Cancel/each crew build clear the
+stack; it is never saved). M3 adds the one saved project and its build step:
+`sim/vehicle/project.ts` owns `game.project` (ordered ghosts, armed, paused, derived
+costs), ghost edits, arm/pause/resume/cancel, and `updateProject` (run from `Game.update`
+and `applyOfflineProgress`) which builds affordable items through the real Workshop
+primitives. `sim/vehicle/run.ts` is the side-effect-free Run diagnostic over a silent clone.
+The vehicle also has a small visual-only lean into turns and a frame-dependent suspension
+wobble; it never changes handling.
 
 Lighting is driven by the visual `skyState`: a flat ambient `multiply` fill
 (skipped near noon when there are no lights), additive cached glow pools from a bounded
@@ -210,7 +216,9 @@ src/
       vehicle/                  driving, navigation, planning, parking, input and workshop
         driving.ts              engine power, throttle, autopilot, stuck recovery
         navigation.ts           pathing, reachability, trade runs
-        plan.ts                 build goals, collection limits, plan-aware sell floor
+        project.ts              the one build project: ghosts, derived costs, arm/build/pause, one-shot completion
+        plan.ts                 active-gated project needs, collection limits and sell-floor protection
+        run.ts                  side-effect-free Run diagnostic over a silent clone + real network solve
         rest.ts                 timed parking, waypoint arrival stops, park countdowns
         input.ts                keys, clicks, waypoints, zoom
         layout.ts               footprints, rotations, coverage/occupancy, walk/reachability and edge blocking
@@ -297,16 +305,19 @@ src/
                               ui.tsx (legacy kit for M7 screens), PartInfo.tsx (part traits)
     hud/                      HUD.tsx, Minimap.tsx, Toggle.tsx, VehiclePanel.tsx
                               (warm-ink `.surface-ink`, data-hud hooks)
-    workshop/                 one-hand M2 shell: Workshop.tsx, Workbench.tsx (pointer target,
-                              ghost/reason feedback), types.ts (WorkshopState/controller),
+    workshop/                 M2/M3 shell: Workshop.tsx, Workbench.tsx (pointer target,
+                              hand/project-ghost rendering, buildFx ceremony, ghost/reason
+                              feedback), types.ts (WorkshopState/controller),
                               useDesignHistory.ts (session undo), Catalogue.tsx (locker/
-                              buildable/all/wishlist with Structure+Decor), Inspector.tsx,
-                              HomeInspector.tsx (frame/loco/growth), ProjectCard.tsx,
-                              WorkOrder.tsx, PinCard.tsx, NetworkPanel.tsx, SpecSheet.tsx,
-                              StatRow.tsx, networkOverlay.ts, util.ts
-                              (full-window `.surface-paper` stage; auto-fit benchScale)
+                              buildable/all/wishlist with Structure+Decor and project
+                              ghosts), Inspector.tsx, HomeInspector.tsx (frame/loco/growth
+                              project items), ProjectCard.tsx (shared Workshop/Supplies/
+                              HUD), RunPanel.tsx, WorkOrder.tsx, PinCard.tsx,
+                              NetworkPanel.tsx, SpecSheet.tsx, StatRow.tsx,
+                              networkOverlay.ts, util.ts (full-window `.surface-paper`
+                              stage; auto-fit benchScale including growth ghosts)
     town/                     TownPanel.tsx (modal shell + tabs), TownBlueprints.tsx,
-                              TownMarket.tsx, TownJournal.tsx, Stores.tsx (Supplies & Plans)
+                              TownMarket.tsx, TownJournal.tsx, Stores.tsx (Supplies/project)
     family/                   FamilyPanel.tsx, FamilyShelf.tsx, FamilyUpgrades.tsx,
                               HouseStyle.tsx, InheritancePick.tsx, Memories.tsx,
                               RunSummary.tsx, Toasts.tsx, VisitorCard.tsx
@@ -315,7 +326,7 @@ src/
   utils/cn.ts               className merge helper
 test/                       browser scenarios; see docs/testing.md
   m0-grid.mjs               M0 acceptance: 6×4 starter, 14×10 envelope, footprints, hull
-                            edges, last-door guard, frame support, v14 round-trip, door exit
+                            edges, last-door guard, frame support, v15 round-trip, door exit
   m0-scale.mjs              M0 acceptance: SCALE contract, measured houses/watch/trees,
                             6×4 and 14×10 captures
   m1-visual.mjs             M1 acceptance: tokens/icons, day/night closed+open home captures,
@@ -323,25 +334,27 @@ test/                       browser scenarios; see docs/testing.md
                             auto-fit camera 6×4→14×10, stats/Details/Project, interactions
   m2-hand.mjs               M2 acceptance: one-hand shell (no modes/tabs), hand grammar with
                             undo/redo and history-neutral refusals, structure runs, free
-                            decor + v14 round-trip, catalogue/Wishlist, home inspector
+                            decor + v15 round-trip, catalogue/Wishlist, home inspector
+  m3-project.mjs            M3 acceptance: project ghosts + shared card, offline/reload build,
+                            Build clears undo, Run diagnostic, buy missing here, expansion
   firsts.mjs                first-postcard toast
-  planner.mjs               plans, HUD goal bar, collection limits
+  planner.mjs               project card in Workshop/HUD/Supplies, collection limits
   park.mjs                  manual waypoint and park/resume
   settlements.mjs           residents, moving day, town growth and tiers
-  settlement-save.mjs       v14 settlement round-trip; pre-v14 (v12) save backed up, fresh starter
+  settlement-save.mjs       v15 settlement round-trip; pre-v15 (v12) save backed up, fresh starter
   settlements-visual.mjs    settlement visual captures
-  workorder.mjs             docked work orders, stale fits and plan replacement
+  workorder.mjs             docked work orders: stale fit, Add to project, Buy missing here
   palette.mjs               command palette
   locker.mjs                locker, finished parts and save round-trip
-  journal.mjs               journal filters/sort/group/pin-hide, intel and panel prefs (v14)
-  home.mjs                  6×4 starter, site kinds, rear alcove with rear-hull window
+  journal.mjs               journal filters/sort/group/pin-hide, intel and panel prefs (v15)
+  home.mjs                  6×4 starter, site kinds, alcove/expansion via the project
   home-life.mjs             cutaway driver vignettes
-  home-physics.mjs          footprints, walls/door, driver path, cat perch/jump, v14 save
+  home-physics.mjs          footprints, walls/door, driver path, cat perch/jump, v15 save
   inhabitants.mjs           M4 driver collision/helm/door, cat walk+jump/perch loss, narrative
-  factory-network.mjs       M5 auto-coupling/conduits, power priority, heat/fuel chains, offline, v14 save
-  factory-progression.mjs   M6 crafting/fallbacks, refined growth, free-position dressing, Workshop UI, v14 save
+  factory-network.mjs       M5 auto-coupling/conduits, power priority, heat/fuel chains, offline, v15 save
+  factory-progression.mjs   M6 crafting/fallbacks, refined growth, free-position dressing, Workshop UI, v15 save
   parts.mjs                 workshop catalogue search and site-aware fitting
-  world-life.mjs            town variety, celebration/reputation and journey strip (v14)
+  world-life.mjs            town variety, celebration/reputation and journey strip (v15)
   world-health.mjs          terrain/town/road/errand/mover regressions
 ```
 
