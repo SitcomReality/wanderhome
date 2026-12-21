@@ -169,7 +169,8 @@ immediate. **Build** arms the project, consumes available materials, and builds 
 items in order through the real primitives with no timer, while the autopilot gathers the
 rest; an armed project completes through the one offline path and its away report
 acknowledges crew builds. Pause, resume and cancel work on unbuilt items; completed
-construction is never undone (Build and crew builds clear the session undo history), and
+construction is never undone (Build, crew builds and successful town purchases clear the
+session undo history), and
 completion guards hold across reload, undo/redo and offline. **Run** is a transient,
 side-effect-free diagnostic of the current design including ghosts, using the real network
 solver, with a Show power/heat/fuel action. The brief scaffold/puff/settle ceremony is
@@ -229,7 +230,10 @@ findings, all fixed before re-review:
   keep a disabled button explaining `Earlier project items come first — build them first,
   or reorder this one up with ↑ before Build.`; an already-affordable row reads **Build
   here**; failures surface in the shared card (`[data-project-buy-error]`) across Workshop,
-  HUD and Supplies.
+  HUD and Supplies. A successful buy is completed construction and clears the session undo
+  stack (D7); independent verification caught and fixed an earlier undoable-buy version
+  that let a buy+undo cycle refund the purchase while pumping the town's reputation,
+  prosperity and trade count. `test/project-shopping.mjs` now asserts the non-undoability.
 - **Tooltips.** `Icon` renders a native SVG `<title>` from `title`/`tooltip`;
   `ResourceIcon`/`CoinIcon` always carry one; project progress rows, cost chips, work-order
   rows, network chips, Run rows and the rest of the UI's informational icons explain
@@ -245,8 +249,12 @@ replaced; no migration). New scenarios: [test/vehicle-depth.mjs](../../test/vehi
 `.artifacts/m3/review/` (`vehicle-*`, `minimap-fog-*`), `.artifacts/m3/edge-parts/`,
 `.artifacts/m3/trade/` and `.artifacts/m3/evidence/` (`project-shopping-*`,
 `icon-tooltips-*`). The suite is now 34 scenarios; the existing scenarios were updated to
-v16. Re-review is pending (the independent full-suite verification and the human re-review);
-M4–M7 have not started.
+v16. Independent verification ran the full 34-scenario suite green, audited
+atomicity/minimap/save/export/undo behaviour and caught one blocking defect — a completed
+town purchase could be undone while the town kept its gains — which is fixed and
+regression-tested (successful buys clear the session undo stack). The human re-review is
+the next gate; M4–M7 have not started. The reviewer's report is
+`.artifacts/m3/review/second-pass-review-report.md`.
 
 The roadmap's table is the progress tracker. When a milestone is approved, update its row and
 link the evidence (fixed captures, scenario names, or a short verification note). Do not mark

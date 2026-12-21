@@ -203,9 +203,13 @@ only modules:
   in the card under the item row (`[data-project-buy-error]`) in the Workshop, Supplies and
   HUD. A refused purchase changes nothing unless the real primitive unexpectedly refuses, in
   which case the purchase is rolled back.
-- In the Workshop a buy-and-build is one undoable design-history entry whose label names the
-  real item (e.g. `Buy missing for rear alcove` or `Buy missing for Bone Frame`, not
-  "part"); a refused buy pushes nothing.
+- In the Workshop a successful buy (build or fit) is completed construction, not a design
+  edit: it clears the session undo stack (D7), so Undo/Ctrl+Z cannot shrink the built home,
+  un-fit the bought part, refund the purchase or leave the town's reputation, prosperity,
+  trades and price saturation behind. The `commitMutation` wrapper is only the
+  restore-on-throw guard; a refused buy changes nothing and leaves the existing history
+  untouched. (The independent verification pass caught the earlier undoable-buy version,
+  which also let a buy+undo cycle pump a town's prosperity at no net coin cost.)
 
 The card's informational icons carry native tooltips: the resource/coin icons on progress
 rows repeat the row's have/need text (e.g. `Wood: 10 aboard / 28 needed for the project (18

@@ -118,7 +118,9 @@ recreating the old accidental systems.
   `{ before, after, label }` design snapshots (cap 100). `commit()` applies one or more
   actions as one entry and, on refusal, restores the before-state and pushes nothing;
   `beginGroup()`/`endGroup()` make a drag-paint run one entry; `commitMutation()` wraps
-  direct mutations (town work-order fits). Undo/redo restore the snapshot, recompute
+  direct construction purchases (town work-order fits and buy-missing builds) as a
+  restore-on-throw guard, and a successful purchase calls `clear()` immediately afterwards —
+  completed construction is never undoable (D7). Undo/redo restore the snapshot, recompute
   stats/layout and relocate the driver. Snapshots exclude logs, discovery guards, media
   buffers, gathering policy and UI prefs; at M2 they also excluded the plan goal, and since
   M3 they carry the project ghost items while preserving armed/paused (see the M3 section).
@@ -184,10 +186,11 @@ recreating the old accidental systems.
 - **Completion and undo.** Primitives call `satisfyProjectItem(kind, id, site?)` instead of
   completing a goal; a direct owned install/place/frame/loco/expand can satisfy its ghost.
   Completed items leave the list; the project disarms once and logs completion. Ghost items
-  are part of `DesignSnapshot`; `armed`/`paused` are not restored. Build (arming), Cancel
-  and every crew build clear the session undo history (`useDesignHistory.clear()`), so
-  undo/redo can never roll back completed construction; built parts use the normal
-  unfit/salvage rules. Completion/one-shot guards survive reload and undo/redo.
+  are part of `DesignSnapshot`; `armed`/`paused` are not restored. Build (arming), Cancel,
+  every crew build and every successful town purchase (Buy missing here / work-order fit)
+  clear the session undo history (`useDesignHistory.clear()`), so undo/redo can never roll
+  back completed construction; built parts use the normal unfit/salvage rules. Completion
+  guards survive reload and undo/redo.
 - **Ceremony.** Each built item pushes a transient `game.buildFx` entry (life ~1.1 s) that
   drives a brief scaffold/puff/settle canvas effect; `Game.update` decays it. The result is
   applied immediately and never waits on the animation; clicking/Esc or `skipBuildFx()`
@@ -375,12 +378,17 @@ not started.
   button with the refusal as tooltip (including a wrapper title for disabled controls),
   shows the failure under the row via `[data-project-buy-error]` (`role="alert"`) read from
   `game.lastPlaceError` after the synchronous action, and never arms the project. In the
-  Workshop the buy runs inside `history.commitMutation` with an undo label naming the item
-  (`Buy missing for <item>`, stripping the project verb; `Buy materials here` when there is
-  no item). Scenario:
+  Workshop the buy runs inside `history.commitMutation` as a restore-on-throw guard and, on
+  success, `history.clear()` — completed construction is not undoable (D7). Independent
+  verification caught the earlier undoable-buy version, which let Undo/Ctrl+Z roll back a
+  purchased expansion while the town kept its reputation, prosperity, trades and saturation
+  (a zero-cost prosperity pump); successful buy-missing builds and work-order fits now
+  clear the stack, and `test/project-shopping.mjs` asserts it. The same rule covers the
+  town-panel work-order fit path (`fitWorkOrder` in the Workshop controller). Scenario:
   `test/project-shopping.mjs` (ordering/tooltip/refusal, expand/alcove/frame/loco atomic
-  build, `Build here` free/affordable, insufficient coins in Workshop/HUD/Supplies,
-  envelope/support/unknown-blueprint blocks, unexpected-refusal rollback, card tooltips);
+  build, D7 non-undoability after a buy, `Build here` free/affordable, insufficient coins in
+  Workshop/HUD/Supplies, envelope/support/unknown-blueprint blocks, unexpected-refusal
+  rollback, card tooltips);
   captures under `.artifacts/m3/evidence/project-shopping-*`.
 - **Icon tooltips.** `common/icons.tsx` `Icon` takes `title` (accessible name + default
   tooltip) and optional `tooltip`; it renders `<title>{tip}</title>` and sets `role="img"`/
@@ -432,8 +440,13 @@ not started.
 `test/icon-tooltips.mjs`; captures under `.artifacts/m3/review/` (`vehicle-*`,
 `minimap-fog-*`), `.artifacts/m3/edge-parts/`, `.artifacts/m3/trade/` and
 `.artifacts/m3/evidence/` (`project-shopping-*`, `icon-tooltips-*`). Existing scenarios were
-updated from v15 to v16 (save assertions). Independent full-suite verification and the
-human re-review are the next gate; M4–M7 have not started.
+updated from v15 to v16 (save assertions). Independent verification ran the full
+34-scenario suite green, audited atomicity/minimap/save/export/undo behaviour and caught one
+blocking defect — a completed town purchase could be undone while the town kept its
+reputation, prosperity, trades and saturation. Successful buy-missing builds and work-order
+fits now clear the session undo stack (D7), and `test/project-shopping.mjs` covers it. The
+reviewer's report is `.artifacts/m3/review/second-pass-review-report.md`. The human
+re-review is the next gate; M4–M7 have not started.
 
 ## The unit and coordinate model
 
@@ -529,10 +542,11 @@ panels act through the `WorkshopController`.
 
 Undo/redo spans the design session and every design-domain action (materials, locker,
 frame/locomotion, growth, and project ghost edits before Build). Project ghost items are
-part of the snapshot; armed/paused are not restored. Build (arming), Cancel and every crew
-build clear the session history, so completed construction can never be undone — built
-parts use unfit/salvage and one-shot guards. The undo stack is not part of the save and
-lives only for the open Workshop session.
+part of the snapshot; armed/paused are not restored. Build (arming), Cancel, every crew
+build and every successful town purchase (Buy missing here / work-order fit) clear the
+session history, so completed construction can never be undone — built parts use
+unfit/salvage and one-shot guards. The undo stack is not part of the save and lives only
+for the open Workshop session.
 
 ## Project and build
 

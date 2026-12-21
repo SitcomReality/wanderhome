@@ -390,7 +390,8 @@ test/                       browser scenarios; see docs/testing.md
   trade-full.mjs            second playtest: default auto-sell, full-hold blocked status/notice,
                             UI wake, trade-run recovery, arrival no-bounce, lock/project/trade-off
   project-shopping.mjs      second playtest: Buy missing here for growth/frame/loco, ordering,
-                            Build here, refusals in the card, atomic rollback, card tooltips
+                            Build here, refusals in the card, atomic rollback, card tooltips,
+                            D7 non-undoability after a successful buy (undo/prosperity-pump regression)
   icon-tooltips.mjs         second playtest: icon <title> convention across the Project/Workshop
                             and the rest of the UI
   firsts.mjs                first-postcard toast

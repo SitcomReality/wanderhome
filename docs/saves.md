@@ -192,7 +192,8 @@ Never add a second path.
 
 Project completion is one-shot by removal: a built item leaves `game.project.items` as part
 of the same guarded build step, the project disarms once when the list empties, and Build,
-Cancel and every crew build clear the session undo history. Reload restores only the items
+Cancel, every crew build and every successful town purchase clear the session undo history.
+Reload restores only the items
 still waiting, so a completed project cannot be re-built or double-spent by undo/redo,
 reload or a second offline call.
 

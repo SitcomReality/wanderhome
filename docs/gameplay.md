@@ -145,9 +145,10 @@ undo entry for the whole run); holding a prop paints a cluster. `Esc`/right-clic
 the gesture, then the hand, then the selection. Undo/redo (top-bar buttons and
 Ctrl/Cmd+Z / Shift+Ctrl/Cmd+Z / Ctrl+Y) covers every Workshop design edit in the open
 session — placing, moving, rotating, removing, locker crafting and salvage, and project
-ghost edits before Build — and is not saved. Build (arming the project), Cancel and every
-completed crew build clear the session history, so undo can never roll back construction
-that actually happened; built parts use the normal unfit/salvage rules.
+ghost edits before Build — and is not saved. Build (arming the project), Cancel, every
+completed crew build and every successful town purchase (**Buy missing here** / work-order
+fit) clear the session history, so undo can never roll back construction that actually
+happened; built parts use the normal unfit/salvage rules.
 
 An invalid target shows a short reason at the site, not a banner — "Doors and windows sit
 on the hull rim", "A door needs a walkable tile on its inside", "That would cut off the

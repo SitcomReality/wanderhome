@@ -317,9 +317,12 @@ the slice includes one expansion and the completed, buildable 6×4 home.
   item atomically buys its shortfall at this town's prices and builds through the real
   Workshop primitive, later non-module rows are disabled with the earlier-items-first
   reason, an already-affordable row reads **Build here**, failures show in the shared card,
-  and buying never arms the project. The work-order panel offers **Buy missing here** and
-  **Add to project**; the old partial-buy, plan-replacement and gather-instead flows are
-  gone.
+  and buying never arms the project. A successful buy is completed construction: it clears
+  the Workshop's session undo stack (D7), so Undo/Ctrl+Z cannot refund the purchase or
+  un-build the home while the town keeps its gains. (Independent verification caught and
+  fixed the earlier undoable-buy version; `test/project-shopping.mjs` covers it.) The
+  work-order panel offers **Buy missing here** and **Add to project**; the old partial-buy,
+  plan-replacement and gather-instead flows are gone.
 - **Run.** A transient Workshop Run panel calls `diagnoseDesign`: a silent clone
   materializes every project ghost through the real build path (growth remaps sites, tools
   and weapons are evaluated active), `computeStats` and the real network solver run, and
@@ -374,9 +377,11 @@ cover the Project card, Workshop surfaces and the rest of the UI. Evidence:
 `test/trade-full.mjs`, `test/project-shopping.mjs`, `test/icon-tooltips.mjs`; captures under
 `.artifacts/m3/review/` (`vehicle-*`, `minimap-fog-*`), `.artifacts/m3/edge-parts/`,
 `.artifacts/m3/trade/` and `.artifacts/m3/evidence/` (`project-shopping-*`,
-`icon-tooltips-*`). The suite is now 34 scenarios; existing scenarios assert v16. Re-review
-(including the independent full-suite verification) is pending; M4–M7 must not start until
-the gate passes.
+`icon-tooltips-*`). The suite is now 34 scenarios; existing scenarios assert v16.
+Independent verification ran the full 34-scenario suite green and its probes caught one
+blocking undo/prosperity-pump defect in town buying, fixed and regression-tested (successful
+buys clear the session undo stack). The human re-review is the next gate; M4–M7 must not
+start until it passes.
 
 ## Vertical-slice gate
 
@@ -387,7 +392,8 @@ expansion, one power problem, one harvest, and day/night.
 
 The first human review pass (2026-12-21) fixed five findings and the second playtest pass
 (2026-12-22) fixed nine more (see the M3 review follow-ups and second-pass section);
-re-review is pending. M4–M7 have not started.
+independent verification then ran the full suite and fixed one blocking undo defect in town
+buying. Re-review is pending. M4–M7 have not started.
 
 The gate passes when:
 

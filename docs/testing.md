@@ -304,7 +304,13 @@ appears in `[data-project-buy-error]` in the Workshop, HUD and Supplies cards; e
 frame-support and unknown-blueprint blocks disable the row with their reasons; an
 unexpected primitive refusal rolls the purchase back completely; and the shared card's
 progress rows, cost chips and header icons carry have/need tooltips in Workshop, HUD and
-Supplies.
+Supplies. It also asserts the D7 rule that a successful buy is completed construction: the
+Workshop undo stack is cleared (`data-can-undo` false, depth 0) and clicking Undo or
+pressing Ctrl+Z cannot shrink the deck, refund the purchase, resurrect the ghost, undo the
+town's reputation/trade gains or pump them by repeating buy+undo. Independent verification
+(see `.artifacts/m3/review/second-pass-review-report.md`) ran the full 34-scenario suite
+green, audited atomicity, minimap, save/export and undo behaviour, and caught the earlier
+undoable-buy defect that this regression now covers.
 Captures: `.artifacts/m3/evidence/project-shopping-nonfirst-row.png`,
 `project-shopping-growth-row.png`, `project-shopping-growth-built.png`,
 `project-shopping-affordable-row.png`, `project-shopping-insufficient-workshop.png`,

@@ -109,8 +109,9 @@ jut on both walls at a corner?
   Supplies and the HUD.
 
 For a quicker first Build, add an affordable **Potted Plant** (4 wood + 4 fiber) or another
-copy of a known design and press **Build**. Completed construction is never undone; Build
-and crew builds clear the session undo history on purpose.
+copy of a known design and press **Build**. Completed construction is never undone; Build,
+crew builds and successful town purchases (**Buy missing here** / work-order fits) clear the
+session undo history on purpose.
 
 **Look for:** is leaving a ghost and walking away understandable without help? Does Build
 feel like the crew doing the work rather than a timer? Are the project card's needs clear?
@@ -150,7 +151,8 @@ this review.
   **Build here**; later growth rows keep a disabled button that says `Earlier project items
   come first — build them first, or reorder this one up with ↑ before Build.` A refused
   purchase (for example not enough coins) shows its reason under the row in the Workshop,
-  HUD and Supplies.
+  HUD and Supplies. A successful buy is construction, not an undoable edit: the Workshop
+  undo stack clears, so Undo/Ctrl+Z cannot refund it or shrink the deck.
 - Press **Build**. The deck grows one bay wider; module ghosts shift with the layout so
   their sites remain valid. The expansion is the only growth route in this slice.
 - Reload. The v16 save keeps the expanded deck, project/ghost state, built parts and frame,
