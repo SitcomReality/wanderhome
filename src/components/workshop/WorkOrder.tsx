@@ -116,7 +116,7 @@ export function WorkOrderPanel({ game, town, part, site, setSite, refresh, onAct
   }
 
   return (
-    <div className="mb-3 rounded-[var(--radius-md)] border border-[color:var(--line)] bg-[var(--card)] p-3">
+    <div data-work-order className="mb-3 rounded-[var(--radius-md)] border border-[color:var(--line)] bg-[var(--card)] p-3">
       <div className="mb-2 flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <PartIcon id={part} size={34} animate />
@@ -152,25 +152,26 @@ export function WorkOrderPanel({ game, town, part, site, setSite, refresh, onAct
               const need = Math.ceil(p.cost[r] ?? 0);
               const info = RES_INFO[r];
               const unit = town ? Math.ceil(game.buyPrice(town, r)) : 0;
+              const rowTitle = `${info.name}: ${fmtNum(Math.min(have, need))} aboard / ${fmtNum(need)} needed — buying ${fmtNum(short ?? 0)} here at ${unit} coins each`;
               return (
-                <div key={r} className="flex items-baseline justify-between gap-2 text-[length:var(--type-xs)]">
-                  <span className="inline-flex items-center gap-1 text-[color:var(--fg)]"><ResourceIcon id={r} size={13} /> {info.name}</span>
+                <div key={r} data-workorder-missing={r} title={rowTitle} className="flex items-baseline justify-between gap-2 text-[length:var(--type-xs)]">
+                  <span className="inline-flex items-center gap-1 text-[color:var(--fg)]"><ResourceIcon id={r} size={13} title={rowTitle} /> {info.name}</span>
                   <span className="tabular-nums text-[color:var(--fg)]">{fmtNum(Math.min(have, need))}/{fmtNum(need)}</span>
-                  <span className={`text-[10px] ${affordable ? 'text-[color:var(--warn)]' : 'text-[color:var(--bad)]'}`}>buy {fmtNum(short ?? 0)} here · <CoinIcon size={11} />{unit} each</span>
+                  <span className={`text-[10px] ${affordable ? 'text-[color:var(--warn)]' : 'text-[color:var(--bad)]'}`}>buy {fmtNum(short ?? 0)} here · <CoinIcon size={11} title={`${unit} coins each at ${town?.name ?? 'this town'}`} />{unit} each</span>
                 </div>
               );
             })}
           </div>
           <div className="mt-1.5 flex items-baseline justify-between gap-2 border-t border-[color:var(--line)] pt-1">
             <span className="text-[color:var(--fg)]">Total to fit now</span>
-            <span className="inline-flex items-center gap-1 text-[length:var(--type-xs)] font-black text-[color:var(--accent)]"><CoinIcon size={13} /> {fmtNum(order.price)}</span>
+            <span className="inline-flex items-center gap-1 text-[length:var(--type-xs)] font-black text-[color:var(--accent)]"><CoinIcon size={13} title={`${fmtNum(order.price)} coins to buy the missing materials and fit now`} /> {fmtNum(order.price)}</span>
             <span className={`text-[10px] ${affordable ? 'text-[color:var(--good)]' : 'text-[color:var(--bad)]'}`}>
               {affordable ? 'You can afford this now.' : 'Not enough coins.'}
             </span>
           </div>
           {(buyHereQty > 0 || buyHereAffordable) && (
             <div className="mt-1 flex items-baseline justify-between gap-2 text-[10px]">
-              <span className="text-[color:var(--fg)]">Buy here: {fmtNum(buyHereQty)} unit{buyHereQty === 1 ? '' : 's'} · <CoinIcon size={11} />{fmtNum(buyHereCost)}</span>
+              <span className="text-[color:var(--fg)]">Buy here: {fmtNum(buyHereQty)} unit{buyHereQty === 1 ? '' : 's'} · <CoinIcon size={11} title={`${fmtNum(buyHereCost)} coins for ${fmtNum(buyHereQty)} missing unit${buyHereQty === 1 ? '' : 's'} here`} />{fmtNum(buyHereCost)}</span>
               <span className="text-[color:var(--fg-muted)]">{buyHereAffordable ? 'affordable' : 'buys what coins and cargo allow'}</span>
             </div>
           )}
@@ -187,9 +188,9 @@ export function WorkOrderPanel({ game, town, part, site, setSite, refresh, onAct
       <div className="mt-2 flex flex-wrap items-center gap-1.5">
         {docked && order ? (
           <>
-            <Button variant="secondary" disabled={!affordable} onClick={buyMissingHere}
-              title={affordable ? 'Buy missing and fit atomically' : 'Not enough coins for the full quote.'}>
-              {affordable ? <>Buy missing here · <CoinIcon size={13} />{fmtNum(order.price)}</> : 'Buy missing here'}
+            <Button variant="secondary" data-workorder-buy disabled={!affordable} onClick={buyMissingHere}
+              title={affordable ? "Buy-and-fit: buy the missing materials at this town's prices and fit the part now." : 'Not enough coins for the full quote.'}>
+              {affordable ? <>Buy missing here · <CoinIcon size={13} title={`${fmtNum(order.price)} coins for the missing materials and fit`} />{fmtNum(order.price)}</> : 'Buy missing here'}
             </Button>
             <Button variant="ghost" onClick={addToProject}
               title={ghostAtSite ? 'A project ghost is already waiting at this site.' : 'Add a project ghost at this site; the project gathers it after Build.'}>

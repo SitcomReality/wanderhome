@@ -55,14 +55,19 @@ function portGist(id: string): ReactNode {
     else groups.set(key, { media: p.media, dir: p.dir, n: 1 });
   }
   const dirLabel = (d: string) => (d === 'in' ? 'in' : d === 'out' ? 'out' : 'in/out');
+  const mediaLabel = (m: 'power' | 'heat' | 'fuel') => (m === 'power' ? 'Power' : m === 'heat' ? 'Heat' : 'Fuel');
   return (
     <span className="inline-flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[10px] font-semibold leading-tight text-[color:var(--fg-muted)]">
       <span className="font-bold uppercase tracking-wider">Ports</span>
-      {[...groups.entries()].map(([key, g]) => (
-        <span key={key} className="inline-flex items-center gap-0.5">
-          <Icon name={g.media} size={11} /> {dirLabel(g.dir)}{g.n > 1 ? ` ×${g.n}` : ''}
-        </span>
-      ))}
+      {[...groups.entries()].map(([key, g]) => {
+        // The icon names the medium and the text only says in/out, so the tooltip says both.
+        const tip = `${mediaLabel(g.media)} ports: ${g.n} ${dirLabel(g.dir)}`;
+        return (
+          <span key={key} title={tip} className="inline-flex items-center gap-0.5">
+            <Icon name={g.media} size={11} title={tip} /> {dirLabel(g.dir)}{g.n > 1 ? ` ×${g.n}` : ''}
+          </span>
+        );
+      })}
     </span>
   );
 }
@@ -333,10 +338,10 @@ export function Catalogue({ controller, onHover }: { controller: WorkshopControl
             </div>
             <div className="text-[10px] font-bold uppercase tracking-wider text-[color:var(--fg-muted)]">{CAT_INFO[m.cat].name}</div>
             <div className="mt-0.5 flex flex-wrap items-center gap-1">
-              {inProject && <span className="inline-flex items-center gap-0.5 text-[10px] font-bold text-[color:var(--good)]"><Icon name="check" size={11} /> in project</span>}
+              {inProject && <span title="Already planned in the project — Build arms it." className="inline-flex items-center gap-0.5 text-[10px] font-bold text-[color:var(--good)]"><Icon name="check" size={11} /> in project</span>}
               {siteFocus !== null && (fitsHere(id)
-                ? <span className="inline-flex items-center gap-0.5 text-[10px] font-bold text-[color:var(--good)]"><Icon name="check" size={11} /> fits here</span>
-                : <span className="inline-flex items-center gap-0.5 text-[10px] font-bold text-[color:var(--bad)]"><Icon name="warn" size={11} /> needs a rail</span>)}
+                ? <span title="Fits the focused fitting site." className="inline-flex items-center gap-0.5 text-[10px] font-bold text-[color:var(--good)]"><Icon name="check" size={11} /> fits here</span>
+                : <span title="This part must sit on the hull edge — pick a site on the home's outer rim." className="inline-flex items-center gap-0.5 text-[10px] font-bold text-[color:var(--bad)]"><Icon name="warn" size={11} /> needs a rail</span>)}
               {fallback && <Chip tone="info" className="!px-1 !py-0 text-[9px]">fallback recipe</Chip>}
               {showKnownState && !known && !fallback && <span className="text-[10px] text-[color:var(--fg-muted)]">unknown blueprint</span>}
             </div>
@@ -382,7 +387,7 @@ export function Catalogue({ controller, onHover }: { controller: WorkshopControl
                 </Button>
               )}
               {docked && known && (
-                <Button size="sm" variant="ghost" data-fit={id} onClick={(e) => { e.stopPropagation(); setFitPart(id); setFitSite(game.project.items.find((it) => it.kind === 'module' && it.id === id && typeof it.site === 'number')?.site ?? null); controller.refresh(); }}>
+                <Button size="sm" variant="ghost" data-fit={id} title="Pick a fitting site to buy the missing materials and fit, or add a project ghost" onClick={(e) => { e.stopPropagation(); setFitPart(id); setFitSite(game.project.items.find((it) => it.kind === 'module' && it.id === id && typeof it.site === 'number')?.site ?? null); controller.refresh(); }}>
                   <Icon name="repair" size={13} /> Fit to my caravan
                 </Button>
               )}

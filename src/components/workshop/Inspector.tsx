@@ -15,6 +15,7 @@ import { CanvasArt, PartIcon } from '../common/ui';
 import type { WorkshopController } from './types';
 
 const NET_ICON: Record<NetMedia, IconName> = { power: 'power', heat: 'heat', fuel: 'fuel' };
+const NET_LABEL: Record<NetMedia, string> = { power: 'Power', heat: 'Heat', fuel: 'Fuel' };
 const SEV_TONE: Record<NetSeverity, 'good' | 'hot' | 'bad' | 'neutral'> = { ok: 'good', warn: 'hot', bad: 'bad', idle: 'neutral' };
 const SIDE_NAME = { n: 'north', e: 'east', s: 'south', w: 'west' } as const;
 
@@ -259,14 +260,19 @@ export function Inspector({ controller }: { controller: WorkshopController }) {
               </div>
               {netChips.length > 0 && (
                 <div className="mt-1 flex flex-wrap gap-1">
-                  {netChips.map(({ media, ps }) => (
-                    <Chip key={media} tone={SEV_TONE[ps.severity]} title={ps.status}>
-                      <Icon name={NET_ICON[media]} size={12} />
-                      {media === 'fuel' && ps.stored !== undefined && ps.capacity
-                        ? `${Math.round(ps.stored)}/${ps.capacity}`
-                        : ps.status}
-                    </Chip>
-                  ))}
+                  {netChips.map(({ media, ps }) => {
+                    // The icon names the medium (power/heat/fuel) and the text is only a
+                    // status or stored/capacity reading, so the tooltip carries both.
+                    const tip = `${NET_LABEL[media]} network: ${ps.status}`;
+                    return (
+                      <Chip key={media} tone={SEV_TONE[ps.severity]} title={tip}>
+                        <Icon name={NET_ICON[media]} size={12} title={tip} />
+                        {media === 'fuel' && ps.stored !== undefined && ps.capacity
+                          ? `${Math.round(ps.stored)}/${ps.capacity}`
+                          : ps.status}
+                      </Chip>
+                    );
+                  })}
                 </div>
               )}
             </div>

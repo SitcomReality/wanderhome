@@ -45,9 +45,12 @@ export function RunPanel({ report, game, onShow, onClose }: {
           const row = report.media.find((x) => x.media === id);
           if (!row) return null;
           const short = row.demand > row.supply + 1e-6;
+          // The icon is the only thing naming the medium here, so the row carries the full
+          // supply/demand reading as its tooltip (and the icon repeats it as its <title>).
+          const rowTitle = `${label}: ${fmt1(row.supply)} supply / ${fmt1(row.demand)} demand${short ? ' — short of supply' : ' — covered'}`;
           return (
-            <div key={id} data-run-media={id} role="group" aria-label={label} className="flex items-center gap-2 text-[length:var(--type-xs)]">
-              <Icon name={icon} size={12} className={`shrink-0 ${short ? 'text-[color:var(--bad)]' : 'text-[color:var(--fg-muted)]'}`} />
+            <div key={id} data-run-media={id} role="group" aria-label={label} title={rowTitle} className="flex items-center gap-2 text-[length:var(--type-xs)]">
+              <Icon name={icon} size={12} title={rowTitle} className={`shrink-0 ${short ? 'text-[color:var(--bad)]' : 'text-[color:var(--fg-muted)]'}`} />
               <ProgressBar value={row.supply} max={Math.max(row.demand, row.supply, 1e-6)} tone={short ? 'bad' : 'good'} className="min-w-8 flex-1" />
               <span className={`w-20 shrink-0 text-right tabular-nums ${short ? 'font-bold text-[color:var(--bad)]' : 'text-[color:var(--fg-muted)]'}`}>
                 {fmt1(row.supply)}/{fmt1(row.demand)}

@@ -12,6 +12,7 @@ import { ResourceIcon } from '../common/resourceIcons';
 import { StatRow } from './StatRow';
 
 const NET_ICON: Record<NetMedia, IconName> = { power: 'power', heat: 'heat', fuel: 'fuel' };
+const NET_LABEL: Record<NetMedia, string> = { power: 'Power', heat: 'Heat', fuel: 'Fuel' };
 
 export function SpecSheet({ game, nst }: { game: Game; nst?: Stats }) {
   const st = game.st;
@@ -30,13 +31,17 @@ export function SpecSheet({ game, nst }: { game: Game; nst?: Stats }) {
       <div className="flex flex-wrap items-center gap-1 text-[length:var(--type-xs)] text-[color:var(--fg-muted)]">
         <span>Upkeep:</span>
         {Object.entries((nst ?? st).upkeep).length ? (
-          Object.entries((nst ?? st).upkeep).map(([r, v]) => (
-            <Chip key={r} title={`${RES_INFO[r as Res].name} upkeep`}>
-              <ResourceIcon id={r} size={12} /> {((v as number) * 60).toFixed(1)}/min
-            </Chip>
-          ))
+          Object.entries((nst ?? st).upkeep).map(([r, v]) => {
+            const rate = ((v as number) * 60).toFixed(1);
+            const tip = `${RES_INFO[r as Res].name} upkeep: ${rate}/min`;
+            return (
+              <Chip key={r} title={tip}>
+                <ResourceIcon id={r} size={12} title={tip} /> {rate}/min
+              </Chip>
+            );
+          })
         ) : (
-          <Chip tone="good">none</Chip>
+          <Chip tone="good" title="No upkeep from the fitted parts">none</Chip>
         )}
         <span className="ml-1">Regen {(nst ?? st).regen.toFixed(1)}/s · Pull {(nst ?? st).magnet}</span>
       </div>
@@ -46,9 +51,12 @@ export function SpecSheet({ game, nst }: { game: Game; nst?: Stats }) {
           const s = game.network[m];
           const live = s.components.length > 0;
           const tone: 'good' | 'hot' | 'bad' | 'neutral' = !live ? 'neutral' : s.throttle >= 0.999 ? 'good' : s.throttle > 0.01 ? 'hot' : 'bad';
+          const tip = live
+            ? `${NET_LABEL[m]} network: ${s.supply.toFixed(1)} supply · ${s.demand.toFixed(1)} demand${s.bottleneck ? ` · ${s.bottleneck}` : ''}`
+            : `${NET_LABEL[m]} network: not wired yet`;
           return (
-            <Chip key={m} tone={tone} title={live ? `${s.supply.toFixed(1)} supply · ${s.demand.toFixed(1)} demand${s.bottleneck ? ` · ${s.bottleneck}` : ''}` : 'not wired yet'}>
-              <Icon name={NET_ICON[m]} size={12} /> {live ? `${Math.round(s.throttle * 100)}%` : '—'}
+            <Chip key={m} tone={tone} title={tip}>
+              <Icon name={NET_ICON[m]} size={12} title={tip} /> {live ? `${Math.round(s.throttle * 100)}%` : '—'}
             </Chip>
           );
         })}

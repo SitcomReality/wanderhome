@@ -210,16 +210,21 @@ export interface ResourceIconProps {
   id: string;
   size?: number;
   className?: string;
+  /** Native tooltip (`<title>`); defaults to the resource name. The accessible name stays
+   *  the resource name so a longer "have / need" tooltip does not replace it. */
   title?: string;
 }
 
-/** A drawn glyph for one resource id, tinted with the resource colour but readable as strokes. */
+/** A drawn glyph for one resource id, tinted with the resource colour but readable as strokes.
+ *  Every glyph carries a native SVG `<title>` tooltip (the explicit `title`, else the resource
+ *  name) and keeps the resource name as its accessible name. */
 export function ResourceIcon({ id, size = 16, className, title }: ResourceIconProps) {
   const def = RES_INFO[id];
   const glyph = GLYPHS[id];
-  const name = title ?? def?.name;
+  const name = def?.name ?? id;
+  const tooltip = title ?? name;
   if (!glyph) {
-    return <Icon name="cargo" size={size} className={className} title={name} />;
+    return <Icon name="cargo" size={size} className={className} title={tooltip} />;
   }
   return (
     <svg
@@ -232,20 +237,23 @@ export function ResourceIcon({ id, size = 16, className, title }: ResourceIconPr
       strokeLinecap="round"
       strokeLinejoin="round"
       className={className}
+      data-resource={id}
       style={{ '--res-tint': def?.color ?? 'currentColor' } as CSSProperties}
-      aria-hidden={name ? undefined : true}
-      role={name ? 'img' : undefined}
+      role="img"
       aria-label={name}
       focusable="false"
     >
+      <title>{tooltip}</title>
       {glyph}
     </svg>
   );
 }
 
-/** The amber coin mark, drawn in the same family as the resource glyphs. */
+/** The amber coin mark, drawn in the same family as the resource glyphs. It always carries a
+ *  native `<title>` tooltip (default "Coins"; callers can pass a richer have/need or price)
+ *  while keeping "Coins" as its accessible name. */
 export function CoinIcon({ size = 16, className, title }: { size?: number; className?: string; title?: string }) {
-  return <Icon name="coin" size={size} className={className} title={title} />;
+  return <Icon name="coin" size={size} className={className} title="Coins" tooltip={title ?? 'Coins'} />;
 }
 
 /** Every resource id has a drawn glyph; exported for audits/tests. */

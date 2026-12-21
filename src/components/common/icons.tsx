@@ -82,13 +82,19 @@ export interface IconProps {
   name: IconName;
   size?: number;
   className?: string;
-  /** Accessible name; omit for a decorative icon (aria-hidden). */
+  /** Accessible name and native tooltip (`<title>`); omit for a decorative icon (aria-hidden). */
   title?: string;
+  /** Native tooltip when it should say more than the accessible name (defaults to `title`). */
+  tooltip?: string;
   strokeWidth?: number;
 }
 
-/** One drawn icon. Inherits `currentColor`, so it takes the surface's tint. */
-export function Icon({ name, size = 16, className, title, strokeWidth = 2 }: IconProps) {
+/** One drawn icon. Inherits `currentColor`, so it takes the surface's tint. When `title`
+ *  is supplied it is both the accessible name and a native SVG `<title>` tooltip (or
+ *  `tooltip` overrides the tooltip text); without either the icon is decorative
+ *  (aria-hidden) and gets no tooltip. */
+export function Icon({ name, size = 16, className, title, tooltip, strokeWidth = 2 }: IconProps) {
+  const tip = tooltip ?? title;
   return (
     <svg
       width={size}
@@ -100,11 +106,13 @@ export function Icon({ name, size = 16, className, title, strokeWidth = 2 }: Ico
       strokeLinecap="round"
       strokeLinejoin="round"
       className={className}
-      aria-hidden={title ? undefined : true}
-      role={title ? 'img' : undefined}
-      aria-label={title}
+      data-icon={name}
+      aria-hidden={title || tooltip ? undefined : true}
+      role={title || tooltip ? 'img' : undefined}
+      aria-label={title ?? tooltip}
       focusable="false"
     >
+      {tip ? <title>{tip}</title> : null}
       {ICONS[name]}
     </svg>
   );

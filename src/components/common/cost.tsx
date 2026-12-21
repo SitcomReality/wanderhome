@@ -19,22 +19,26 @@ export function CostChip({ cost, game, className }: CostChipProps) {
   const entries = (Object.entries(cost) as [string, number | undefined][])
     .filter(([, v]) => typeof v === 'number' && v > 0) as [string, number][];
   if (!entries.length) {
-    return <span className={cn('text-[length:var(--type-xs)] font-semibold text-[color:var(--good)]', className)}>Free</span>;
+    return <span data-cost-chip="free" title="No materials or coins needed" className={cn('text-[length:var(--type-xs)] font-semibold text-[color:var(--good)]', className)}>Free</span>;
   }
   return (
-    <span className={cn('inline-flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[length:var(--type-xs)] font-semibold tabular-nums', className)}>
+    <span data-cost-chip className={cn('inline-flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[length:var(--type-xs)] font-semibold tabular-nums', className)}>
       {entries.map(([k, v]) => {
         const have = k === 'coins' ? game.coins : (game.res[k as Res] ?? 0);
         const ok = have >= v;
         const name = k === 'coins' ? 'Coins' : (RES_INFO[k as Res]?.name ?? k);
+        // The per-entry tooltip names the resource and its have / need; the glyph carries the
+        // same text as its native `<title>` so hovering the icon says as much as the number.
+        const tip = `${name}: ${fmtNum(have)} / ${fmtNum(v)}`;
         return (
           <span
             key={k}
-            title={`${name}: ${fmtNum(have)} / ${fmtNum(v)}`}
+            data-cost-entry={k}
+            title={tip}
             className="inline-flex items-center gap-1"
             style={{ color: ok ? 'var(--fg)' : 'var(--bad)' }}
           >
-            {k === 'coins' ? <CoinIcon size={14} /> : <ResourceIcon id={k} size={14} />}
+            {k === 'coins' ? <CoinIcon size={14} title={tip} /> : <ResourceIcon id={k} size={14} title={tip} />}
             <span>{fmtNum(v)}</span>
           </span>
         );
