@@ -60,13 +60,15 @@ const OVERLAY_OPTIONS: { id: Overlay; net: string; label: string; hint: string }
   { id: 'fuel', net: 'fuel', label: 'Fuel', hint: 'Fuel network: pipes, tanks and flow' },
 ];
 
-// The placement grid is only "full" while there is something to place or move.
+// The placement grid is only "full" while there is something to place or move. A closed
+// roof is a resting view: nothing inside the home can be targeted through it.
 function gridIsFull(state: WorkshopState, gestureKind: GestureKind | null): boolean {
-  return state.hand.kind !== 'empty'
-    || state.selection?.kind === 'part'
-    || state.selection?.kind === 'project'
-    || state.selection?.kind === 'site'
-    || gestureKind !== null;
+  return state.view !== 'closed'
+    && (state.hand.kind !== 'empty'
+      || state.selection?.kind === 'part'
+      || state.selection?.kind === 'project'
+      || state.selection?.kind === 'site'
+      || gestureKind !== null);
 }
 
 interface ActiveTarget {
@@ -449,6 +451,11 @@ export function Workbench(props: WorkbenchProps) {
     const W = rect ? rect.width : 0;
     const H = rect ? rect.height : 0;
     const t = pointerTarget(propsRef.current.game, W, H, clientX - (rect?.left ?? 0), clientY - (rect?.top ?? 0));
+    // Closed roof: keep the raw coordinates (for chips/fx) but clear every target, so a
+    // click or drag cannot reach the hidden deck through the roof.
+    if (propsRef.current.state.view === 'closed') {
+      return { ...t, cell: null, insideGrid: false, edge: null, edgeNear: false, prop: null, ghost: null };
+    }
     if (!t.insideStage) return { ...t, cell: null, insideGrid: false, edge: null, edgeNear: false, prop: null, ghost: null };
     return t;
   };
@@ -583,6 +590,13 @@ export function Workbench(props: WorkbenchProps) {
       ctx.ellipse(2.2, 3.2, game.hw + 8, game.hh + 7, 0, 0, TAU);
       ctx.fill();
       game.drawVehicleLocal(ctx, t, { garage: true, speed: 4, cutaway: ws.view !== 'closed' });
+
+      // Roof Closed is a resting view. The roof has already sealed the home, so keep every
+      // interior cue (overlay, ghosts, grid, hover, selection, ceremony) off the closed roof.
+      if (ws.view === 'closed') {
+        ctx.restore();
+        return;
+      }
 
       // ---- overlay / ports ----
       const st = preview?.stats ?? game.st;
@@ -788,31 +802,36 @@ export function Workbench(props: WorkbenchProps) {
       }
 
       // ---- hover cues (only when nothing is in hand or moving: outlines, not ghosts) ----
-      if (!active && hv && hoverCell !== null) {
-        const cp = game.cellLocal(hoverCell);
-        const x = cp.x - CELL / 2;
-        const y = cp.y - CELL / 2;
-        ctx.save();
-        ctx.strokeStyle = `rgba(${INK_RGB},0.5)`;
-        ctx.lineWidth = 0.5;
-        ctx.setLineDash([1.8, 1.8]);
-        ctx.strokeRect(x + 0.45, y + 0.45, CELL - 0.9, CELL - 0.9);
-        ctx.setLineDash([]);
-        ctx.restore();
-        // A project ghost under the pointer reads as pickable: quiet amber dashes on it.
-        if (hv.ghost !== null && !(sel?.kind === 'project' && sel.index === hv.ghost)) {
-          const gitem = game.project.items[hv.ghost];
-          const gdef = gitem?.kind === 'module' ? MOD[gitem.id] : null;
-          if (gitem?.kind === 'module' && gitem.site !== undefined && gdef) {
-            const gfp = fpOf(gdef, gitem.rot ?? 0);
-            const gr = footprintRect(game, cellX(gitem.site), cellY(gitem.site), gfp.w, gfp.h);
-            ctx.save();
-            ctx.strokeStyle = 'rgba(184,121,42,0.65)';
-            ctx.lineWidth = 0.55;
-            ctx.setLineDash([2.2, 1.8]);
-            ctx.strokeRect(gr.x + 0.45, gr.y + 0.45, gr.w - 0.9, gr.h - 0.9);
-            ctx.setLineDash([]);
-            ctx.restore();
+      // A hull fitting's outer art can be hovered from outside the deck (hoverCell is
+      // null there), so the edge cue is allowed without a cell; cell/prop/ghost cues
+      // still need one.
+      if (!active && hv && (hoverCell !== null || (hv.edgeNear && hv.edge))) {
+        if (hoverCell !== null) {
+          const cp = game.cellLocal(hoverCell);
+          const x = cp.x - CELL / 2;
+          const y = cp.y - CELL / 2;
+          ctx.save();
+          ctx.strokeStyle = `rgba(${INK_RGB},0.5)`;
+          ctx.lineWidth = 0.5;
+          ctx.setLineDash([1.8, 1.8]);
+          ctx.strokeRect(x + 0.45, y + 0.45, CELL - 0.9, CELL - 0.9);
+          ctx.setLineDash([]);
+          ctx.restore();
+          // A project ghost under the pointer reads as pickable: quiet amber dashes on it.
+          if (hv.ghost !== null && !(sel?.kind === 'project' && sel.index === hv.ghost)) {
+            const gitem = game.project.items[hv.ghost];
+            const gdef = gitem?.kind === 'module' ? MOD[gitem.id] : null;
+            if (gitem?.kind === 'module' && gitem.site !== undefined && gdef) {
+              const gfp = fpOf(gdef, gitem.rot ?? 0);
+              const gr = footprintRect(game, cellX(gitem.site), cellY(gitem.site), gfp.w, gfp.h);
+              ctx.save();
+              ctx.strokeStyle = 'rgba(184,121,42,0.65)';
+              ctx.lineWidth = 0.55;
+              ctx.setLineDash([2.2, 1.8]);
+              ctx.strokeRect(gr.x + 0.45, gr.y + 0.45, gr.w - 0.9, gr.h - 0.9);
+              ctx.setLineDash([]);
+              ctx.restore();
+            }
           }
         }
         // Near an existing fitting's boundary: a quiet pick cue (paper backing + ink dashes).

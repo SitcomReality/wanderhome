@@ -227,7 +227,15 @@ export function drawVehicleLocal(g: Game, ctx: C, t: number, opts: { garage?: bo
     const fx = ((a.fp.w - 1) / 2) * cs;
     const fy = ((a.fp.h - 1) / 2) * cs;
     const cx = p.x + fx, cy = p.y + fy;
-    const world = g.toWorld(cx, cy);
+    // Depth key for a part: the footprint's TOP (north) edge, not its centre.
+    // A character standing on or inside any footprint cell has a base Y at or
+    // below that edge, so it sorts after (drawn above) the part; only a
+    // character genuinely one row north/behind the footprint sorts before it.
+    // The centre key buried on-part characters under large parts (2x2 cockpit,
+    // 1x2 bunk). Cells stay axis-aligned under `a.rot`, and toWorld rotates
+    // part and character equally, so this holds for rotated footprints and
+    // 1x1 / multi-cell parts alike.
+    const top = g.toWorld(cx, cy - (a.fp.h * cs) / 2);
     const multi = a.fp.w > 1 || a.fp.h > 1;
     const tall = !!(a.def as any).height && (a.def as any).height >= 2;
 
@@ -239,7 +247,7 @@ export function drawVehicleLocal(g: Game, ctx: C, t: number, opts: { garage?: bo
     })() : { x: 0, y: 0 };
 
     items.push({
-      worldY: world.y,
+      worldY: top.y,
       draw: () => {
         ctx.save();
         ctx.translate(p.x + overhang.x, p.y + overhang.y);

@@ -2,7 +2,7 @@
 // and the Wishlist. There are no tabs or authoring modes here — cards have exactly one
 // primary action, hover teaches the design, and the shell decides whether the catalogue or
 // an inspector occupies the right panel.
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { CAT_INFO, DRESSING, DRESSING_DEF, EDGE, EDGE_ITEMS, GRID_MAX_W, MOD, PART } from '../../content/index';
 import type { ModCat } from '../../content/index';
 import type { Game } from '../../game/engine';
@@ -19,7 +19,7 @@ import { projectModuleItems } from '../../game/sim/vehicle/project';
 
 type ShelfView = 'locker' | 'buildable' | 'all' | 'wishlist';
 type CatFilter = ModCat | 'all' | 'structure' | 'decor';
-type HoverKey = { kind: 'part' | 'edge' | 'dressing'; id: string } | null;
+export type HoverKey = { kind: 'part' | 'edge' | 'dressing'; id: string } | null;
 
 const SHELVES: { id: ShelfView; label: string; icon: IconName }[] = [
   { id: 'locker', label: 'My locker', icon: 'crates' },
@@ -42,36 +42,61 @@ function searchMatch(m: { id: string; name: string; desc: string }, q: string, c
   return m.name.toLowerCase().includes(q) || m.desc.toLowerCase().includes(q) || m.id.toLowerCase().includes(q) || catName.toLowerCase().includes(q);
 }
 
-/** One compact "hover slip" for a design: traits, ports, cost and a single teaching line. */
-function HoverSlip({ game, hover }: { game: Game; hover: HoverKey }) {
-  if (!hover) {
-    return (
-      <div className="mb-2 rounded-[var(--radius-md)] border border-dashed border-[color:var(--line)] px-2.5 py-2 text-[length:var(--type-xs)] text-[color:var(--fg-muted)]" data-part-hover>
-        Hover a design for its traits, ports and one useful fitting note.
-      </div>
-    );
+/** A grouped port gist for the hover slip ("Power in ×4"), keeping long port lists out of
+ *  the peek. The full per-port chips stay in the Details panel and inspector. */
+function portGist(id: string): ReactNode {
+  const m = MOD[id];
+  if (!m?.ports?.length) return null;
+  const groups = new Map<string, { media: 'power' | 'heat' | 'fuel'; dir: string; n: number }>();
+  for (const p of m.ports) {
+    const key = `${p.media}:${p.dir}`;
+    const g = groups.get(key);
+    if (g) g.n += 1;
+    else groups.set(key, { media: p.media, dir: p.dir, n: 1 });
   }
+  const dirLabel = (d: string) => (d === 'in' ? 'in' : d === 'out' ? 'out' : 'in/out');
+  return (
+    <span className="inline-flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[10px] font-semibold leading-tight text-[color:var(--fg-muted)]">
+      <span className="font-bold uppercase tracking-wider">Ports</span>
+      {[...groups.entries()].map(([key, g]) => (
+        <span key={key} className="inline-flex items-center gap-0.5">
+          <Icon name={g.media} size={11} /> {dirLabel(g.dir)}{g.n > 1 ? ` ×${g.n}` : ''}
+        </span>
+      ))}
+    </span>
+  );
+}
+
+/** One compact "hover slip" for a design: traits, ports, cost and a single teaching line.
+ *  The Workshop pins it to the top of the right panel, beside the scrolling catalogue, so
+ *  showing it never moves a card and it stays readable however far the catalogue is
+ *  scrolled. The old in-flow slip pushed the whole grid down and could flicker when a card
+ *  slid out from under the pointer. */
+export function HoverSlip({ game, hover }: { game: Game; hover: HoverKey }) {
+  if (!hover) return null;
+  let content: ReactNode = null;
   if (hover.kind === 'part') {
     const m = MOD[hover.id];
     if (!m) return null;
-    return (
-      <div className="mb-2 rounded-[var(--radius-md)] border border-[color:var(--line)] bg-[var(--bg-2)] px-2.5 py-2" data-part-hover>
+    content = (
+      <>
         <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
           <b className="text-[length:var(--type-sm)] text-[color:var(--fg)]">{m.name}</b>
           <span className="text-[10px] font-bold uppercase tracking-wider text-[color:var(--fg-muted)]">{CAT_INFO[m.cat].name}</span>
           <span className="ml-auto"><CostChip cost={m.cost} game={game} /></span>
         </div>
-        <div className="mt-1"><PartTraits id={hover.id} compact /></div>
-        <PartPorts id={hover.id} className="mt-1 flex flex-wrap gap-1" />
+        <div className="mt-1 flex flex-wrap items-start gap-x-2 gap-y-1">
+          <PartTraits id={hover.id} compact />
+          {portGist(hover.id)}
+        </div>
         <div className="mt-1 text-[length:var(--type-xs)] leading-snug text-[color:var(--fg-muted)]" data-teaching-line>{teachingLine(hover.id)}</div>
-      </div>
+      </>
     );
-  }
-  if (hover.kind === 'edge') {
+  } else if (hover.kind === 'edge') {
     const e = EDGE[hover.id];
     if (!e) return null;
-    return (
-      <div className="mb-2 rounded-[var(--radius-md)] border border-[color:var(--line)] bg-[var(--bg-2)] px-2.5 py-2" data-part-hover>
+    content = (
+      <>
         <div className="flex flex-wrap items-baseline gap-x-2">
           <b className="text-[length:var(--type-sm)] text-[color:var(--fg)]">{e.name}</b>
           <span className="text-[10px] font-bold uppercase tracking-wider text-[color:var(--fg-muted)]">Structure</span>
@@ -83,26 +108,41 @@ function HoverSlip({ game, hover }: { game: Game; hover: HoverKey }) {
           {!!e.comfort && <Chip tone="good">comfort +{e.comfort}</Chip>}
         </div>
         <div className="mt-1 text-[length:var(--type-xs)] leading-snug text-[color:var(--fg-muted)]" data-teaching-line>{edgeTeachingLine(hover.id)}</div>
-      </div>
+      </>
+    );
+  } else {
+    const d = DRESSING_DEF[hover.id];
+    if (!d) return null;
+    content = (
+      <>
+        <div className="flex flex-wrap items-baseline gap-x-2">
+          <b className="text-[length:var(--type-sm)] text-[color:var(--fg)]">{d.name}</b>
+          <span className="text-[10px] font-bold uppercase tracking-wider text-[color:var(--fg-muted)]">Decor</span>
+          <span className="ml-auto"><Chip tone="neutral">Free</Chip></span>
+        </div>
+        <div className="mt-1 text-[length:var(--type-xs)] leading-snug text-[color:var(--fg-muted)]" data-teaching-line>{dressingTeachingLine(hover.id)}</div>
+      </>
     );
   }
-  const d = DRESSING_DEF[hover.id];
-  if (!d) return null;
+  if (!content) return null;
   return (
-    <div className="mb-2 rounded-[var(--radius-md)] border border-[color:var(--line)] bg-[var(--bg-2)] px-2.5 py-2" data-part-hover>
-      <div className="flex flex-wrap items-baseline gap-x-2">
-        <b className="text-[length:var(--type-sm)] text-[color:var(--fg)]">{d.name}</b>
-        <span className="text-[10px] font-bold uppercase tracking-wider text-[color:var(--fg-muted)]">Decor</span>
-        <span className="ml-auto"><Chip tone="neutral">Free</Chip></span>
-      </div>
-      <div className="mt-1 text-[length:var(--type-xs)] leading-snug text-[color:var(--fg-muted)]" data-teaching-line>{dressingTeachingLine(hover.id)}</div>
+    <div
+      className="pointer-events-none absolute inset-x-3 top-3 z-30 rounded-[var(--radius-md)] border border-[color:var(--line-strong)] bg-[var(--card)] p-2.5 shadow-[var(--shadow-2)]"
+      data-part-hover
+    >
+      {content}
     </div>
   );
 }
 
-export function Catalogue({ controller }: { controller: WorkshopController }) {
+export function Catalogue({ controller, onHover }: { controller: WorkshopController; onHover: (hover: HoverKey) => void }) {
   const game = controller.game;
   const saved = game.uiPrefs.workshop ?? {};
+  // The preview lives beside the scrolling panel (see HoverSlip); this component only
+  // reports which design the pointer/focus is on. If the catalogue unmounts (a card was
+  // clicked, or the inspector opened), clear it so no stale preview lingers.
+  const setHover = onHover;
+  useEffect(() => () => onHover(null), [onHover]);
   const [view, setViewState] = useState<ShelfView>(() => (saved.view === 'locker' || saved.view === 'all' || saved.view === 'wishlist' ? saved.view : 'buildable'));
   const [cat, setCatState] = useState<CatFilter>(() => {
     const c = saved.cat;
@@ -111,7 +151,6 @@ export function Catalogue({ controller }: { controller: WorkshopController }) {
     return 'all';
   });
   const [query, setQueryState] = useState(saved.query ?? '');
-  const [hover, setHover] = useState<HoverKey>(null);
   const [detailsId, setDetailsId] = useState<string | null>(null);
   const [craftMsg, setCraftMsg] = useState<{ id: string; msg: string } | null>(null);
   const [fitPart, setFitPart] = useState<string | null>(null);
@@ -464,26 +503,34 @@ export function Catalogue({ controller }: { controller: WorkshopController }) {
 
   return (
     <Card className="p-3" data-catalogue>
-      <div className="mb-2 flex flex-wrap items-center gap-1" role="group" aria-label="Catalogue views">
-        {SHELVES.map((s) => (
-          <Button key={s.id} size="sm" variant={view === s.id ? 'secondary' : 'ghost'} active={view === s.id} aria-pressed={view === s.id} data-shelf={s.id} onClick={() => setView(s.id)}>
-            <Icon name={s.icon} size={14} /> {s.label}
-          </Button>
-        ))}
-      </div>
-      <label className="mb-2 block text-[length:var(--type-xs)] font-bold text-[color:var(--fg-muted)]">
-        Search parts
-        <TextInput aria-label="Search parts" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Name, description or category…" className="mt-1 w-full text-[length:var(--type-xs)] font-normal" />
-      </label>
-      {view !== 'wishlist' && (
-        <div className="mb-2 flex flex-wrap gap-1">
-          {categoryChips.map((c) => (
-            <Button key={c.id} size="sm" variant={cat === c.id ? 'secondary' : 'ghost'} active={cat === c.id} aria-pressed={cat === c.id} data-cat={c.id} onClick={() => setCat(c.id)}>{c.label}</Button>
+      <div className="mb-1.5">
+        <div className="mb-1.5 flex flex-nowrap items-center gap-0.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" role="group" aria-label="Catalogue views">
+          {SHELVES.map((s) => (
+            <Button key={s.id} size="sm" variant={view === s.id ? 'secondary' : 'ghost'} active={view === s.id} aria-pressed={view === s.id} data-shelf={s.id}
+              className="shrink-0 !px-1.5" onClick={() => setView(s.id)}>
+              {s.label}
+            </Button>
           ))}
         </div>
-      )}
+        <div className="mb-1.5 flex items-center gap-1.5">
+          <Icon name="search" size={14} className="shrink-0 text-[color:var(--fg-muted)]" />
+          <TextInput aria-label="Search parts" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search parts — hover a card for details" className="w-full text-[length:var(--type-xs)] font-normal" />
+        </div>
+        {view !== 'wishlist' && (
+          <div className="relative">
+            <div className="flex flex-nowrap gap-1 overflow-x-auto pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+              {categoryChips.map((c) => (
+                <Button key={c.id} size="sm" variant={cat === c.id ? 'secondary' : 'ghost'} active={cat === c.id} aria-pressed={cat === c.id} data-cat={c.id}
+                  className="shrink-0" onClick={() => setCat(c.id)}>{c.label}</Button>
+              ))}
+            </div>
+            {/* The row scrolls horizontally; the fade tells the eye there is more. */}
+            <div aria-hidden="true" className="pointer-events-none absolute inset-y-0 right-0 w-6 bg-gradient-to-l from-[var(--card)] to-transparent" />
+          </div>
+        )}
+      </div>
       {view !== 'wishlist' && cat !== 'all' && cat !== 'structure' && cat !== 'decor' && (
-        <p className="mb-2 text-[length:var(--type-xs)] text-[color:var(--fg-muted)]">{CAT_INFO[cat as ModCat].blurb}</p>
+        <p className="mb-2 mt-1.5 text-[length:var(--type-xs)] text-[color:var(--fg-muted)]">{CAT_INFO[cat as ModCat].blurb}</p>
       )}
 
       {siteFocus !== null && view !== 'wishlist' && (
@@ -499,7 +546,6 @@ export function Catalogue({ controller }: { controller: WorkshopController }) {
         wishlist()
       ) : (
         <>
-          <HoverSlip game={game} hover={hover} />
           {view !== 'locker' && recentIds.length > 0 && (
             <div className="mb-2 rounded-[var(--radius-md)] border border-[color:var(--line)] bg-[var(--bg-2)] p-2">
               <div className="mb-1 text-[10px] font-bold uppercase tracking-[0.14em] text-[color:var(--fg-muted)]">Recently built / used</div>

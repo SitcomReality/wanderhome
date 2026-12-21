@@ -58,6 +58,9 @@ export function ProjectCard({ game, variant = 'workshop', actions }: ProjectCard
   const inputs = projectInputs(game);
   // In the HUD the header opens the Supplies modal.
   const openStores = variant === 'hud' && typeof actions?.openSupplies === 'function';
+  // The Workshop's empty project is just one compact row, so the catalogue below gets
+  // the vertical room; HUD/Supplies keep their fuller empty state.
+  const compactEmpty = variant === 'workshop' && items.length === 0;
 
   let statusText: string;
   if (items.length === 0) statusText = 'No project yet — add a design from the catalogue.';
@@ -78,20 +81,26 @@ export function ProjectCard({ game, variant = 'workshop', actions }: ProjectCard
           : 'Building…';
 
   return (
-    <Card className={variant === 'hud' ? 'p-2' : 'p-3'} data-project-card>
+    <Card className={variant === 'hud' ? 'p-2' : compactEmpty ? 'px-2.5 py-2' : 'p-3'} data-project-card>
       <div
         className="flex items-center justify-between gap-2"
         data-project-open-stores={openStores ? 'stores' : undefined}
         onClick={openStores && actions?.openSupplies ? () => actions.openSupplies!() : undefined}
       >
-        <div className="flex items-center gap-1.5 text-[length:var(--type-sm)] font-black text-[color:var(--fg)]">
-          <Icon name="target" size={15} className="text-[color:var(--accent)]" /> Project
+        <div className="flex min-w-0 items-center gap-1.5 text-[length:var(--type-sm)] font-black text-[color:var(--fg)]">
+          <Icon name="target" size={15} className="shrink-0 text-[color:var(--accent)]" />
+          <span className="shrink-0">Project</span>
+          {compactEmpty && open && (
+            <span className="truncate text-[length:var(--type-xs)] font-normal text-[color:var(--fg-muted)]" data-project-status>
+              No project yet — add a design.
+            </span>
+          )}
         </div>
-        <IconButton label={open ? 'Collapse project' : 'Expand project'} data-project-toggle onClick={(e) => { e.stopPropagation(); setOpen((v) => !v); }}>
+        <IconButton label={open ? 'Collapse project' : 'Expand project'} data-project-toggle className="shrink-0" onClick={(e) => { e.stopPropagation(); setOpen((v) => !v); }}>
           <Icon name={open ? 'chevron-down' : 'chevron-right'} size={14} />
         </IconButton>
       </div>
-      {open ? (
+      {open && !compactEmpty ? (
         <div className="mt-1.5 space-y-1.5">
           <div className="flex items-center justify-between gap-2" data-project-status>
             <span className="truncate text-[length:var(--type-xs)] font-bold text-[color:var(--fg)]">{statusText}</span>

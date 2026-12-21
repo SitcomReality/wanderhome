@@ -23,7 +23,7 @@ import { diagnoseDesign, type RunReport } from '../../game/sim/vehicle/run';
 import type { Stats } from '../../game/vehicleStats';
 import { useDesignHistory } from './useDesignHistory';
 import { Workbench } from './Workbench';
-import { Catalogue } from './Catalogue';
+import { Catalogue, HoverSlip, type HoverKey } from './Catalogue';
 import { Inspector } from './Inspector';
 import { HomeInspector } from './HomeInspector';
 import { ProjectCard } from './ProjectCard';
@@ -228,6 +228,9 @@ function WorkshopComponent({ game, onClose, preselectPart }: { game: Game; onClo
   const [run, setRun] = useState<RunReport | null>(null);
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [catalogueKey, setCatalogueKey] = useState(0);
+  // The catalogue's hover preview is rendered beside its scrolling panel, not inside it,
+  // so it stays at the top of the right panel while the catalogue scrolls.
+  const [catalogueHover, setCatalogueHover] = useState<HoverKey>(null);
   const preselectRef = useRef<string | null>(null);
 
   const setHover = useCallback((t: PointerTarget | null) => {
@@ -503,6 +506,14 @@ function WorkshopComponent({ game, onClose, preselectPart }: { game: Game; onClo
   const onClick = (target: PointerTarget | null) => {
     // A click can also dismiss the build ceremony early; its result is already applied.
     if (game.buildFx.length > 0) game.skipBuildFx();
+    // Roof Closed hides the deck, so targetForClient has already cleared the target. If a
+    // hand is active, say why nothing happened instead of showing the generic off-deck
+    // refusal; keep the hand (and any selection) so nothing is lost.
+    if (view === 'closed' && hand.kind !== 'empty') {
+      setHover(target);
+      fail('Open the roof to work inside.', target);
+      return;
+    }
     if (hand.kind === 'part') {
       const action = designActionFor(game, hand, selection, target, null);
       if (!action) { fail('Place it on the home.', target); return; }
@@ -1125,7 +1136,7 @@ function WorkshopComponent({ game, onClose, preselectPart }: { game: Game; onClo
         </main>
 
         {/* right panel: run diagnostic, project, contextual inspector/home/catalogue, overlay summary */}
-        <aside className="flex min-h-0 flex-col border-t border-[color:var(--line)] bg-[color:var(--bg-2)] lg:border-l lg:border-t-0">
+        <aside className="relative flex min-h-0 flex-col border-t border-[color:var(--line)] bg-[color:var(--bg-2)] lg:border-l lg:border-t-0">
           <div className="min-h-0 flex-1 space-y-2.5 overflow-y-auto p-3">
             {run && (
               <RunPanel
@@ -1149,8 +1160,9 @@ function WorkshopComponent({ game, onClose, preselectPart }: { game: Game; onClo
             {showNetwork && (
               <NetworkPanel game={game} media={netMedia} preview={preview ? { st: preview.stats } : null} />
             )}
-            {showCatalogue && <Catalogue key={catalogueKey} controller={controller} />}
+            {showCatalogue && <Catalogue key={catalogueKey} controller={controller} onHover={setCatalogueHover} />}
           </div>
+          {showCatalogue && <HoverSlip game={game} hover={catalogueHover} />}
         </aside>
       </div>
     </div>

@@ -42,6 +42,33 @@ export const benchScale = (game: Game, W: number, H: number) => {
  *  there — about a fifth of a tile, so the middle of a tile never picks an edge. */
 export const EDGE_NEAR = 0.2 * CELL;
 
+/** Outer hit band for a hull fitting: doors and windows are drawn on and past the hull
+ *  rim (the door leaf and step reach ~3 world px outward), so their visible art must be
+ *  clickable from just outside the deck. Half a tile covers that art without making the
+ *  open ground around the home a target. */
+export const EDGE_NEAR_OUT = 0.5 * CELL;
+
+/** The nearest hull-rim boundary for a point outside the deck, with its distance. Each
+ *  rim is projected and clamped to its segment, so a corner resolves to the closer side
+ *  and cell; interior boundaries are never returned. */
+function nearestRimBoundary(game: Game, lx: number, ly: number): { cell: number; side: EdgeSide; dist: number } {
+  const hw = (game.gridW * CELL) / 2;
+  const hh = (game.gridH * CELL) / 2;
+  const rowAt = (y: number) => Math.max(0, Math.min(game.gridH - 1, Math.floor((y + hh) / CELL)));
+  const colAt = (x: number) => Math.max(0, Math.min(game.gridW - 1, Math.floor((x + hw) / CELL)));
+  const x = Math.max(-hw, Math.min(hw, lx));
+  const y = Math.max(-hh, Math.min(hh, ly));
+  const candidates: { cell: number; side: EdgeSide; dist: number }[] = [
+    { cell: rowAt(y) * GRID_MAX_W, side: 'w', dist: Math.hypot(lx + hw, ly - y) },
+    { cell: rowAt(y) * GRID_MAX_W + (game.gridW - 1), side: 'e', dist: Math.hypot(lx - hw, ly - y) },
+    { cell: colAt(x), side: 'n', dist: Math.hypot(lx - x, ly + hh) },
+    { cell: (game.gridH - 1) * GRID_MAX_W + colAt(x), side: 's', dist: Math.hypot(lx - x, ly - hh) },
+  ];
+  let best = candidates[0];
+  for (const c of candidates) if (c.dist < best.dist) best = c;
+  return best;
+}
+
 /**
  * The canonical boundary nearest a tile-local point (x/y in CELL units from the tile
  * centre): interior boundaries use the west cell + 'e' or north cell + 's'; hull rims use
@@ -119,6 +146,15 @@ export function pointerTarget(game: Game, W: number, H: number, px: number, py: 
     const hit = dressingHitIndex(game, cell, x, y);
     prop = hit >= 0 ? hit : null;
     ghost = ghostAtCell(game, cell);
+  } else {
+    // Outside the deck there is no cell to aim at, but a hull fitting's art still
+    // protrudes over the rim. Target that rim boundary while the pointer is on/near the
+    // visible outer art; the cell stays null, so nothing inside can be picked through it.
+    const rim = nearestRimBoundary(game, lx, ly);
+    if (rim.dist <= EDGE_NEAR_OUT) {
+      edge = { cell: rim.cell, side: rim.side };
+      edgeNear = true;
+    }
   }
   return {
     cell,
