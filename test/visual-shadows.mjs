@@ -96,7 +96,7 @@ export default async function ({ page, assert, screenshot, log }) {
   log('trees visible in the sunset house view: ' + JSON.stringify(viewTrees));
   assert.ok(viewTrees.count > 0, 'at least one tree is visible in the sunset view (for tree shadows)');
 
-  // ---- 2. Y-sort / occluder fade: vehicle just behind and just in front of a house ----
+  // ---- 2. vehicle depth: just behind and just in front of a house ----
   const houseInfo = await page.evaluate(`(() => {
     const g = window.__wanderhaus;
     const plan = g.settlementPlan(g.world.homeTown);
@@ -105,9 +105,9 @@ export default async function ({ page, assert, screenshot, log }) {
   })()`);
   assert.ok(houseInfo && houseInfo.n > 0, 'home town plan has houses');
   log('house: ' + JSON.stringify(houseInfo));
-  // house in front of the vehicle => house base Y > vehicle base Y => house draws after (occludes).
-  // Stay close enough that the house actually overlaps the vehicle's focal rect, so the
-  // occluder-fade/ordering is visible in the captures.
+  // The home now always draws above world objects, so in both captures the house stays
+  // in front of the town building; only the outside player still Y-sorts against it.
+  // Stay close enough that the house actually overlaps the vehicle for the captures.
   const behind = { x: houseInfo.x, y: houseInfo.y - 6 };
   const inFront = { x: houseInfo.x, y: houseInfo.y + 10 };
   await page.evaluate(place(behind.x, behind.y, 4));

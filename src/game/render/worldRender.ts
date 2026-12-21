@@ -124,8 +124,9 @@ export function render(g: Game, ctx: CanvasRenderingContext2D, W: number, H: num
     ctx.setLineDash([]); ctx.globalAlpha = 1;
   }
 
-  // One Y-sorted body pass: nodes, town props, landmarks, residents, cats, ground
-  // mobs, the vehicle composite and the outside player. Lower y is behind.
+  // One Y-sorted body pass for the world: nodes, town props, landmarks, residents,
+  // cats and ground mobs. Lower y is behind. The house is drawn after this pass, on
+  // top of every world object (see below); the outside player still sorts against it.
   for (const n of g.viewNodes) {
     sorted.push({ y: n.y, draw: () => drawNode(ctx, n, t), fade: nodeFadeBounds(n) ?? undefined });
   }
@@ -155,46 +156,26 @@ export function render(g: Game, ctx: CanvasRenderingContext2D, W: number, H: num
     sorted.push({ y: m.y + 2, draw: () => drawMobBody(m) });
   }
 
-  // The vehicle composite joins the same sort by its centre base Y; its internal
-  // parts stay in local order until the physical-vehicle milestone.
-  sorted.push({
-    y: g.v.y,
-    draw: () => {
-      drawShadow(ctx, g.v.x + 2, g.v.y + 3, g.hw + 5, g.hh + 4);
-      ctx.save(); ctx.translate(g.v.x, g.v.y); ctx.rotate(g.v.angle);
-      g.drawVehicleLocal(ctx, t);
-      ctx.restore();
-    },
-  });
-
-  if (!g.av.inside) {
-    const a = g.av;
-    sorted.push({
-      y: a.y + 2,
-      draw: () => {
-        drawAvatar(ctx, a.x, a.y, a.facing, a.walk, a.flash > 0, SCALE.adultHeight / 10, false, t);
-        if (a.hp < a.maxHp) { ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.fillRect(a.x - 4, a.y - 11.5, 8, 1.2); ctx.fillStyle = '#2ecc71'; ctx.fillRect(a.x - 4, a.y - 11.5, (8 * a.hp) / a.maxHp, 1.2); }
-        if (a.returning) { ctx.fillStyle = '#fff'; ctx.font = '5px sans-serif'; ctx.textAlign = 'center'; ctx.fillText('💤', a.x + 4, a.y - 11 - Math.sin(t * 3) * 1.5); }
-      },
-    });
-  }
+  // The outside player is not part of the world-body pass: they sort against the house
+  // only (behind it when north of it, in front when south of it), so a person can never
+  // leave the house hidden or draw the house over themselves.
+  const a = g.av;
+  const drawAvatarBody = () => {
+    drawAvatar(ctx, a.x, a.y, a.facing, a.walk, a.flash > 0, SCALE.adultHeight / 10, false, t);
+    if (a.hp < a.maxHp) { ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.fillRect(a.x - 4, a.y - 11.5, 8, 1.2); ctx.fillStyle = '#2ecc71'; ctx.fillRect(a.x - 4, a.y - 11.5, (8 * a.hp) / a.maxHp, 1.2); }
+    if (a.returning) { ctx.fillStyle = '#fff'; ctx.font = '5px sans-serif'; ctx.textAlign = 'center'; ctx.fillText('💤', a.x + 4, a.y - 11 - Math.sin(t * 3) * 1.5); }
+  };
 
   // Harpoon ropes sit under the sorted bodies, as before.
   for (const p of g.projectiles) if (p.kind === 'harpoon') { ctx.strokeStyle = 'rgba(220,200,160,0.8)'; ctx.lineWidth = 0.5; ctx.beginPath(); ctx.moveTo(g.v.x, g.v.y); ctx.lineTo(p.x, p.y); ctx.stroke(); }
 
-  // Occluder fade: a tall roof/canopy in front of the focal vehicle/player that
-  // covers most of it fades for this frame so the player stays readable.
-  const focus = g.av.inside
-    ? (() => {
-        const hw = Math.max(7, g.hw * 0.65), hh = Math.max(7, g.hh * 0.65);
-        const ca = Math.abs(Math.cos(g.v.angle)), sa = Math.abs(Math.sin(g.v.angle));
-        const fx = hw * ca + hh * sa, fy = hw * sa + hh * ca;
-        return { x0: g.v.x - fx, y0: g.v.y - fy, x1: g.v.x + fx, y1: g.v.y + fy, baseY: g.v.y };
-      })()
-    : { x0: g.av.x - 7, y0: g.av.y - 11, x1: g.av.x + 7, y1: g.av.y + 4, baseY: g.av.y };
-  const focusArea = Math.max(1, (focus.x1 - focus.x0) * (focus.y1 - focus.y0));
+  // Occluder fade: only the outside player can still be hidden by a tall canopy/roof in
+  // front of them, so that is the only remaining fade target. The house itself is drawn
+  // above every world object below and never fades or gets covered.
+  const focus = g.av.inside ? null : { x0: g.av.x - 7, y0: g.av.y - 11, x1: g.av.x + 7, y1: g.av.y + 4, baseY: g.av.y };
+  const focusArea = focus ? Math.max(1, (focus.x1 - focus.x0) * (focus.y1 - focus.y0)) : 1;
   const fadeFor = (bounds: OccluderBounds | undefined): number => {
-    if (!bounds || bounds.baseY <= focus.baseY) return 1;
+    if (!focus || !bounds || bounds.baseY <= focus.baseY) return 1;
     const ix = Math.max(0, Math.min(focus.x1, bounds.x1) - Math.max(focus.x0, bounds.x0));
     const iy = Math.max(0, Math.min(focus.y1, bounds.y1) - Math.max(focus.y0, bounds.y0));
     return (ix * iy) / focusArea > 0.5 ? 0.4 : 1;
@@ -208,6 +189,23 @@ export function render(g: Game, ctx: CanvasRenderingContext2D, W: number, H: num
       s.draw();
     }
   }
+
+  // The house is always drawn after the world-body pass, over every tree, rock, web,
+  // building, resident and ground critter: with this art style, letting world objects
+  // Y-sort over the roof read as things sliding over the vehicle, not as depth. Its
+  // internal parts still Y-sort locally (drawVehicleLocal). The outside player is the
+  // one exception: they sort against the house by base Y so someone standing in front
+  // of the home is visible in front of it, and someone behind it stays behind it.
+  const drawHouse = () => {
+    drawShadow(ctx, g.v.x + 2, g.v.y + 3, g.hw + 5, g.hh + 4);
+    ctx.save(); ctx.translate(g.v.x, g.v.y); ctx.rotate(g.v.angle);
+    g.drawVehicleLocal(ctx, t);
+    ctx.restore();
+  };
+  const avatarInFront = !g.av.inside && g.av.y + 2 > g.v.y;
+  if (!g.av.inside && !avatarInFront) drawAvatarBody();
+  drawHouse();
+  if (avatarInFront) drawAvatarBody();
 
   // Pickups remain a small accent pass (they should stay legible and glowing).
   for (const p of g.pickups) {
