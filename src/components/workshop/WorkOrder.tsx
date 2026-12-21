@@ -189,7 +189,7 @@ export function WorkOrderPanel({ game, town, part, site, setSite, refresh, onAct
           <>
             <Button variant="secondary" disabled={!affordable} onClick={buyMissingHere}
               title={affordable ? 'Buy missing and fit atomically' : 'Not enough coins for the full quote.'}>
-              {affordable ? <>Buy missing &amp; fit · <CoinIcon size={13} />{fmtNum(order.price)}</> : 'Buy missing & fit'}
+              {affordable ? <>Buy missing here · <CoinIcon size={13} />{fmtNum(order.price)}</> : 'Buy missing here'}
             </Button>
             <Button variant="ghost" onClick={addToProject}
               title={ghostAtSite ? 'A project ghost is already waiting at this site.' : 'Add a project ghost at this site; the project gathers it after Build.'}>

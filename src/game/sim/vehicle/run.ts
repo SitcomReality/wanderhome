@@ -56,7 +56,7 @@ function partMessage(m: RunMedium, name: string): string {
   return `${name} is slow because power is short.`;
 }
 
-interface PartFlag { idx: number; name: string; factor: number; severity: 'bad' | 'warn' }
+interface PartFlag { idx: number; name: string; factor: number; severity: 'bad' | 'warn'; status: string }
 
 /** Network part statuses for one medium that are actually struggling (bad/warn, factor < 0.999). */
 function strugglingParts(g: Game, m: RunMedium): PartFlag[] {
@@ -66,7 +66,7 @@ function strugglingParts(g: Game, m: RunMedium): PartFlag[] {
     const status = g.network.parts[idx]?.[m];
     if (!status || status.factor >= 0.999) continue;
     if (status.severity !== 'bad' && status.severity !== 'warn') continue;
-    out.push({ idx, name: partNameAt(g, idx), factor: status.factor, severity: status.severity });
+    out.push({ idx, name: partNameAt(g, idx), factor: status.factor, severity: status.severity, status: status.status });
   }
   return out;
 }
@@ -93,6 +93,10 @@ export function diagnoseDesign(g: Game): RunReport {
       if (c.project.items.length === before) c.project.items.shift();
     }
     c.computeStats();
+    // A diagnostic asks what the design can do when it is working: tools (the claw) are
+    // evaluated as active so a power-starved tool is reported instead of looking idle.
+    for (const h of c.harvs) h.active = true;
+    for (const w of c.weapons) w.active = true;
     solveNetworks(c, false, 0.05);
   });
 
@@ -134,7 +138,10 @@ export function diagnoseDesign(g: Game): RunReport {
       candidates.push({
         rank: flag.severity === 'bad' ? 1 : 2, tie: flag.factor,
         problem: {
-          media: m, message: `${MEDIA_NAME[m]} ${fmt1(s.supply)} / ${fmt1(s.demand)} — ${partMessage(m, flag.name)}`,
+          media: m,
+          message: s.demand > s.supply + 1e-6
+            ? `${MEDIA_NAME[m]} ${fmt1(s.supply)} / ${fmt1(s.demand)} — ${partMessage(m, flag.name)}`
+            : `${MEDIA_NAME[m]} ${fmt1(s.supply)} / ${fmt1(s.demand)} — ${flag.name}: ${flag.status}.`,
           partName: flag.name, anchor: flag.idx, factor: flag.factor, severity: flag.severity, overlay: m,
         },
       });
