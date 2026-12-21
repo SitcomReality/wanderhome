@@ -156,7 +156,7 @@ export default async function ({ page, assert, screenshot, log }) {
   await page.press('Escape');
   await page.pause(150);
   await page.press('KeyI');
-  await page.waitFor("document.body.innerText.includes('Supplies & Plans')");
+  await page.waitFor("document.body.innerText.includes('Supplies')");
   const chip = await page.evaluate(`(() => {
     const b = document.querySelector('button[title^="Best known place to sell"]');
     return b ? { text: b.innerText, title: b.title } : null;
@@ -190,7 +190,7 @@ export default async function ({ page, assert, screenshot, log }) {
   assert.equal(restored.prefs.query, 'Home', 'journal query survives reload');
   assert.equal(restored.prefs.sort, 'name', 'journal sort survives reload');
   assert.equal(restored.prefs.page, 1, 'journal page survives reload');
-  assert.equal(restored.saveV, 14, 'run save version bumped to 14');
+  assert.equal(restored.saveV, 15, 'run save version bumped to 15');
   await page.press('KeyB');
   await page.waitFor("document.body.innerText.includes('Travel Journal')");
   assert.equal(await page.evaluate('document.querySelector(\'input[aria-label="Search towns by name"]\').value'), 'Home', 'remembered search restored after reload');

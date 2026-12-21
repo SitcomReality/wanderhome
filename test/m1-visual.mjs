@@ -155,7 +155,7 @@ export default async function ({ page, assert, screenshot, log }) {
       bg,
       svgs,
       emojiButtons,
-      hooks: ['workshop', 'town', 'hide', 'help-close', 'park', 'drive', 'step', 'action', 'auto-sell', 'trade-runs', 'minimap', 'plan', 'memories', 'legacy', 'settings'].filter(btn),
+      hooks: ['workshop', 'town', 'hide', 'help-close', 'park', 'drive', 'step', 'action', 'auto-sell', 'trade-runs', 'minimap', 'supplies', 'memories', 'legacy', 'settings'].filter(btn),
       help: document.body.innerText.includes('How to (not) play'),
       netWorth: document.body.innerText.includes('net worth'),
       log: document.body.innerText.includes('M1 event log check'),

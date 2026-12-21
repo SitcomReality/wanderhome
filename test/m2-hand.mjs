@@ -425,16 +425,16 @@ export default async function ({ page, assert, screenshot, log }) {
   await ctrlZ(false);
   assert.equal(await sim('window.__wanderhaus.dressing.length'), 2, 'undo restores the removed prop');
 
-  // ---- 6. v14 free-dressing save round-trip ----
+  // ---- 6. v15 free-dressing save round-trip ----
   const saved = await sim(`(() => {
     const g = window.__wanderhaus;
     globalThis.__wanderhausNoSave = false; g.save(); globalThis.__wanderhausNoSave = true;
     const raw = JSON.parse(localStorage.getItem('wanderhaus-save-v1'));
     return { v: raw.v, dressing: raw.dressing, gridW: raw.gridW, gridH: raw.gridH };
   })()`);
-  assert.equal(saved.v, 14, 'the run save is version 14');
-  assert.equal(saved.dressing.length, 2, 'v14 saves both free props');
-  assert.ok(saved.dressing.every((d) => typeof d.x === 'number' && typeof d.y === 'number' && d.slot === undefined), 'v14 stores free x/y positions and no slot');
+  assert.equal(saved.v, 15, 'the run save is version 15');
+  assert.equal(saved.dressing.length, 2, 'v15 saves both free props');
+  assert.ok(saved.dressing.every((d) => typeof d.x === 'number' && typeof d.y === 'number' && d.slot === undefined), 'v15 stores free x/y positions and no slot');
   await page.reload();
   await page.waitFor('window.__APP_READY__ === true');
   await page.pause(700);
@@ -448,14 +448,14 @@ export default async function ({ page, assert, screenshot, log }) {
       plant: g.grid[g.cellIndex(1, 1)],
     };
   })()`);
-  assert.equal(restored.w, 6, 'v14 keeps the 6-wide deck');
-  assert.equal(restored.h, 4, 'v14 keeps the 4-tall deck');
-  assert.equal(restored.dressing.length, 2, 'v14 reload keeps both free props');
-  assert.ok(restored.dressing.every((d) => typeof d.x === 'number' && typeof d.y === 'number'), 'v14 reload keeps free x/y');
-  assert.equal(restored.walls, 3, 'v14 reload keeps the wall run');
-  assert.equal(restored.bunk, 'bunk', 'v14 reload keeps the moved/rotated bunk');
-  assert.equal(restored.plant, 'plant', 'v14 reload keeps the moved plant');
-  log('v14 free-dressing round-trip: ' + JSON.stringify(restored.dressing));
+  assert.equal(restored.w, 6, 'v15 keeps the 6-wide deck');
+  assert.equal(restored.h, 4, 'v15 keeps the 4-tall deck');
+  assert.equal(restored.dressing.length, 2, 'v15 reload keeps both free props');
+  assert.ok(restored.dressing.every((d) => typeof d.x === 'number' && typeof d.y === 'number'), 'v15 reload keeps free x/y');
+  assert.equal(restored.walls, 3, 'v15 reload keeps the wall run');
+  assert.equal(restored.bunk, 'bunk', 'v15 reload keeps the moved/rotated bunk');
+  assert.equal(restored.plant, 'plant', 'v15 reload keeps the moved plant');
+  log('v15 free-dressing round-trip: ' + JSON.stringify(restored.dressing));
 
   // Continue into the loaded run for the second Workshop session.
   await page.evaluate("[...document.querySelectorAll('button')].find(b => /Continue|Begin/.test(b.textContent))?.click()");
@@ -509,39 +509,49 @@ export default async function ({ page, assert, screenshot, log }) {
   }
   if (!pathChecked) log('warning: cockpit barrier did not produce a refusal; skipping path assertion');
 
-  // ---- 8. home inspector: frame/loco/growth; undo growth without resurrecting the plan ----
+  // ---- 8. home inspector: a growth ghost -> Build; Build clears undo ----
   await tap('[data-home]');
   assert.ok(await page.evaluate("!!document.querySelector('[data-home-inspector]')"), 'the home summary opens the home inspector');
   const homeText = await page.text('body');
   assert.ok(homeText.includes('Max 14×10'), 'the home inspector carries the growth envelope');
-  assert.equal(await sim('window.__wanderhaus.goal'), null, 'starting the second session has no plan');
-  await sim("window.__wanderhaus.planGoal('expand', 'next')");
-  await tap('[data-home]');
-  await page.pause(150);
-  const beforeGrow = await sim(`(() => { const g = window.__wanderhaus; return { w: g.gridW, base: g.res.wood, goal: g.goal && g.goal.kind }; })()`);
-  assert.equal(beforeGrow.goal, 'expand', 'the legacy plan is active before growth');
-  assert.ok(await tap('[data-grow="w"]'), 'the home inspector exposes the growth action');
-  let grown = await sim(`(() => { const g = window.__wanderhaus; return { w: g.gridW, goal: g.goal, wood: g.res.wood }; })()`);
-  assert.equal(grown.w, 7, 'growth adds a column');
-  assert.equal(grown.goal, null, 'growth completes the plan');
-  assert.ok(grown.wood < beforeGrow.base, 'growth spends materials');
-  const beforeUndoGrow = await probe();
-  assert.equal(beforeUndoGrow.canUndo, true, 'growth is undoable');
+  assert.equal(await sim('window.__wanderhaus.project.items.length'), 0, 'starting the second session has no project');
+  assert.equal(await sim('typeof window.__wanderhaus.goal'), 'undefined', 'the old single plan model is gone');
+  const beforeGrow = await sim(`(() => { const g = window.__wanderhaus; return { w: g.gridW, base: g.res.wood }; })()`);
+  assert.ok(await tap('[data-home-inspector] [data-add-project="expand:w"]'), 'the home inspector adds growth to the project');
+  let proj = await sim(`(() => { const g = window.__wanderhaus; return { items: g.project.items.map((i) => ({ ...i })), w: g.gridW, wood: g.res.wood, armed: g.project.armed }; })()`);
+  assert.equal(proj.items.length, 1, 'the growth ghost joins the project');
+  assert.equal(proj.items[0].kind, 'expand', 'the growth ghost is an expansion');
+  assert.equal(proj.items[0].id, 'w', 'the growth ghost remembers its direction');
+  assert.equal(proj.w, beforeGrow.w, 'planning growth does not spend or grow yet');
+  assert.equal(proj.wood, beforeGrow.base, 'planning growth is free');
+  assert.equal(proj.armed, false, 'the growth ghost is not armed yet');
   await ctrlZ(false);
-  grown = await sim(`(() => { const g = window.__wanderhaus; return { w: g.gridW, goal: g.goal, wood: g.res.wood }; })()`);
-  assert.equal(grown.w, 6, 'undo shrinks the home back');
-  assert.equal(grown.wood, beforeGrow.base, 'undo restores the growth materials');
-  assert.equal(grown.goal, null, 'undo does not resurrect a completed plan');
+  assert.equal(await sim('window.__wanderhaus.project.items.length'), 0, 'undo removes a growth ghost');
+  assert.equal(await sim('window.__wanderhaus.gridW'), beforeGrow.w, 'undoing a growth ghost does not shrink the deck');
   await ctrlZ(true);
-  grown = await sim(`(() => { const g = window.__wanderhaus; return { w: g.gridW, goal: g.goal }; })()`);
-  assert.equal(grown.w, 7, 'redo re-applies growth');
-  assert.equal(grown.goal, null, 'redo does not re-complete the plan');
+  assert.equal(await sim('window.__wanderhaus.project.items.length'), 1, 'redo restores the growth ghost');
+  await tap('[data-workshop-root] [data-project-build]');
+  await page.pause(350);
+  let grown = await sim(`(() => { const g = window.__wanderhaus; return { w: g.gridW, items: g.project.items.length, armed: g.project.armed, wood: g.res.wood }; })()`);
+  assert.equal(grown.w, 7, 'Build adds the expansion column');
+  assert.equal(grown.items, 0, 'the completed expansion leaves the project');
+  assert.equal(grown.armed, false, 'the project disarms after the expansion');
+  assert.ok(grown.wood < beforeGrow.base, 'growth spends materials');
+  const afterGrow = await probe();
+  assert.equal(afterGrow.historyDepth, 0, 'Build clears the session undo history');
+  assert.equal(afterGrow.canUndo, false, 'completed construction is not undoable');
+  await ctrlZ(false);
+  grown = await sim(`(() => { const g = window.__wanderhaus; return { w: g.gridW, items: g.project.items.length }; })()`);
+  assert.equal(grown.w, 7, 'undo cannot shrink a built expansion');
+  assert.equal(grown.items, 0, 'undo does not resurrect the completed expansion ghost');
+  await ctrlZ(true);
+  assert.equal(await sim('window.__wanderhaus.gridW'), 7, 'redo does not re-apply a cleared construction');
   await tap('[data-home]');
-  assert.ok(await page.evaluate("!!document.querySelector('[data-home-inspector]')"), 'the home inspector is available after growth undo/redo');
+  assert.ok(await page.evaluate("!!document.querySelector('[data-home-inspector]')"), 'the home inspector is available after growth');
   const frameText = await page.evaluate("document.querySelector('[data-home-inspector]')?.innerText || ''");
   assert.ok(/frame/i.test(frameText) && /locomotion|wheels/i.test(frameText), 'the home inspector holds frame and locomotion');
   await screenshot('m2-home.png');
-  log('home inspector / growth undo: ok');
+  log('home inspector / growth project: ok');
 
   // ---- 9. roof/overlay toggles + right-click cancel ----
   await tap('[data-roof="closed"]');
@@ -566,7 +576,7 @@ export default async function ({ page, assert, screenshot, log }) {
   assert.equal((await probe()).hand, 'empty', 'right-click cancels the held item');
   assert.ok(await page.evaluate("!!document.querySelector('[data-workshop-root]')"), 'right-click cancel does not close the Workshop');
 
-  // ---- 10. catalogue: Make for locker primary + Wishlist view ----
+  // ---- 10. catalogue: Add to project primary; Make for locker in details + Wishlist view ----
   await tap('[data-shelf="buildable"]');
   await tap('[data-cat="all"]');
   await page.evaluate(`(() => {
@@ -576,9 +586,13 @@ export default async function ({ page, assert, screenshot, log }) {
   })()`);
   await page.pause(200);
   const craftBefore = await sim(`(() => { const g = window.__wanderhaus; return { locker: g.locker.smelter ?? 0, stone: g.res.stone, metal: g.res.metal, gear: g.res.gears }; })()`);
-  assert.ok(await page.evaluate("!!document.querySelector('[data-part=\"smelter\"] [data-craft]')"), 'a known unowned part has a Make for locker primary');
+  assert.ok(await page.evaluate("!!document.querySelector('[data-part=\"smelter\"] [data-add-project=\"smelter\"]')"), 'a known unowned part has Add to project as its primary');
+  assert.equal(await page.evaluate("!!document.querySelector('[data-part=\"smelter\"] [data-craft]')"), false, 'Make for locker is no longer the card primary');
+  await page.evaluate(`(() => { const card = document.querySelector('[data-part="smelter"]'); if (![...card.querySelectorAll('button')].some((b) => /Make for locker/i.test(b.textContent || ''))) card.querySelector('[aria-label^="Details"]')?.click(); })()`);
+  await page.pause(200);
+  assert.ok(await page.evaluate("[...document.querySelectorAll('[data-part=\"smelter\"] button')].some((b) => /Make for locker/i.test(b.textContent || ''))"), 'Make for locker remains available in the details');
   assert.equal(await sim('window.__wanderhaus.locker.smelter ?? 0'), 0, 'the smelter is not in the locker yet');
-  await page.evaluate("document.querySelector('[data-part=\"smelter\"] [data-craft]')?.click()");
+  await page.evaluate("[...document.querySelectorAll('[data-part=\"smelter\"] button')].find((b) => /Make for locker/i.test(b.textContent || ''))?.click()");
   await page.pause(300);
   const craftAfter = await sim(`(() => { const g = window.__wanderhaus; return { locker: g.locker.smelter ?? 0, stone: g.res.stone, metal: g.res.metal, gear: g.res.gears }; })()`);
   assert.equal(craftAfter.locker, craftBefore.locker + 1, 'Make for locker adds the finished part to the locker');

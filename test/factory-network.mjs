@@ -1,10 +1,10 @@
 // M5 acceptance: machine ports and networks. (M0 revision: stride 14 grids, explicit
 // footprints — cockpit 2×2, recycler/steam/smelter/combust/distill/hearth 2×1 — one
-// logical port per footprint side, hull-edge doors instead of door modules, save v14.)
+// logical port per footprint side, hull-edge doors instead of door modules, save v15.)
 // Covers auto-coupling and explicit conduits, the power priority ladder, heat throttling
 // with a named bottleneck and a fix, a working liquid-fuel chain (refiner -> tank -> engine)
 // with buffer persistence, offline sampled-rate credit (no double credit), the read-only
-// title preview, and a v14 save round-trip of buffer contents and flourish guards.
+// title preview, and a v15 save round-trip of buffer contents and flourish guards.
 export default async function ({ page, assert, screenshot, log }) {
   await page.waitFor("!!document.querySelector('h1')");
   await page.evaluate('globalThis.__wanderhausNoSave = true');
@@ -409,7 +409,7 @@ export default async function ({ page, assert, screenshot, log }) {
   assert.equal(preview.noFlourishLog, true, 'title preview does not log a completion flourish');
   assert.equal(preview.noFlourish, true, 'title preview does not trigger the flourish lights');
 
-  // ---------------------------------------------------------------- (h) v14 save round-trip of buffers and guards
+  // ---------------------------------------------------------------- (h) v15 save round-trip of buffers and guards
   const saved = await page.evaluate(`(() => {
     const g = window.__wanderhaus;
     const tankIdx = g.grid.findIndex((id) => id === 'tank');
@@ -423,7 +423,7 @@ export default async function ({ page, assert, screenshot, log }) {
     globalThis.__wanderhausNoSave = true;
     return { v: JSON.parse(localStorage.getItem('wanderhaus-save-v1')).v, fuel: g.mediaBuffers[tankIdx].fuel };
   })()`);
-  assert.equal(saved.v, 14, 'the run save is version 14');
+  assert.equal(saved.v, 15, 'the run save is version 15');
   await page.reload();
   await page.waitFor('window.__APP_READY__ === true');
   await page.pause(500);
@@ -440,10 +440,10 @@ export default async function ({ page, assert, screenshot, log }) {
     };
   })()`);
   log('save round-trip: ' + JSON.stringify(round));
-  assert.equal(round.gridW, 7, 'v14 keeps the synthetic 7-wide deck');
-  assert.equal(round.gridH, 3, 'v14 keeps the synthetic 3-tall deck');
+  assert.equal(round.gridW, 7, 'v15 keeps the synthetic 7-wide deck');
+  assert.equal(round.gridH, 3, 'v15 keeps the synthetic 3-tall deck');
   assert.equal(round.tankName, 'tank', 'the saved fuel tank is restored');
-  assert.ok(round.hasBuffer, 'the v14 save restores network buffer contents');
+  assert.ok(round.hasBuffer, 'the v15 save restores network buffer contents');
   assert.equal(round.buffer && round.buffer.id, 'tank', 'the buffer remembers its part id');
   assert.ok(round.buffer && Math.abs((round.buffer.fuel ?? 0) - 37.5) < 0.5, 'stored fuel survives save/load (read-only preview leaves it alone)');
   assert.ok(round.networkSeen.includes('power:0-1-2'), 'completion-flourish guards survive save/load');

@@ -1,10 +1,10 @@
-// M6 acceptance: fabrication, expansion as a project, the dressing layer and save v14.
+// M6 acceptance: fabrication, expansion as a project, the dressing layer and save v15.
 // (M0 revision: stride 14 grids, 6×4 starter growing through explicit footprints, growth
 // costs rebased to the 24-tile starter, hull-edge doors/windows; M2: free tile-local
 // dressing positions.)
 // Covers crafting from recipes/fallbacks without learning the blueprint, refined-material
 // growth costs and staging, the stat-free free-position dressing layer, a Workshop UI check,
-// a dressed-caravan capture, and a v14 save round-trip that repairs invalid dressing data.
+// a dressed-caravan capture, and a v15 save round-trip that repairs invalid dressing data.
 export default async function ({ page, assert, screenshot, log }) {
   await page.waitFor("!!document.querySelector('h1')");
   await page.evaluate('globalThis.__wanderhausNoSave = true');
@@ -147,30 +147,32 @@ export default async function ({ page, assert, screenshot, log }) {
       fx: g.expandFxT, dir: g.expandFxDir, particles: g.particles.length,
       log: g.log.some((m) => m.msg.includes('Chassis expanded')),
     };
-    g.planGoal('expand', 'next');
-    const goalCost1 = g.goalCost();
-    const planned = g.goal && g.goal.kind;
+    // Second growth ebbs through the one project: planning is free, Build spends.
+    const add2 = g.addProjectItem({ kind: 'expand', id: 'w' });
+    const planned2 = g.project.items.map((i) => i.kind + ':' + i.id);
     const coinsBefore2 = g.coins;
-    const expand2 = g.expand('w');
+    const ropeBefore2 = g.res.rope ?? 0;
+    const arm2 = g.armProject();
     const after2 = {
       gridW: g.gridW, cell: g.dressing.find((d) => d.id === 'mug').cell,
-      coinsSpent: coinsBefore2 - g.coins, ropeSpent: 500 - (g.res.rope ?? 0),
-      fx: g.expandFxT, goal: g.goal,
+      coinsSpent: coinsBefore2 - g.coins, ropeSpent: ropeBefore2 - (g.res.rope ?? 0),
+      fx: g.expandFxT, items: g.project.items.length, armed: g.project.armed,
     };
-    g.planGoal('expand', 'next');
-    const goalCost2 = g.goalCost();
+    // Third growth (8×4 → 9×4) is the refined stage: the ghost costs rope before arm.
     const ropeBefore3 = g.res.rope ?? 0;
+    const add3 = g.addProjectItem({ kind: 'expand', id: 'w' });
+    const ropeAfterAdd3 = g.res.rope ?? 0;
     const coinsBefore3 = g.coins;
-    const expand3 = g.expand('w');
+    const arm3 = g.armProject();
     const after3 = {
       gridW: g.gridW, cell: g.dressing.find((d) => d.id === 'mug').cell,
-      coinsSpent: coinsBefore3 - g.coins, ropeSpent: ropeBefore3 - (g.res.rope ?? 0),
-      fx: g.expandFxT, goal: g.goal,
+      coinsSpent: coinsBefore3 - g.coins, ropeSpent: ropeAfterAdd3 - (g.res.rope ?? 0),
+      fx: g.expandFxT, items: g.project.items.length, armed: g.project.armed,
     };
     return {
       before, placed, dup, crowd, badId, badCell, snapped: { x: snapped.x, y: snapped.y },
       freeSpot, pot: { x: pot.x, y: pot.y }, countAfterPlace, removed, removedAgain, countAfterRemove,
-      after, oldCell, expand1, cost1, after1, goalCost1, planned, expand2, after2, goalCost2, expand3, after3, dressing: g.dressing,
+      after, oldCell, expand1, cost1, after1, add2, planned2, arm2, after2, add3, ropeBefore3, ropeAfterAdd3, arm3, after3, dressing: g.dressing,
     };
   })()`);
   log('expansion: ' + JSON.stringify(expansion));
@@ -198,22 +200,25 @@ export default async function ({ page, assert, screenshot, log }) {
   assert.equal(expansion.after1.dir, 'w', 'the staging remembers the growth direction');
   assert.ok(expansion.after1.particles > 0, 'the expansion throws a little dust');
   assert.equal(expansion.after1.log, true, 'the expansion is logged');
-  assert.ok(expansion.planned === 'expand', 'a generic expansion plan is set');
-  assert.ok(expansion.goalCost1 && !expansion.goalCost1.rope && !expansion.goalCost1.iron && !expansion.goalCost1.gears, 'growth at 7×4 is still raw-material only');
-  assert.equal(expansion.expand2, true, 'the second width expansion succeeds');
+  assert.equal(expansion.add2.ok, true, 'the second growth ghost joins the project');
+  assert.deepEqual(expansion.planned2, ['expand:w'], 'the project holds the growth ghost before Build');
+  assert.equal(expansion.arm2.ok, true, 'Build arms and completes the second width expansion');
   assert.equal(expansion.after2.gridW, 8, 'the deck reaches 8 wide');
   assert.equal(expansion.after2.ropeSpent, 0, 'the 7×4→8×4 growth still asks no refined goods');
   assert.ok(expansion.after2.coinsSpent > 0, 'growth spends its coins');
   assert.equal(expansion.after2.cell, expansion.oldCell + 2, 'dressing shifts again with the second width growth');
   assert.ok(expansion.after2.fx > 0, 'the second expansion also plays staging');
-  assert.equal(expansion.after2.goal, null, 'growing clears the expansion plan');
-  assert.equal(expansion.goalCost2 && expansion.goalCost2.rope, 1, 'growth at 8×4 asks for refined rope');
-  assert.equal(expansion.expand3, true, 'the third width expansion succeeds');
+  assert.equal(expansion.after2.items, 0, 'the built expansion leaves the project');
+  assert.equal(expansion.after2.armed, false, 'the completed expansion project disarms');
+  assert.equal(expansion.add3.ok, true, 'the third growth ghost joins the project');
+  assert.equal(expansion.ropeAfterAdd3, expansion.ropeBefore3, 'planning the 8×4 growth ghost spends no rope');
+  assert.equal(expansion.arm3.ok, true, 'Build completes the third width expansion');
   assert.equal(expansion.after3.gridW, 9, 'the deck reaches 9 wide');
   assert.equal(expansion.after3.ropeSpent, 1, 'the 8×4→9×4 growth spends its refined rope');
   assert.ok(expansion.after3.coinsSpent > 0, 'the refined stage also spends coins');
   assert.equal(expansion.after3.cell, expansion.oldCell + 3, 'dressing shifts once more with the third width growth');
-  assert.equal(expansion.after3.goal, null, 'the third expansion also clears its plan');
+  assert.equal(expansion.after3.items, 0, 'the third expansion also leaves the project empty');
+  assert.equal(expansion.after3.armed, false, 'the third expansion project is disarmed');
 
   // ---------------------------------------------------------------- (c) Workshop crafting + decor UI
   await page.evaluate(`(() => {
@@ -223,24 +228,33 @@ export default async function ({ page, assert, screenshot, log }) {
   await page.press('KeyG');
   await page.waitFor("!!document.querySelector('[data-workshop-root]')");
   await page.pause(400);
+  // Make for locker is a detail action now (M3): open the crate's details first.
+  await page.evaluate(`(() => {
+    const card = document.querySelector('[data-part="crate"]');
+    if (!card) return;
+    if (![...card.querySelectorAll('button')].some((b) => /Make for locker/i.test(b.textContent || ''))) card.querySelector('[aria-label^="Details"]')?.click();
+  })()`);
+  await page.pause(250);
   const ui = await page.evaluate(`(() => {
     const root = document.querySelector('[data-workshop-root]');
-    const craftButtons = [...root.querySelectorAll('button[data-craft]')].filter((b) => !b.disabled);
+    const card = root.querySelector('[data-part="crate"]');
+    const makeButtons = card ? [...card.querySelectorAll('button')].filter((b) => !b.disabled && /Make for locker/i.test(b.textContent || '')) : [];
     return {
-      hasMakeButton: craftButtons.length > 0,
-      makeLabels: craftButtons.slice(0, 3).map((b) => (b.textContent || '').trim()),
+      hasMakeButton: makeButtons.length > 0,
+      makeLabels: makeButtons.slice(0, 3).map((b) => (b.textContent || '').trim()),
       hasDressMode: !!root.querySelector('[data-mode="dress"]'),
       hasOldCraftLabel: /Craft to locker/i.test(root.innerText),
     };
   })()`);
   log('ui: ' + JSON.stringify(ui));
-  assert.equal(ui.hasMakeButton, true, 'the Workshop catalogue offers a Make for locker action');
+  assert.equal(ui.hasMakeButton, true, 'the Workshop catalogue offers a Make for locker detail action');
   assert.equal(ui.hasDressMode, false, 'there is no Dress mode');
   assert.equal(ui.hasOldCraftLabel, false, 'Craft to locker is no longer the catalogue wording');
   const crafted = await page.evaluate(`(() => {
     const g = window.__wanderhaus;
     const before = Object.values(g.locker).reduce((a, b) => a + b, 0);
-    const b = document.querySelector('button[data-craft]');
+    const card = document.querySelector('[data-part="crate"]');
+    const b = card ? [...card.querySelectorAll('button')].find((x) => /Make for locker/i.test(x.textContent || '')) : null;
     if (!b) return { clicked: false };
     b.click();
     return { clicked: true, before, after: Object.values(g.locker).reduce((a, b) => a + b, 0) };
@@ -280,7 +294,7 @@ export default async function ({ page, assert, screenshot, log }) {
   await page.pause(450);
   await screenshot('factory-progression.png');
 
-  // ---------------------------------------------------------------- (d) save v14 round-trip with dressing repair
+  // ---------------------------------------------------------------- (d) save v15 round-trip with dressing repair
   const saved = await page.evaluate(`(() => {
     const g = window.__wanderhaus;
     const c = (x, y) => g.cellIndex(x, y);
@@ -299,7 +313,7 @@ export default async function ({ page, assert, screenshot, log }) {
     return { v: JSON.parse(localStorage.getItem('wanderhaus-save-v1')).v, valid, repairedLamp: c(2, 2), rawDressing: g.dressing.length };
   })()`);
   log('saved: ' + JSON.stringify({ v: saved.v, valid: saved.valid.length, rawDressing: saved.rawDressing }));
-  assert.equal(saved.v, 14, 'the run save is version 14');
+  assert.equal(saved.v, 15, 'the run save is version 15');
   await page.reload();
   await page.waitFor('window.__APP_READY__ === true');
   await page.pause(500);
@@ -314,10 +328,10 @@ export default async function ({ page, assert, screenshot, log }) {
     };
   })()`);
   log('round-trip: ' + JSON.stringify({ gridW: round.gridW, gridH: round.gridH, anchors: round.anchors, edges: round.edges, dressing: round.dressing, networkSeen: round.networkSeen }));
-  assert.equal(round.gridW, 9, 'save v14 keeps the expanded deck width');
-  assert.equal(round.gridH, 4, 'save v14 keeps the deck height');
-  assert.deepEqual(round.anchors, ['cockpit', 'bunk', 'crate', 'claw'], 'save v14 keeps the shifted stride-14 anchors');
-  assert.deepEqual(round.edges.map(([id, , side]) => [id, side]), [['door', 's'], ['window', 'n']], 'save v14 keeps the hull door and window, shifted with the deck');
+  assert.equal(round.gridW, 9, 'save v15 keeps the expanded deck width');
+  assert.equal(round.gridH, 4, 'save v15 keeps the deck height');
+  assert.deepEqual(round.anchors, ['cockpit', 'bunk', 'crate', 'claw'], 'save v15 keeps the shifted stride-14 anchors');
+  assert.deepEqual(round.edges.map(([id, , side]) => [id, side]), [['door', 's'], ['window', 'n']], 'save v15 keeps the hull door and window, shifted with the deck');
   const key = (d) => `${d.id}@${d.cell}:${d.x}:${d.y}`;
   const expect = [...saved.valid.map(key), `lamp@${saved.repairedLamp}:0:0.4`].sort();
   const got = round.dressing.map(key).sort();
@@ -327,7 +341,7 @@ export default async function ({ page, assert, screenshot, log }) {
   assert.ok(round.dressing.some((d) => d.id === 'mug' && d.x === -0.25 && d.y === -0.25), 'the old quarter offsets round-trip as free x/y');
   assert.equal(round.dressing.every((d) => ['mug', 'books', 'lamp', 'pot', 'plant', 'bowl'].includes(d.id)), true, 'every restored dressing prop is a known content id');
   assert.equal(round.dressing.some((d) => d.id === 'not-a-prop'), false, 'unknown dressing ids are repaired away');
-  assert.ok(round.networkSeen.includes('heat:0-2-3-7-8'), 'network completion guards still round-trip at v14');
+  assert.ok(round.networkSeen.includes('heat:0-2-3-7-8'), 'network completion guards still round-trip at v15');
 
   console.log(JSON.stringify({ craft, expansion, ui, round }));
 }

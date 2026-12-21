@@ -17,7 +17,10 @@ export default async function ({ page, assert, screenshot, log }) {
     g.locker.plant = 1; g.lockerFrom.plant = 'gifted';
     g.recentParts = ['plant', 'smelter'];
     g.coins = 5000;
-    g.planGoal('module', 'smelter');
+    // Put one smelter ghost in the project: the catalogue marks it "in project".
+    for (let i = g.grid.length - 1; i >= 0; i--) {
+      if (g.validSiteFor(i, 'smelter') && g.addProjectItem({ kind: 'module', id: 'smelter', site: i }).ok) break;
+    }
   })()`);
 
   await page.press('KeyG');
@@ -38,7 +41,7 @@ export default async function ({ page, assert, screenshot, log }) {
   const rowText = async (id) => page.evaluate(`document.querySelector('[data-part="${id}"]')?.innerText ?? ''`);
 
   // planned marker in the list
-  assert.ok((await rowText('smelter')).includes('planned'), 'planned part is marked in the catalogue');
+  assert.ok((await rowText('smelter')).includes('in project'), 'a project ghost is marked in the catalogue');
 
   // search
   await setInput('smelter');
