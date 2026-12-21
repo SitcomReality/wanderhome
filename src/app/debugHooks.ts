@@ -10,18 +10,19 @@ import { spriteCacheStats } from '../game/art/spriteCache';
 import { lightingLayerInfo, lightingDebug, lightingLightList, lightingTiming, resetLightingTiming } from '../game/render/lighting';
 import { shadowTiming, resetShadowTiming } from '../game/render/shadows';
 import { setHeadlightDebug, headlightDebugState } from '../game/render/headlights';
-import { checkAccess, reachableCells, stationCells, computeLayout, localToCell } from '../game/sim/vehicle/layout';
+import { checkAccess, reachableCells, stationCells, computeLayout, localToCell, edgeArtOverhang } from '../game/sim/vehicle/layout';
 import { meta, saveMeta } from '../game/family/meta';
 import { chunkBakeStats } from '../game/world/world';
 import { forceNarrative } from '../game/sim/inhabitants';
 import { applyOfflineProgress } from '../game/sim/offline';
 import { houseLitParts, houseMeasure, watchBounds } from '../game/art/world/townArt';
 import { nodeFadeBounds } from '../game/render/worldRender';
-import { EDGE_ITEMS, FRAMES, GRID_MAX_H, GRID_MAX_W, MODULES, STARTER_GRID_H, STARTER_GRID_W, STARTER_TILES, frameSupport } from '../content/index';
+import { EDGE_ITEMS, FRAMES, GRID_MAX_H, GRID_MAX_W, MODULES, STARTER_GRID_H, STARTER_GRID_W, STARTER_TILES, frameSupport, partSite } from '../content/index';
 import { CELL } from '../game/core/constants';
 import { BENCH_PAD, benchScale, ghostAllowance } from '../components/workshop/util';
 import { roofClosedAmount } from '../game/render/vehicleRender';
 import { layerCacheDebug } from '../game/art/vehicle/layerCache';
+import { exploreProbe, minimapProbe, exploreRevealAt } from './exploreDebug';
 
 const RING = 240;
 const workMs = new Float64Array(RING);
@@ -133,6 +134,25 @@ export function installDebugHooks(gameRef: { current: Game | null }): void {
     /** M3 layout/reachability probe. */
     layoutProbe: () => { const g = gameRef.current; if (!g) return null; const l = g.layoutCache ?? g.recomputeLayout(); const dc = g.driverCell(); return { driverCell: dc, reach: dc === null ? [] : [...reachableCells(l, dc)], doors: stationCells(l, 'door'), windows: stationCells(l, 'window'), doorEdges: l.doors.map((e) => ({ cell: e.cell, side: e.side })), windowEdges: l.windows.map((e) => ({ cell: e.cell, side: e.side })), helms: stationCells(l, 'helm'), access: checkAccess(l, dc, g.av.inside), blockedEdges: [...l.blockedEdges], overlaps: l.overlaps, edges: [...g.edgeLayer] }; },
     layoutProbeEdge: (id: string, cell: number, side: 'n' | 'e' | 's' | 'w') => { const g = gameRef.current; if (!g) return null; const l = computeLayout(g.grid, g.gridRot, g.gridW, g.gridH, [...g.edgeLayer, { id, cell, side }]); const dc = g.driverCell(); return { access: checkAccess(l, dc, g.av.inside), blockedEdges: [...l.blockedEdges], reach: dc === null ? [] : [...reachableCells(l, dc)] }; },
+    /** M3 edge-part art probe: every exterior anchor's grid contact and the outward art
+     *  overhang (vehicle-local px) the renderer applies, from the shared footprint rule. */
+    edgeArtProbe: () => {
+      const g = gameRef.current; if (!g) return null;
+      const l = g.layoutCache ?? g.recomputeLayout();
+      const reach = CELL * 0.3;
+      return l.anchors
+        .filter((a) => partSite(a.def) === 'exterior')
+        .map((a) => ({
+          idx: a.idx, id: a.id, x: a.x, y: a.y, w: a.fp.w, h: a.fp.h,
+          overhang: edgeArtOverhang(a.x, a.y, a.fp, g.gridW, g.gridH, reach),
+        }));
+    },
+    /** Pure edge-overhang probe for synthetic footprints (vehicle-local px): proves the
+     *  same rule for 1×1, 2×1, 1×2 and 2×2 parts on mid-wall and corner cells. */
+    edgeOverhangAt: (x: number, y: number, w: number, h: number, gridW?: number, gridH?: number) => {
+      const g = gameRef.current;
+      return edgeArtOverhang(x, y, { w, h }, gridW ?? g?.gridW ?? 6, gridH ?? g?.gridH ?? 4, CELL * 0.3);
+    },
     /** M4 driver probe: position, current goal, path and pose. */
     driverProbe: () => {
       const g = gameRef.current; if (!g) return null;
@@ -266,5 +286,10 @@ export function installDebugHooks(gameRef: { current: Game | null }): void {
       const s = skyState(t);
       return { ...s, sunDir: { ...s.sunDir }, shadowDir: { ...s.shadowDir } };
     },
+    /** M3 minimap fog probe: revealed-cell geometry/count, charted-vs-ink pixel audit and
+     *  a deterministic reveal of the same disc the house reveals at a world point. */
+    exploreProbe: () => exploreProbe(gameRef.current),
+    minimapProbe: () => minimapProbe(gameRef.current),
+    exploreRevealAt: (wx: number, wy: number, radiusTiles?: number) => exploreRevealAt(gameRef.current, wx, wy, radiusTiles),
   };
 }

@@ -2,7 +2,7 @@
 // overlap detection, coarse walkability/blocked edges and reachability. Pure
 // functions over (grid, gridRot, gridW, gridH, edgeLayer) — the Game caches the
 // result and invalidates it on layout changes.
-import { EDGE, GRID_MAX_H, GRID_MAX_W, MOD } from '../../../content/index';
+import { EDGE, GRID_MAX_H, GRID_MAX_W, MOD, partSite } from '../../../content/index';
 import type { EdgeItemDef, EdgeMount, EdgeSide, ModuleDef } from '../../../content/types';
 import type { PartSource } from '../../core/types';
 import { CELL } from '../../core/constants';
@@ -317,6 +317,79 @@ export function footprintSiteFits(g: { gridW: number; gridH: number }, idx: numb
     return false;
   }
   return true;
+}
+
+/** Which hull walls a footprint actually touches on an active w×h deck. */
+export interface HullContact { w: boolean; e: boolean; n: boolean; s: boolean }
+
+/**
+ * The hull walls a footprint reaches, from its actual cells: the rear (west) wall at
+ * x=0, the front (east) wall at x=gridW−1, the top (north) wall at y=0 and the bottom
+ * (south) wall at y=gridH−1. A footprint that runs past the deck reports only the
+ * walls it reaches exactly.
+ */
+export function hullContact(x: number, y: number, fp: Footprint, gridW: number, gridH: number): HullContact {
+  return {
+    w: x === 0,
+    e: x + fp.w - 1 === gridW - 1,
+    n: y === 0,
+    s: y + fp.h - 1 === gridH - 1,
+  };
+}
+
+/**
+ * Outward art overhang for an edge-tagged part, from the hull walls its footprint
+ * actually touches: -x at the rear rim, +x at the front rim, -y at the top rim and +y at
+ * the bottom rim. A mid-wall part juts only along the wall it touches; a corner part
+ * juts on both; an interior footprint gets none. Shared by the renderer and the tests.
+ */
+export function edgeArtOverhang(x: number, y: number, fp: Footprint, gridW: number, gridH: number, reach: number): { x: number; y: number } {
+  const c = hullContact(x, y, fp, gridW, gridH);
+  return {
+    x: (c.w ? -reach : 0) + (c.e ? reach : 0),
+    y: (c.n ? -reach : 0) + (c.s ? reach : 0),
+  };
+}
+
+/**
+ * Shape-only refusal for fitting `id` at `idx`/`rot`: an anchor off the active deck, a
+ * footprint that would hang off the deck, or an exterior (hull-edge) part whose
+ * footprint does not touch a hull wall. Null when the shape fits; occupancy is the
+ * caller's job (validSiteFor remains the boolean gate). Message quality only.
+ */
+export function siteShapeRefusal(g: { gridW: number; gridH: number }, idx: number, id: string, rot: number = 0): string | null {
+  const def = MOD[id];
+  if (!def) return 'Unknown part.';
+  if (!Number.isInteger(idx) || idx < 0 || idx >= GRID_MAX_W * GRID_MAX_H) return 'That site is not on the deck.';
+  const x = cellX(idx), y = cellY(idx);
+  if (x >= g.gridW || y >= g.gridH) return 'That site is not on the deck.';
+  const fp = fpOf(def, rot);
+  for (let dy = 0; dy < fp.h; dy++) for (let dx = 0; dx < fp.w; dx++) {
+    const cx = x + dx, cy = y + dy;
+    if (cx < 0 || cy < 0 || cx >= g.gridW || cy >= g.gridH) return `${def.name} would hang off the deck.`;
+  }
+  if (partSite(def) === 'exterior') {
+    const c = hullContact(x, y, fp, g.gridW, g.gridH);
+    if (!c.w && !c.e && !c.n && !c.s) return `${def.name} must be placed on the hull edge.`;
+  }
+  return null;
+}
+
+/**
+ * Where a fitted part anchored at (x, y) lands after the chassis grows: width growth
+ * ('w' or the alcove) inserts a new rear column at x=0, so ordinary parts shift right by
+ * one while an exterior part touching the old rear hull stays at x=0 on the new rear
+ * wall; height growth ('h') appends a bottom row, so ordinary parts keep their place
+ * while an exterior part touching the old bottom hull moves down with the new bottom
+ * edge. Corners follow both walls. `fp` is the effective footprint at the part's rotation.
+ */
+export function anchorAfterExpansion(
+  x: number, y: number, fp: Footprint, exterior: boolean,
+  dir: 'w' | 'h', gridW: number, gridH: number,
+): { x: number; y: number } {
+  const c = hullContact(x, y, fp, gridW, gridH);
+  if (dir === 'w') return { x: exterior && c.w ? 0 : x + 1, y };
+  return { x, y: exterior && c.s ? y + 1 : y };
 }
 
 /** Build a proposed layout for a grid/rotation/edge snapshot. */

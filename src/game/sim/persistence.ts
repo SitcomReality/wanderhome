@@ -4,6 +4,7 @@ import { SAVE_KEY, noCaps, zeroRes } from '../core/constants';
 import { BIOME, EDGE, FRAME, GRID_MAX_H, GRID_MAX_W, LOCO, MOD, PART, RESIDENT_ROLES, RESIDENT_TRAITS, RES_LIST, Res, ResidentDef, STARTER_GRID_H, STARTER_GRID_W, STARTER_PARTS, TERRAIN_INFO } from '../../content/index';
 import { meta, saveMeta } from '../family/meta';
 import { applyOfflineProgress } from './offline';
+import { parseExplored, serializeExplored } from './explored';
 import { validateProject } from './vehicle/project';
 import { edgePlacementValid, edgeMountOf, type EdgePlacement } from './vehicle/layout';
 import { normalizeDressing } from './vehicle/dressing';
@@ -22,7 +23,7 @@ export function save(g: Game) {
     townRep: g.townRep, journey: g.journey,
     movers: g.movers, moveOffer: g.moveOffer, departedByTown: g.departedByTown, movedIn: g.movedIn,
     rates: g.rates, mode: g.mode, headingAngle: g.headingAngle, time: g.time, lastSave: Date.now(),
-    visited: g.visited, buffs: g.buffs.map((b) => ({ ...b, left: b.until - g.time })),
+    visited: g.visited, explored: serializeExplored(g), buffs: g.buffs.map((b) => ({ ...b, left: b.until - g.time })),
     runBiomes: g.runBiomes, biomeTime: g.biomeTime, crew: g.crew ? { ...g.crew, left: g.crew.until - g.time } : null,
     visitor: g.visitor ? { ...g.visitor, left: Math.max(0, g.visitor.expires - g.time) } : null,
   };
@@ -173,6 +174,10 @@ export function applySave(g: Game, s: any) {
   g.time = s.time ?? 0;
   g.lastInput = g.time;
   g.visited = s.visited ?? {};
+  // v16: the minimap fog — packed keys of revealed 4-tile cells (see sim/explored.ts).
+  // Unknown/corrupt entries are dropped; the constructor then reveals around the house.
+  g.explored = parseExplored(s.explored);
+  g.exploreRev++;
   // v3 fields (absent in v2 saves; defaults keep everything else intact)
   g.runBiomes = Array.isArray(s.runBiomes) ? s.runBiomes.filter((b: string) => BIOME[b]) : [];
   g.biomeTime = s.biomeTime && typeof s.biomeTime === 'object' ? s.biomeTime : {};

@@ -180,7 +180,7 @@ export function HUD({ game, tick, open, onHide }: { game: Game; tick: number; op
             </div>
             Do nothing: your home drives, harvests, fights &amp; trades by itself.<br />
             <b>WASD</b> walk inside · walk off the edge (or <b>E</b>) to go outside<br />
-            <b>Right-click</b> world (or click minimap): waypoint · <b>Wheel</b>: zoom · <b>T</b>: drive · <b>P</b>: park<br />
+            <b>Right-click</b> world, or <b>click / right-click</b> minimap: waypoint · <b>Wheel</b>: zoom · <b>T</b>: drive · <b>P</b>: park<br />
             <b>G</b> workshop · <b>B</b> town · <b>I</b> supplies &amp; project · <b>J</b> memories · <b>L</b> family · <b>H</b> hide UI · <b>K</b> command palette
           </Card>
         ) : (

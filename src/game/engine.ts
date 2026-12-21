@@ -23,6 +23,7 @@ import * as Weapons from './sim/weapons';
 import * as Critters from './sim/critters';
 import * as Towns from './sim/towns';
 import * as Exploration from './sim/exploration';
+import * as Explored from './sim/explored';
 import * as Effects from './sim/effects';
 import * as Input from './sim/vehicle/input';
 import * as Workshop from './sim/vehicle/workshop';
@@ -264,6 +265,14 @@ export class Game {
   townT = 0;
   stockCache = new Map<string, string[]>();
   minimapCanvas: HTMLCanvasElement | null = null; mmCenter = { x: 1e9, y: 1e9 };
+  /** Serial of the explored set the minimap bitmap was last painted from; -1 forces a paint. */
+  mmRev = -1;
+  /** Revealed 4-tile cells for the minimap fog, packed as integer keys (persisted, capped). */
+  explored: Set<number> = new Set();
+  /** Bumped whenever `explored` changes; the minimap repaints when it does. */
+  exploreRev = 0;
+  /** Transient: where the fog was last revealed (the reveal is throttled to movement). */
+  exploreLast = { x: 1e9, y: 1e9 };
   homeX = 0; homeY = 0;
 
   constructor(seedStr: string, save?: any) {
@@ -297,6 +306,10 @@ export class Game {
     this.cam.x = this.v.x; this.cam.y = this.v.y;
     this.steerAngle = this.v.angle; this.wanderA = this.v.angle;
     this.lastPos = { x: this.v.x, y: this.v.y };
+    // Fog of war: a new game charts the area around the home; a loaded save keeps its
+    // charted cells as-is and only fills in when the saved map is missing or damaged
+    // around the house (see sim/explored.ts).
+    if (save) Explored.ensureLoaded(this); else Explored.update(this, true);
     this.rateSnap = this.snapshotTotals();
     if (!save) {
       this.addLog('Welcome to Wanderhome. Your tiny home has started rolling.', '#ffd166');
@@ -481,6 +494,7 @@ export class Game {
     for (const n of this.nearNodes) if (n.shake > 0) n.shake = Math.max(0, n.shake - dt * 4);
 
     Driving.updateVehicle(this, dt);
+    Explored.update(this);
     Avatar.updateAvatar(this, dt);
     updateCat(this, this.cat, dt);
     Harvest.updateHarvest(this, dt);
@@ -624,7 +638,8 @@ export class Game {
   expandAlcove() { return Workshop.expandAlcove(this); }
   fitWorkOrder(order: WorkOrder) { const t = this.docked; return t ? fitWorkOrder(this, t, order) : { ok: false, reason: 'You must be docked at a town to buy and fit.' }; }
   quoteWorkOrder(part: string, site: number) { const t = this.docked; return t ? workOrderFor(this, t, part, site) : null; }
-  /** Atomic "buy missing here" for the project item at `index` (module ghosts only). */
+  /** Atomic "buy missing here" for the project item at `index`: modules buy-and-fit; the
+   *  next frame/loco/expand/alcove item buys its shortfall and builds (see workOrder.ts). */
   buyMissingHere(index: number) { return buyMissingHere(this, index); }
   validSite(idx: number) { return validSite(this, idx); }
   siteFits(idx: number, id: string, rot = 0) { return siteFits(this, idx, id, rot); }
@@ -655,6 +670,8 @@ export class Game {
   save() { return Persistence.save(this); }
 
   // ---- render/minimap ----
+  /** True when a world point's 4-tile cell has been revealed by travelling (charted ground). */
+  isExplored(wx: number, wy: number) { return Explored.isExplored(this, wx, wy); }
   updateMinimap(size = 150, tilesPerPx = 4) { return Minimap.updateMinimap(this, size, tilesPerPx); }
 
   // ---- render/vehicleRender ----
