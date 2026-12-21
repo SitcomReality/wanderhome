@@ -87,7 +87,7 @@ export function ProjectCard({ game, variant = 'workshop', actions }: ProjectCard
         <div className="flex items-center gap-1.5 text-[length:var(--type-sm)] font-black text-[color:var(--fg)]">
           <Icon name="target" size={15} className="text-[color:var(--accent)]" /> Project
         </div>
-        <IconButton label={open ? 'Collapse project' : 'Expand project'} data-project-toggle onClick={() => setOpen((v) => !v)}>
+        <IconButton label={open ? 'Collapse project' : 'Expand project'} data-project-toggle onClick={(e) => { e.stopPropagation(); setOpen((v) => !v); }}>
           <Icon name={open ? 'chevron-down' : 'chevron-right'} size={14} />
         </IconButton>
       </div>
