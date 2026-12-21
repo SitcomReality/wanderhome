@@ -651,14 +651,16 @@ export class Game {
 
   // ---- sim/vehicle/project ----
   addProjectItem(item: ProjectItem) { return ProjectSim.addProjectItem(this, item); }
-  removeProjectItem(index: number) { return ProjectSim.removeProjectItem(this, index); }
+  removeProjectItem(index: number) { const ok = ProjectSim.removeProjectItem(this, index); if (ok) Navigation.wakeTrade(this); return ok; }
   moveProjectItem(index: number, site: number, rot?: number) { return ProjectSim.moveProjectItem(this, index, site, rot); }
   rotateProjectItem(index: number, rot: number) { return ProjectSim.rotateProjectItem(this, index, rot); }
   reorderProjectItem(from: number, to: number) { return ProjectSim.reorderProjectItem(this, from, to); }
   armProject() { return ProjectSim.armProject(this); }
-  pauseProject() { return ProjectSim.pauseProject(this); }
+  // Pausing, cancelling or dropping an item can release goods the armed project was
+  // protecting from auto-sell; wake the trade wait so a full hold can head to town at once.
+  pauseProject() { const ok = ProjectSim.pauseProject(this); if (ok) Navigation.wakeTrade(this); return ok; }
   resumeProject() { return ProjectSim.resumeProject(this); }
-  cancelProject() { return ProjectSim.cancelProject(this); }
+  cancelProject() { const ok = ProjectSim.cancelProject(this); if (ok) Navigation.wakeTrade(this); return ok; }
   /** Clear the transient build ceremony (the build result is already applied). */
   skipBuildFx() { const had = this.buildFx.length > 0; this.buildFx.length = 0; return had; }
 

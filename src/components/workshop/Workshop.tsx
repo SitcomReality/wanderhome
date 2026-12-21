@@ -19,6 +19,7 @@ import {
   type DesignAction, type DesignSnapshot,
 } from '../../game/sim/vehicle/design';
 import { dressingOffsetPoint, snapDressingPos } from '../../game/sim/vehicle/dressing';
+import { projectLabel } from '../../game/sim/vehicle/project';
 import { diagnoseDesign, type RunReport } from '../../game/sim/vehicle/run';
 import type { Stats } from '../../game/vehicleStats';
 import { useDesignHistory } from './useDesignHistory';
@@ -755,7 +756,14 @@ function WorkshopComponent({ game, onClose, preselectPart }: { game: Game; onClo
       result = game.buyMissingHere(index);
       if (!result.ok) game.lastPlaceError = result.reason ?? 'Buy refused.';
       return result.ok;
-    }, item ? `Buy materials for ${MOD[item.id]?.name ?? 'part'}` : 'Buy materials here');
+    }, (() => {
+      // One undo label for every item kind: modules buy-and-fit, the next growth/frame/loco
+      // item buys its shortfall and builds. projectLabel is "Build X" / "Fit X" / "Rebuild
+      // as X" / "Build a rear alcove"; strip the verb so the label reads "Buy missing for X".
+      if (!item) return 'Buy materials here';
+      const label = projectLabel(game, item);
+      return `Buy missing for ${label.startsWith('Build a ') ? label.slice(8) : label.replace(/^(Build|Fit|Rebuild as) /, '')}`;
+    })());
     refresh();
     if (result.ok) {
       setFailure(null);

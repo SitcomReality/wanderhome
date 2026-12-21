@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { Game } from '../../game/engine';
 import { fmtNum } from '../../game/engine';
+import { wakeTrade } from '../../game/sim/vehicle/navigation';
 import { Modal, Btn } from '../common/ui';
 import { SaveTransfer } from './SaveTransfer';
 
@@ -41,8 +42,8 @@ export function Settings({ game, onClose, onNewGame }: { game: Game; onClose: ()
       </Row>
 
       <h3 className="mt-4 mb-1 text-xs font-black uppercase tracking-widest text-amber-300">Autopilot</h3>
-      <Row label="Auto-sell at towns" hint="Sells checked resources whenever parked in a town"><Btn active={s.autoSell} onClick={() => set(() => (s.autoSell = !s.autoSell))}>{s.autoSell ? 'On' : 'Off'}</Btn></Row>
-      <Row label="Trade run when full" hint="Drives to the nearest town when cargo is ~90% full"><Btn active={s.returnWhenFull} onClick={() => set(() => (s.returnWhenFull = !s.returnWhenFull))}>{s.returnWhenFull ? 'On' : 'Off'}</Btn></Row>
+      <Row label="Auto-sell at towns" hint="Sells checked resources whenever parked in a town"><Btn active={s.autoSell} onClick={() => set(() => { s.autoSell = !s.autoSell; if (s.autoSell) wakeTrade(game); })}>{s.autoSell ? 'On' : 'Off'}</Btn></Row>
+      <Row label="Trade run when full" hint="Drives to a town when cargo is ~90% full and something can be auto-sold"><Btn active={s.returnWhenFull} onClick={() => set(() => { s.returnWhenFull = !s.returnWhenFull; if (s.returnWhenFull) wakeTrade(game); })}>{s.returnWhenFull ? 'On' : 'Off'}</Btn></Row>
 
       <SaveTransfer game={game} />
 
