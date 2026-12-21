@@ -158,6 +158,24 @@ bed is required for this rework, and no audio files are added.
 - Quiet the HUD: an intent line with a cancel, at most three fading event items, contextual
   controls, and one-time hints. Move routine messages into the journal.
 
+### Depth and tooltips (M3 playtest fixes, 2026-12-22)
+
+- **The home is always in front of world objects.** The second playtest pass found that
+  Y-sorting trees, debris, residents and buildings over the roof read as things sliding over
+  the vehicle, not as perspective. The world-body pass now covers nodes, town props,
+  landmarks, residents, cats and ground critters, and the house is drawn after it; the
+  house's own parts still Y-sort locally. The one exception is the outside player: they
+  still sort against the house by base Y, so someone standing south of the home is visible
+  in front of it and someone north stays behind it. The occluder fade now applies only to
+  that outside player, never to the house.
+- **Icons that carry meaning explain themselves.** Every informational icon exposes a
+  native tooltip (`<title>`): `Icon` renders one from `title`/`tooltip`, `ResourceIcon` and
+  `CoinIcon` always carry one (resource/coin name, or a richer have/need/price on a specific
+  row), and rows such as project progress bars, cost chips, work orders, network chips and
+  Run rows repeat the row's explanation on the icon. Icon-only controls keep a title/name;
+  purely decorative glyphs (for example the project collapse chevron) stay `aria-hidden`
+  with no duplicate tooltip. No custom tooltip layer or hover-card dependency was added.
+
 ## Implemented in M1
 
 The token layer is in `src/index.css` (`--paper`, `--paper-2`, `--ink`, `--ink-muted`,

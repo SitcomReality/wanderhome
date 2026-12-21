@@ -10,7 +10,12 @@ diagnostic. Structure fittings and decor remain immediate (user scope decision);
 and the Space/Comfort overlays are M5, and full pin/offered-fix diagnostics are M5 too.
 The first review pass's fixes are in: hover is a moving-free overlay, Roof Closed is inert,
 the right panel is denser, characters draw over the furniture they occupy, and hull fitting
-art can be clicked from outside the deck.
+art can be clicked from outside the deck. The second playtest pass's fixes are in too:
+**Buy missing here** covers every costed project item (modules buy-and-fit; the next
+frame/loco/expand/alcove row buys its shortfall and builds; ordering and refusal copy are
+explained in the card), exterior edge parts follow a moved hull wall and edge-only placement
+says so, the home draws over world objects, and icon tooltips cover the Project card and the
+Workshop surfaces.
 Implementation state and invariants are in [engineering.md](engineering.md).
 **Use:** this is the behaviour of the building mode. Visual tokens and art direction are in
 [visual-language.md](visual-language.md).
@@ -84,8 +89,13 @@ free. Placing the same owned part elsewhere does not charge the player again.
 The target must answer before the click. A valid ghost shows its footprint, orientation,
 connection changes, and only the stat deltas the player would care about. An invalid target
 shows a short reason at the site, not in a banner: “needs a hull edge”, “blocks the path to
-the helm”, “the tank is full”, “this window is on an interior wall”. Where a failing route
-or path explains the refusal more clearly than words, draw it briefly and then let it fade.
+the helm”, “the tank is full”, “this window is on an interior wall”. Edge placement names
+the real reason: `<Part> must be placed on the hull edge.` for an exterior part or ghost
+over an interior cell, `<Part> would hang off the deck.` for a footprint that would overrun
+the rim, `That site is not on the deck.` for an off-deck site, and the generic `There is no
+room for that footprint there.` when the footprint is on the rim but the cells are occupied.
+Where a failing route or path explains the refusal more clearly than words, draw it briefly
+and then let it fade.
 
 A receipt strip shows the live deltas while the cursor is over a target: Speed, Comfort,
 Weight, Power, or whatever the placement actually changes. Do not make the player compare
@@ -173,6 +183,37 @@ Town work orders and home additions must not create parallel queues, costs, or o
 paths. Reuse the existing goal, protection, autopilot, recipe, and completion systems rather
 than building a second planner.
 
+### Buy missing here and project-card tooltips
+
+While docked, the shared Project card's **Buy missing here** covers every costed item, not
+only modules:
+
+- A module ghost (at any index) keeps the atomic quote-and-fit path: buy the shortfall at
+  this town's prices, fit the part and satisfy that ghost.
+- The next frame/locomotion/expand/alcove item (index 0) buys the shortfall of its derived
+  cost at this town's prices and builds it immediately through the real Workshop primitive;
+  the primitive pays the item's own coin cost and consumes the hold in the same synchronous
+  step, so bought materials never linger where auto-sell could take them. The project is not
+  armed; an already-affordable or free next item reads **Build here** and buys nothing.
+- A later non-module row keeps a disabled button so the capability is visible, with the
+  reason `Earlier project items come first — build them first, or reorder this one up with ↑
+  before Build.` Growth rows are priced at the deck the earlier items will grow into, so
+  reorder the row up with ↑ to make it next.
+- Refusals (not enough coins, envelope, frame support, unknown blueprint, stale site) show
+  in the card under the item row (`[data-project-buy-error]`) in the Workshop, Supplies and
+  HUD. A refused purchase changes nothing unless the real primitive unexpectedly refuses, in
+  which case the purchase is rolled back.
+- In the Workshop a buy-and-build is one undoable design-history entry whose label names the
+  real item (e.g. `Buy missing for rear alcove` or `Buy missing for Bone Frame`, not
+  "part"); a refused buy pushes nothing.
+
+The card's informational icons carry native tooltips: the resource/coin icons on progress
+rows repeat the row's have/need text (e.g. `Wood: 10 aboard / 28 needed for the project (18
+still to gather)`), cost chips name the resource and have/need, the header icon names the
+current build project, and the collapse chevron is decorative (`aria-hidden`, no duplicate
+tooltip). The same convention runs through the catalogue, inspector, spec sheet, Run panel
+and work-order rows: icons that identify a value explain it; decorative glyphs stay quiet.
+
 ## Run
 
 Run is a short diagnostic of the current house, including its ghosts. It runs for roughly
@@ -196,6 +237,12 @@ The hull is a connected set of active tiles, not a rectangle. In the final model
 - Growth is a project like any other and uses the same crew build path.
 - The frame and locomotion rules limit payload and support. There is no wheel-wear or
   structural-engineering simulation.
+- Exterior parts and their project ghosts follow the hull wall that moves: a part on the
+  old rear hull stays on the new rear wall after width/alcove growth, a part on the old
+  bottom hull moves down with the new bottom row after height growth, and a corner part
+  follows both, with rotation and provenance travelling with the anchor. A part or ghost
+  placed away from the hull edge is refused with `<Part> must be placed on the hull edge.`;
+  a footprint that would overrun the hull says `<Part> would hang off the deck.`.
 - Shrinking never strands the driver, cat, or door. Removing a tile that would break access
   is refused with a local reason.
 

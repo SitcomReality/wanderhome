@@ -3,9 +3,9 @@
 **Status:** approved and under way. G0 (scale lineup) is approved (2026-12-20). M0 — the
 scale and tile foundation —, M1 — visual language and stage —, M2 — the one-hand
 Workshop — and M3 — imagine and build — are implemented and verified (2026-12-21). M4–M7
-are pending. The first human review pass of the M0–M3 vertical slice has begun; its findings
-are fixed and re-review is the next gate. This remains the source of truth for the rest of
-the pass.
+are pending. Two human review/playtest passes of the M0–M3 vertical slice have had their
+findings fixed — the first pass (2026-12-21) and the second playtest pass (2026-12-22) —
+and re-review is the next gate. This remains the source of truth for the rest of the pass.
 **Use:** read this file, then [decisions.md](decisions.md), before changing the game's scale,
 vehicle, Workshop, or interface.
 
@@ -91,8 +91,9 @@ approval and is implemented (2026-12-21).
 
 **M0–M3 — The vertical slice.** This is where the scale foundation, the visual stage, the
 one-hand Workshop, and the free-project/Run loop are proven. M0, M1, M2 and M3 are
-implemented (2026-12-21). Stop for the human review of the slice before starting M4. Do not
-start M4 (shaped hull and roof) until the slice passes the gate in
+implemented (2026-12-21), and two playtest/review passes' findings are fixed (2026-12-21
+and 2026-12-22). Stop for the human review of the slice before starting M4. Do not start M4
+(shaped hull and roof) until the slice passes the gate in
 [roadmap.md](roadmap.md#vertical-slice-gate).
 
 The player-facing review guide is at [reviewing-the-slice.md](reviewing-the-slice.md).
@@ -126,7 +127,8 @@ The player-facing review guide is at [reviewing-the-slice.md](reviewing-the-slic
 **M0 is implemented and verified** (2026-12-21): the world runs at H = 8 (child 6, cat 4),
 the home grid is 6×4 → 14×10 with frame support caps, all part footprints are explicit,
 doors/windows are hull-edge items, town houses and trees follow the scale contract, and the
-save format moved to v13 (v14 at M2, v15 since M3). Evidence: [test/m0-grid.mjs](../../test/m0-grid.mjs),
+save format moved to v13 (v14 at M2, v15 at M3, v16 after the second M3 playtest pass).
+Evidence: [test/m0-grid.mjs](../../test/m0-grid.mjs),
 [test/m0-scale.mjs](../../test/m0-scale.mjs), and the full scenario suite.
 
 **M1 is implemented and verified** (2026-12-21): the Workshop and world HUD now use one
@@ -153,8 +155,9 @@ free tile-local positions, and every design edit in the open session is undoable
 completion is deliberately not rolled back). At M2, known-but-unowned parts kept **Make for
 locker** as the catalogue primary with the legacy Plan as a secondary; M3 replaced those
 with the project ghost actions. The save format moved to v14 at M2 (free dressing
-positions) and to v15 at M3. Evidence: [test/m2-hand.mjs](../../test/m2-hand.mjs), captures
-under `.artifacts/m2/evidence/`, and the full scenario suite.
+positions), to v15 at M3, and to v16 after the second M3 playtest pass. Evidence:
+[test/m2-hand.mjs](../../test/m2-hand.mjs), captures under `.artifacts/m2/evidence/`, and
+the full scenario suite.
 
 **M3 is implemented and verified** (2026-12-21): planning is free and one project commits it.
 `game.project` (ordered ghost items, armed, paused) replaces the old single goal; any known
@@ -170,11 +173,11 @@ construction is never undone (Build and crew builds clear the session undo histo
 completion guards hold across reload, undo/redo and offline. **Run** is a transient,
 side-effect-free diagnostic of the current design including ghosts, using the real network
 solver, with a Show power/heat/fuel action. The brief scaffold/puff/settle ceremony is
-visual-only and skippable (audio stays M6). The save format moved to v15 (the saved
-project; v14 and older are backed up and replaced, not migrated), and one rectangular
-expansion is tested with ghost-site remapping. Evidence:
-[test/m3-project.mjs](../../test/m3-project.mjs), captures under `.artifacts/m3/evidence/`,
-and the updated scenario suite.
+visual-only and skippable (audio stays M6). The save format moved to v15 at M3 and to v16
+after the second playtest pass (the saved project plus the explored map; older saves are
+backed up and replaced, not migrated), and one rectangular expansion is tested with
+ghost-site remapping. Evidence: [test/m3-project.mjs](../../test/m3-project.mjs), captures
+under `.artifacts/m3/evidence/`, and the updated scenario suite.
 
 **M3 review follow-ups (2026-12-21).** The first player review pass surfaced five issues,
 all fixed before re-review: the catalogue hover slip is now a pointer-transparent overlay
@@ -186,9 +189,64 @@ and the cat on the bunk draw above them; Roof Closed clears every canvas target 
 interior cues, with a clear "open the roof" refusal while holding a part; and hull fittings
 can be picked from their outer art via the nearest rim boundary, with the cell staying null.
 Evidence: [test/m3-review.mjs](../../test/m3-review.mjs) and captures under
-`.artifacts/m3/review/`; the full 28-scenario suite passes, including the visual-baseline,
-lighting and shadow runs. M4–M7 are pending; re-review is the next gate, and the walkthrough
-is [reviewing-the-slice.md](reviewing-the-slice.md).
+`.artifacts/m3/review/`; the full 28-scenario suite passed at that point, including the
+visual-baseline, lighting and shadow runs. M4–M7 remain pending; re-review was the next
+gate, and the walkthrough is [reviewing-the-slice.md](reviewing-the-slice.md).
+
+**M3 second playtest pass (2026-12-22).** A second player review pass surfaced nine
+findings, all fixed before re-review:
+
+- **Depth.** The house now draws after the world-body pass, so trees, rocks, webs, debris,
+  town buildings, residents and ground critters never sort over the roof; its own parts
+  still Y-sort locally, and the outside player still sorts against the house by base Y
+  (occluder fade now applies only to that player).
+- **Minimap.** Only charted country is painted (one persisted set of revealed 4-tile cells,
+  28-tile reveal radius, 4-tile reveal step, capped and pruned); unknown towns/sights stay
+  hidden until charted, while journal-known towns, visited sights, home, the vehicle and
+  the waypoint/trade-run marker draw over fog. Left-click and right-click both set a
+  waypoint (right-click prevents the browser menu), and clicks over unexplored ink still
+  drive into the unseen; the legend stays town/wish/sight while titles and the HUD help line
+  explain click/right-click and dark = uncharted.
+- **Full hold and auto-sell.** Auto-sell defaults on for every resource; Lock and the armed
+  project's protection are the deliberate hold-backs. A full hold with nothing sellable
+  shows an actionable status/notice (`Cargo full — nothing set to auto-sell`, `… all locked
+  from auto-sell`, `… reserved for the project`, `… trade runs are off`, etc.), retries every
+  4 s and logs once per episode. Trade runs never depart unsellable, cancel if the hold
+  stops being sellable, settle at the current town on arrival and do not bounce. Auto-return
+  is deliberately not auto-disabled; auto-sell, Lock, Settings, project pause/cancel/remove
+  and UI handlers wake the blocked trade, and harvesting resumes on its own once room frees.
+  Forage and Wander are the harvesting choice, with clarifying tooltips.
+- **Edge parts.** Art overhang follows the hull walls the footprint actually touches (a
+  mid-front claw juts `+x` alone; a corner claw juts on both walls), and exterior parts and
+  project ghosts follow a hull wall that moves on width/height/alcove growth. Hovering an
+  edge part or ghost over an interior cell now says `<Part> must be placed on the hull
+  edge.` (or `<Part> would hang off the deck.` / `That site is not on the deck.`), while an
+  occupied edge site keeps `There is no room for that footprint there.`.
+- **Project shopping.** **Buy missing here** now covers every costed project item while
+  docked: modules keep atomic buy-and-fit; the next frame/loco/expand/alcove item
+  atomically buys its shortfall at this town's prices and builds through the real primitive
+  (paying its own coin cost and consuming the hold, never arming the project); later rows
+  keep a disabled button explaining `Earlier project items come first — build them first,
+  or reorder this one up with ↑ before Build.`; an already-affordable row reads **Build
+  here**; failures surface in the shared card (`[data-project-buy-error]`) across Workshop,
+  HUD and Supplies.
+- **Tooltips.** `Icon` renders a native SVG `<title>` from `title`/`tooltip`;
+  `ResourceIcon`/`CoinIcon` always carry one; project progress rows, cost chips, work-order
+  rows, network chips, Run rows and the rest of the UI's informational icons explain
+  themselves, while decorative glyphs stay `aria-hidden`.
+
+The run save moved to **v16** with the `explored` map (v15 and older are backed up and
+replaced; no migration). New scenarios: [test/vehicle-depth.mjs](../../test/vehicle-depth.mjs),
+[test/edge-parts.mjs](../../test/edge-parts.mjs),
+[test/minimap-fog.mjs](../../test/minimap-fog.mjs),
+[test/trade-full.mjs](../../test/trade-full.mjs),
+[test/project-shopping.mjs](../../test/project-shopping.mjs) and
+[test/icon-tooltips.mjs](../../test/icon-tooltips.mjs); captures live under
+`.artifacts/m3/review/` (`vehicle-*`, `minimap-fog-*`), `.artifacts/m3/edge-parts/`,
+`.artifacts/m3/trade/` and `.artifacts/m3/evidence/` (`project-shopping-*`,
+`icon-tooltips-*`). The suite is now 34 scenarios; the existing scenarios were updated to
+v16. Re-review is pending (the independent full-suite verification and the human re-review);
+M4–M7 have not started.
 
 The roadmap's table is the progress tracker. When a milestone is approved, update its row and
 link the evidence (fixed captures, scenario names, or a short verification note). Do not mark

@@ -19,9 +19,12 @@ This file is the entry point. Keep it short; details live in [`docs/`](docs/).
   backed by `sim/vehicle/design.ts`).
 - `docs/` — architecture, conventions, testing, saves, gameplay, and the home rework
   (G0 approved; M0 scale foundation, M1 visual language/stage, M2 one-hand Workshop and M3
-  project/Build/Run implemented; M4–M7 pending; the first M0–M3 review pass's findings are
-  fixed and re-review is the next gate; M3 evidence `test/m3-project.mjs` plus the review
-  regression `test/m3-review.mjs`).
+  project/Build/Run implemented; M4–M7 pending; both M0–M3 review/playtest passes' findings
+  are fixed — first pass 2026-12-21, second pass 2026-12-22 — and re-review is the next
+  gate; M3 evidence `test/m3-project.mjs`, the first review regression `test/m3-review.mjs`,
+  and the second-pass scenarios `test/vehicle-depth.mjs`, `test/edge-parts.mjs`,
+  `test/minimap-fog.mjs`, `test/trade-full.mjs`, `test/project-shopping.mjs` and
+  `test/icon-tooltips.mjs`).
 
 ## Commands
 
@@ -45,7 +48,7 @@ node ../webgame-tools/bin/webgame-harness.mjs run --scenario test/firsts.mjs
 | Type-check, build, browser smoke tests | [docs/testing.md](docs/testing.md) |
 | Save shape, version, offline time | [docs/saves.md](docs/saves.md) |
 | Game systems and design rules | [docs/gameplay.md](docs/gameplay.md) |
-| Home rework status (G0 approved; M0–M3 implemented; M4–M7 pending; first review pass findings fixed, re-review pending) | [docs/home-rework/README.md](docs/home-rework/README.md) |
+| Home rework status (G0 approved; M0–M3 implemented; M4–M7 pending; both review passes' findings fixed, re-review pending) | [docs/home-rework/README.md](docs/home-rework/README.md) |
 | Reviewing the M0–M3 vertical slice (walkthrough and gate) | [docs/home-rework/reviewing-the-slice.md](docs/home-rework/reviewing-the-slice.md) |
 | Adding or editing game content | [src/content/MODDING.md](src/content/MODDING.md) |
 
@@ -53,9 +56,9 @@ node ../webgame-tools/bin/webgame-harness.mjs run --scenario test/firsts.mjs
 
 - **Current saves round-trip; old versions do not have to.** Keep the `wanderhaus-*`
   localStorage keys and the `format: "wanderhaus"` export format so the current save and
-  export files keep working. The run format is version 15. Old save versions are not a
-  compatibility target: do not spend complexity on migrations solely to keep them loading.
-  See [docs/saves.md](docs/saves.md).
+  export files keep working. The run format is version 16 (v16 adds the explored map for
+  the minimap fog). Old save versions are not a compatibility target: do not spend
+  complexity on migrations solely to keep them loading. See [docs/saves.md](docs/saves.md).
 - **The build stays self-contained.** `dist/index.html` must not load anything over the
   network: no CDNs, external fonts, images, or runtime assets. Avoid new dependencies.
 - **Idle-safe by design.** Every system must resolve while the player is away. No hard fail

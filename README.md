@@ -23,7 +23,7 @@ npm run build
 
 - **Do nothing** — the home drives, harvests, fights and trades on its own.
 - **WASD** — walk around inside; walk off the edge or press **E** to step outside.
-- **Right-click** — set a waypoint; the house parks on arrival. **Wheel** zooms; **T** toggles driving; **P** parks/resumes.
+- **Right-click** — set a waypoint on the world or the minimap (clicking the minimap does the same); the house parks on arrival. **Wheel** zooms; **T** toggles driving; **P** parks/resumes.
 - **G** workshop · **B** town/journal · **I** supplies & project · **J** memories · **L** family · **H** hide UI · **K** command palette.
 
 ## What is in here
@@ -44,7 +44,7 @@ The user-facing name is **Wanderhome**, but the localStorage keys and exported s
 - `wanderhaus-meta-v1`
 - export bundle `format: "wanderhaus"`
 
-The run format is at version 15. The keys and export format stay stable so the current save and export files keep working. Old run-save versions are not a compatibility target — pre-v15 (v14 and older) saves are backed up and replaced with a fresh starter; see [`docs/saves.md`](docs/saves.md).
+The run format is at version 16. v16 adds the persisted explored map that charts the minimap (one packed integer key per revealed 4-tile cell; see [`docs/saves.md`](docs/saves.md)). The keys and export format stay stable so the current save and export files keep working. Old run-save versions are not a compatibility target — pre-v16 (v15 and older) saves are backed up and replaced with a fresh starter; see [`docs/saves.md`](docs/saves.md).
 
 ## Tests
 
@@ -66,6 +66,15 @@ node ../webgame-tools/bin/webgame-harness.mjs run --scenario test/m3-project.mjs
 
 # M3 human-review regression (hover stability, panel density, draw order, roof gating, edge clicks)
 node ../webgame-tools/bin/webgame-harness.mjs run --scenario test/m3-review.mjs
+
+# M3 second playtest fixes: charted minimap + right-click, edge parts, full-cargo trade recovery,
+# project shopping, vehicle depth and UI icon tooltips
+node ../webgame-tools/bin/webgame-harness.mjs run --scenario test/minimap-fog.mjs
+node ../webgame-tools/bin/webgame-harness.mjs run --scenario test/edge-parts.mjs
+node ../webgame-tools/bin/webgame-harness.mjs run --scenario test/trade-full.mjs
+node ../webgame-tools/bin/webgame-harness.mjs run --scenario test/project-shopping.mjs
+node ../webgame-tools/bin/webgame-harness.mjs run --scenario test/vehicle-depth.mjs
+node ../webgame-tools/bin/webgame-harness.mjs run --scenario test/icon-tooltips.mjs
 ```
 
 The browser harness uses system Firefox over WebDriver BiDi and writes artifacts to `.artifacts/webgame/`. Build first (`npm run build`); the harness serves `dist/`.
@@ -79,7 +88,7 @@ Detailed docs live in [`docs/`](docs/):
 - [`docs/testing.md`](docs/testing.md) — build, harness, scenario tests
 - [`docs/saves.md`](docs/saves.md) — save format, version, offline time
 - [`docs/gameplay.md`](docs/gameplay.md) — systems and design rules
-- [`docs/home-rework/README.md`](docs/home-rework/README.md) — the home rework: G0 approved (2026-12-20), M0 scale foundation, M1 visual language/stage, M2 one-hand Workshop and M3 project/Build/Run implemented (2026-12-21), M4–M7 pending, and the first vertical-slice review pass under way (findings fixed; re-review pending; [review guide](docs/home-rework/reviewing-the-slice.md))
+- [`docs/home-rework/README.md`](docs/home-rework/README.md) — the home rework: G0 approved (2026-12-20), M0 scale foundation, M1 visual language/stage, M2 one-hand Workshop and M3 project/Build/Run implemented (2026-12-21), M4–M7 pending, and two M0–M3 review/playtest passes' findings fixed (first 2026-12-21, second 2026-12-22; re-review pending; [review guide](docs/home-rework/reviewing-the-slice.md))
 
 Historical notes: [`docs/performance-ui-review.md`](docs/performance-ui-review.md) and [`docs/art-biomes-scale.md`](docs/art-biomes-scale.md).
 

@@ -1,8 +1,9 @@
 # Roadmap
 
 **Status:** implementation order. G0 is approved (2026-12-20); M0, M1, M2 and M3 are
-implemented and verified (2026-12-21); M4–M7 are pending. The first human review pass of the
-M0–M3 vertical slice has begun; its findings are fixed and re-review is the next gate.
+implemented and verified (2026-12-21); M4–M7 are pending. Two human review/playtest passes
+of the M0–M3 vertical slice have had their findings fixed — first pass (2026-12-21) and
+second pass (2026-12-22) — and re-review is the next gate.
 **Use:** follow this order. A milestone ends with its exit checks; the next one does not
 start until they pass. M0–M3 are the vertical slice. M4 onward wait for a human review of
 that slice.
@@ -19,8 +20,8 @@ constraints are in [engineering.md](engineering.md).
 | M0 | Scale and tile foundation | The game is at its final scale: H = 8, 6×4/14×10 tile home, new footprints and building proportions. | Implemented (2026-12-21) — [m0-grid](../../test/m0-grid.mjs), [m0-scale](../../test/m0-scale.mjs), full scenario suite |
 | M1 | Visual language and stage | The home looks like a home and the workshop starts looking like its drawing table. | Implemented (2026-12-21) — [m1-visual](../../test/m1-visual.mjs) |
 | M2 | One hand | Building is direct, mode-free, and safely undoable. | Implemented (2026-12-21) — [m2-hand](../../test/m2-hand.mjs), captures under `.artifacts/m2/evidence/` |
-| M3 | Imagine and build | Planning is free, one project commits it, Run explains it, and the crew builds it. | Implemented (2026-12-21) — [m3-project](../../test/m3-project.mjs), captures under `.artifacts/m3/evidence/`; review follow-ups fixed ([m3-review](../../test/m3-review.mjs)) |
-| — | **Vertical-slice gate** | Human review of G0 + M0–M3 before depth work begins. | In progress — first pass findings fixed; re-review pending ([guide](reviewing-the-slice.md)) |
+| M3 | Imagine and build | Planning is free, one project commits it, Run explains it, and the crew builds it. | Implemented (2026-12-21) — [m3-project](../../test/m3-project.mjs), captures under `.artifacts/m3/evidence/`; first- and second-pass review/playtest follow-ups fixed ([m3-review](../../test/m3-review.mjs), [vehicle-depth](../../test/vehicle-depth.mjs), [edge-parts](../../test/edge-parts.mjs), [minimap-fog](../../test/minimap-fog.mjs), [trade-full](../../test/trade-full.mjs), [project-shopping](../../test/project-shopping.mjs), [icon-tooltips](../../test/icon-tooltips.mjs)); save v16 |
+| — | **Vertical-slice gate** | Human review of G0 + M0–M3 before depth work begins. | In progress — two passes' findings fixed; re-review pending ([guide](reviewing-the-slice.md)) |
 | M4 | Shape the home | Hulls grow as shaped, material, roofed homes, not rectangles. | Pending |
 | M5 | Rooms, routes, reasons | Enclosure and connections become spatial systems the player can read. | Pending |
 | M6 | Home at work and rest | The house is visibly alive, with causality and camp rituals, without needs meters. | Pending |
@@ -310,10 +311,15 @@ the slice includes one expansion and the completed, buildable 6×4 home.
   construction; built items use the normal unfit/salvage rules. The brief build ceremony
   (`game.buildFx` scaffold/puff/settle) is visual only, skippable, and never delays the
   result; audio remains M6.
-- **Town work orders.** "Buy missing here" is an atomic per-project-item quote and fit at
-  the docked town; it buys the shortfall, installs the part and satisfies that module
-  ghost. The work-order panel offers **Buy missing here** and **Add to project**; the old
-  partial-buy, plan-replacement and gather-instead flows are gone.
+- **Town work orders.** "Buy missing here" is an atomic per-project-item action at the
+  docked town. Modules quote, buy the shortfall, fit and satisfy the ghost. The second
+  playtest pass extended it to every costed project item: the next frame/loco/expand/alcove
+  item atomically buys its shortfall at this town's prices and builds through the real
+  Workshop primitive, later non-module rows are disabled with the earlier-items-first
+  reason, an already-affordable row reads **Build here**, failures show in the shared card,
+  and buying never arms the project. The work-order panel offers **Buy missing here** and
+  **Add to project**; the old partial-buy, plan-replacement and gather-instead flows are
+  gone.
 - **Run.** A transient Workshop Run panel calls `diagnoseDesign`: a silent clone
   materializes every project ghost through the real build path (growth remaps sites, tools
   and weapons are evaluated active), `computeStats` and the real network solver run, and
@@ -321,19 +327,21 @@ the slice includes one expansion and the completed, buildable 6×4 home.
   power is short.") with a Show power/heat/fuel action. Run mutates nothing, writes no
   save, spends nothing, triggers no rewards or network completion state, and is discarded
   on close. Full pins and offered ghost fixes remain M5.
-- **Save and expansion.** The run format moved from v14 to v15 with the saved project
-  (ghosts, armed, paused). Pre-v15 saves are backed up and replaced with a fresh starter
+- **Save and expansion.** The run format moved from v14 to v15 at M3 with the saved project
+  (ghosts, armed, paused), then to **v16** in the second playtest pass with the `explored`
+  map for the minimap fog. Pre-v16 saves are backed up and replaced with a fresh starter
   (D15, no migration). One expansion is proved through the existing rectangular growth
-  route, including remapping module ghost sites on width growth; the shaped hull arrives
-  in M4.
+  route, including remapping module ghost sites on width growth (and, since the second
+  pass, exterior module/ghost wall-following); the shaped hull arrives in M4.
 - **Evidence:** `test/m3-project.mjs` (shell without forbidden controls, shared project
   card in all three surfaces, catalogue actions, ghost editing/undo before Build, an
-  unaffordable ghost surviving v15 save/reload/offline and completing once, Build clearing
+  unaffordable ghost surviving save/reload/offline and completing once, Build clearing
   undo, pause/resume/cancel, Run diagnosing a power-starved Claw Arm with and without a
   ghost fix, town buy-missing, one expansion with site remap, final reload) and captures
   under `.artifacts/m3/evidence/` (`m3-ghost-in-project.png`, `m3-ghost-armed.png`,
   `m3-offline-built.png`, `m3-run-starved.png`, `m3-run-fixed.png`, `m3-expanded.png`,
-  `m3-final-home.png`). Existing scenarios were updated to the project API and v15.
+  `m3-final-home.png`). Existing scenarios were updated to the project API and v15, then
+  to v16 in the second pass.
 
 **Review follow-ups (2026-12-21).** The first player review pass surfaced five issues, all
 fixed before re-review: the catalogue hover slip is now a pointer-transparent overlay pinned
@@ -345,8 +353,30 @@ on the bunk draw above them; Roof Closed clears every canvas target and skips in
 cues, with a clear "open the roof" refusal while holding a part; and hull fittings can be
 picked from their outer art via the nearest rim boundary, with the cell staying null.
 Evidence: `test/m3-review.mjs` and captures under `.artifacts/m3/review/`; the full
-28-scenario suite is green, including visual baselines, lighting and shadows. Re-review is
-pending: M4–M7 must not start until the gate passes.
+28-scenario suite was green at that point, including visual baselines, lighting and shadows.
+Re-review was pending; M4–M7 must not start until the gate passes.
+
+**Second playtest pass (2026-12-22).** A second player review pass surfaced nine findings,
+all fixed before re-review: the house always draws after the world-body pass (its own parts
+still sort locally; the outside player still sorts against it and occluder fade applies
+only to that player); the minimap charts only explored country in a persisted v16
+`explored` set (4-tile cells, 28-tile reveal, 32k/28k cap), hides unknown towns and
+unvisited sights until charted while known places/home/vehicle/waypoint show over fog, and
+takes left/right-click waypoints including over fog; a full hold that cannot be sold shows
+an actionable status/notice, retries every 4 s and logs once, auto-sell defaults on for
+every resource, trade runs never depart unsellable and settle without bouncing, and
+auto-return is deliberately not auto-disabled; exterior edge-part art overhangs only the
+hull walls its footprint touches and parts/ghosts follow a moved wall; edge-only placement
+refusals name the hull edge; **Buy missing here** covers every costed project item with the
+earlier-items-first ordering rule and **Build here** for affordable rows; and icon tooltips
+cover the Project card, Workshop surfaces and the rest of the UI. Evidence:
+`test/vehicle-depth.mjs`, `test/edge-parts.mjs`, `test/minimap-fog.mjs`,
+`test/trade-full.mjs`, `test/project-shopping.mjs`, `test/icon-tooltips.mjs`; captures under
+`.artifacts/m3/review/` (`vehicle-*`, `minimap-fog-*`), `.artifacts/m3/edge-parts/`,
+`.artifacts/m3/trade/` and `.artifacts/m3/evidence/` (`project-shopping-*`,
+`icon-tooltips-*`). The suite is now 34 scenarios; existing scenarios assert v16. Re-review
+(including the independent full-suite verification) is pending; M4–M7 must not start until
+the gate passes.
 
 ## Vertical-slice gate
 
@@ -355,8 +385,9 @@ walkthrough is [reviewing-the-slice.md](reviewing-the-slice.md). The review cont
 6×4 starter with cockpit, bunk, crate, claw, engine, plant, one exterior item, one
 expansion, one power problem, one harvest, and day/night.
 
-The first human review pass has begun (2026-12-21); its five findings are fixed (see the M3
-review follow-ups) and re-review is pending. M4–M7 have not started.
+The first human review pass (2026-12-21) fixed five findings and the second playtest pass
+(2026-12-22) fixed nine more (see the M3 review follow-ups and second-pass section);
+re-review is pending. M4–M7 have not started.
 
 The gate passes when:
 

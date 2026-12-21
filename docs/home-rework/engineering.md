@@ -7,10 +7,11 @@ spawn-clearing world scale, the M1 visual language — tokens/icons/shared compo
 shell and roof, the night rebalance, the paper Workshop stage and the warm-ink HUD — the
 M2 one-hand Workshop (one explicit state, controller and session undo, free prop positions)
 and now the M3 project/Build/Run loop (one saved project, ghost planning, armed crew builds
-with offline completion, Run diagnostics, save v15). The later-milestone constraints below
-(hull mask, roof layer, rooms/routes, life/audio) still apply to milestones that have not
-started; the first M0–M3 human review pass has begun, its findings are fixed and re-review
-is the next gate.
+with offline completion, Run diagnostics, save v16 after the second playtest pass). The
+later-milestone constraints below (hull mask, roof layer, rooms/routes, life/audio) still
+apply to milestones that have not started. Two M0–M3 human review/playtest passes have had
+their findings fixed — first pass 2026-12-21, second pass 2026-12-22 — and re-review is the
+next gate.
 **Use:** read with the design docs. This file says how to build the rework without
 recreating the old accidental systems.
 
@@ -95,7 +96,8 @@ recreating the old accidental systems.
 - **Camera boundary.** The user chose Workshop-stage-only camera work; the world's
   parked/controlling camera is unchanged.
 - **Persistence.** No save-shape change in M1: the run format remained v13 at that point
-  (M2 moved it to v14 and M3 to v15), and no migration or content remap was added.
+  (M2 moved it to v14, M3 to v15, and the second M3 playtest pass to v16), and no migration
+  or content remap was added.
 
 ## M2 one-hand Workshop (landed 2026-12-21)
 
@@ -144,12 +146,13 @@ recreating the old accidental systems.
 - **Save.** At M2 the run format is **v14**: the only shape change is the free dressing
   layer. v13 and older saves are backed up at boot and replaced with a fresh starter; no
   migration. History, selection, overlay and hover state stay transient. (M3 moved the
-  format to v15 with the saved project.)
+  format to v15 with the saved project, and the second M3 playtest pass to v16 with the
+  explored map.)
 - **Evidence.** `test/m2-hand.mjs` (mode-free shell, ghost/receipt/site reasons,
   place/move/rotate/remove/undo/redo, failed-action neutrality, edge drag-paint and wall
-  move, free prop positions and v15 round-trip, catalogue primary actions and Wishlist,
-  home inspector/project growth, shortcuts) with captures under `.artifacts/m2/evidence/`;
-  existing scenarios updated to the new hooks and v15.
+  move, free prop positions and the current v16 save round-trip, catalogue primary actions
+  and Wishlist, home inspector/project growth, shortcuts) with captures under
+  `.artifacts/m2/evidence/`; existing scenarios updated to the new hooks (and now to v16).
 
 ## M3 project, Build and Run (landed 2026-12-21)
 
@@ -194,7 +197,8 @@ recreating the old accidental systems.
   satisfies the ghost. `WorkOrderPanel` offers **Buy missing here** and **Add to project**
   (ghost at the site, no arm, no spending); the old replacement confirmation, partial
   "buy what's here" and "gather instead" flows are gone. Old plan fields are no longer
-  persisted; there is no parallel planner or transaction.
+  persisted; there is no parallel planner or transaction. (The second playtest pass extended
+  `buyMissingHere` to every costed project item — see the second-pass section below.)
 - **Run.** `src/game/sim/vehicle/run.ts` (`diagnoseDesign`) uses `cloneForPreview`
   (silent clone, `legacyOn=false`, huge clone resources), materializes every buildable
   ghost through `updateProject` (dropping blocked ghosts so growth remapping matches real
@@ -215,20 +219,22 @@ recreating the old accidental systems.
   outline, ghost-hand preview); buildFx is drawn over the site. A transient Run panel lives
   in the Workshop. Debug probes: `workshopProbe()` adds projectArmed/projectPaused/
   projectItems/projectBlocked/buildFx/runOpen.
-- **Save.** The run format is **v15**; the only shape change is `project` replacing `goal`
-  (ghosts, armed, paused, site/rotation). v14 and older saves are backed up at boot and
-  replaced with a fresh starter (D15, no migration). `buildFx`, `buildSerial`,
-  `projectBlocked`, undo history, hand, selection, overlay, Run and hover state stay
-  transient. Export envelope and storage keys are unchanged.
+- **Save.** Initial M3 moved the run format from v14 to **v15**; the only shape change was
+  `project` replacing `goal` (ghosts, armed, paused, site/rotation). The second playtest
+  pass moved it to **v16** with the `explored` map (see the second-pass section below).
+  Pre-v16 (v15 and older) saves are backed up at boot and replaced with a fresh starter
+  (D15, no migration). `buildFx`, `buildSerial`, `projectBlocked`, undo history, hand,
+  selection, overlay, Run, hover state, the minimap bitmap/centre/repaint serial and the
+  exploration reveal throttle stay transient. Export envelope and storage keys are unchanged.
 - **Evidence.** `test/m3-project.mjs` (mode-free shell, shared project card in Workshop/
   Supplies/HUD, catalogue Add/Remove/Make-for-locker, ghost move/rotate/delete/reorder/
-  remove and undo/redo before Build, unaffordable ghost surviving v15 save/reload/offline
-  and completing exactly once, Build clearing undo, pause/resume/cancel, Run diagnosing a
+  remove and undo/redo before Build, unaffordable ghost surviving save/reload/offline and
+  completing exactly once, Build clearing undo, pause/resume/cancel, Run diagnosing a
   power-starved Claw Arm with and without a ghost fix without side effects + Show power,
   town buy-missing, one expansion with ghost-site remapping, final reload) and captures
-  under `.artifacts/m3/evidence/`; existing scenarios updated to the project API and v15.
-  The first human review pass has begun; its findings are fixed (below) and re-review is
-  the next gate.
+  under `.artifacts/m3/evidence/`; existing scenarios were updated to the project API and
+  v15 at that point, and assert v16 now. The first human review pass's findings are fixed
+  (below), the second playtest pass is recorded next, and re-review is the next gate.
 
 ### Review follow-ups (landed 2026-12-21)
 
@@ -283,6 +289,151 @@ Verification on the final build (2026-12-21): `npx tsc --noEmit` clean, `npm run
 clean, harness `check` 0 errors/0 warnings, `smoke` 9/9, and all 28 scenarios pass (including
 `visual-baselines`, `visual-lighting` and `visual-shadows`). The player walkthrough is
 [reviewing-the-slice.md](reviewing-the-slice.md).
+
+### Second playtest pass (landed 2026-12-22)
+
+The second player playtest/review pass over the M0–M3 slice found nine issues. The fixes
+landed in workstream commits (save v16, auto-sell default, vehicle depth, minimap fog, edge
+parts, full-hold trade recovery, project shopping + icon tooltips, and the trade wake/label
+follow-up). The suite is now 34 scenarios; the existing scenarios were updated to v16.
+Independent full-suite verification and the human re-review are the next gate; M4–M7 have
+not started.
+
+- **Vehicle depth.** `render/worldRender.ts` no longer puts the vehicle or the outside
+  player in the world-body Y-sort. The body pass covers nodes, town props, landmarks,
+  residents, cats and ground mobs; the house is drawn after it (shadow + `drawVehicleLocal`,
+  whose own parts still sort locally by footprint top edge/characters by base Y), so trees,
+  rocks, webs, debris, buildings, residents and critters cannot draw over the roof. The
+  outside player is drawn before the house when `!(av.y + 2 > v.y)` and after it when south
+  of the house, so they still sort against the home by base Y. `focus` (the occluder-fade
+  target) is now `null` while inside the house, so only the outside player can fade behind
+  a tall canopy/roof. Scenario: `test/vehicle-depth.mjs` (terracotta roof vs canopy green
+  pixel probes under a tall tree and over a Homeport house); captures
+  `.artifacts/m3/review/vehicle-depth-reference.png`, `vehicle-over-tree.png`,
+  `vehicle-over-house.png`. `test/visual-shadows.mjs` was updated to capture the same
+  vehicle-behind/in-front-of-house views without asserting the old Y-sort.
+- **Explored minimap (save v16).** `sim/explored.ts` is the single exploration model:
+  `EXPLORE_CELL_TILES = 4` (one minimap pixel), `EXPLORE_RADIUS_TILES = 28`,
+  `EXPLORE_STEP_TILES = 4`, `EXPLORE_MAX_CELLS = 32000` pruned to the 28,000 nearest the
+  house, and cell keys biased and packed into 42 bits (`packCell`/`unpackCell`). `reveal`
+  adds cells whose centre is within the radius and bumps `exploreRev`; `update` reveals only
+  after the house has moved 4 tiles (never while parked/circling); `ensureLoaded` reveals the
+  starting disc only when the house cell and its eight neighbours are missing on load;
+  `parseExplored` keeps only integers inside the packed range, collapses duplicates and
+  keeps the newest 32,000 entries of an over-long list; `serializeExplored` prunes before
+  writing. `Game` holds `explored: Set<number>`, `exploreRev`, transient `exploreLast`,
+  `mmRev` and `mmCenter`; `applySave` sets `explored` and bumps `exploreRev`; `save` writes
+  `explored` (v16). `render/minimap.ts` paints only charted cells as terrain (the same
+  4-tiles/px palette) and fills the rest with deep warm ink (`[28,22,16]`) plus a rim
+  (`[54,43,31]`) from a cached base, repainting only when the house drifts 24 tiles or
+  `mmRev !== exploreRev`; only charted pixels call `rawTerrain`. `Minimap.tsx` draws
+  journal-known or visited towns and visited sights over fog, always draws home, the vehicle
+  and the waypoint/trade-run marker, and shares one `setWaypointAt` handler for `onClick` and
+  `onContextMenu` (the card also prevents the browser menu); the legend is town/wish/sight
+  and the card/canvas titles say "click or right-click" and "dark = uncharted". `HUD.tsx`
+  help line: "Right-click world, or click / right-click minimap: waypoint". Debug probes:
+  `exploreProbe`, `minimapProbe`, `exploreRevealAt` in `app/exploreDebug.ts` (wired in
+  `debugHooks.ts`). Scenario: `test/minimap-fog.mjs` (fresh fog pixels, right/left-click
+  waypoint + context-menu cancel + click into the unseen, known-vs-unknown markers,
+  travel/reveal/recentre, v16 save round-trip, corrupt/over-range/missing load, 32k/28k
+  cap); captures under `.artifacts/m3/review/minimap-fog-*`.
+- **Edge parts: overhang, growth remap, refusal wording.** `layout.ts` adds pure helpers:
+  `hullContact` (touched hull walls from the actual footprint), `edgeArtOverhang` (outward
+  `reach` only along touched walls), `anchorAfterExpansion` (width/alcove keeps an exterior
+  part touching the old rear hull at `x=0` and shifts others +1; height moves a bottom-hull
+  exterior part down a row; corners follow both) and `siteShapeRefusal` (off-deck / hang-off /
+  edge-only). `vehicleRender.ts` uses `edgeArtOverhang` instead of the old cell-sign offset,
+  so a mid-front claw juts `+x` alone and a corner claw juts on both walls. `workshop.ts`
+  gains `siteRefusal` and `remapModulesForExpansion` (applied by `expand` and `expandAlcove`,
+  moving anchors, `gridRot` and `gridFrom`, leaving the new column/row empty); `project.ts`
+  uses `anchorAfterExpansion` in `shiftProjectForExpansion` for module ghosts (incl. height
+  growth, which previously returned early). `design.ts` runs shape prechecks for
+  `placeModule`/`installPart`/`movePart`/`rotatePart`, `workshop.ts` sets the same messages in
+  `placeModule`/`installPart`/`moveModule`/`rotateModule`, and `project.moduleGhostError`
+  falls back to `siteRefusal`. Copy: `<Part> must be placed on the hull edge.`,
+  `<Part> would hang off the deck.`, `That site is not on the deck.`; occupied edge sites
+  keep `There is no room for that footprint there.`. `validSiteFor` stays the boolean gate.
+  Debug probes: `edgeArtProbe()` and `edgeOverhangAt(x, y, w, h[, gridW, gridH])`. Scenario:
+  `test/edge-parts.mjs` (A overhang incl. synthetic 1×1/2×1/1×2/2×2; B width/height/alcove
+  remap for real parts, ghosts, rotation/provenance, ghosts valid and buildable; C primitive,
+  hand, selected-ghost, fitted-part and live chip refusals); captures under
+  `.artifacts/m3/edge-parts/`.
+- **Buy missing here for every costed project item.** `workOrder.ts` keeps
+  `workOrderFor`/`fitWorkOrder` for module ghosts and adds `projectBuyRefusal`,
+  `EARLIER_PROJECT_ITEMS`, `nonModuleBuildRefusal` (frame/loco/expand/alcove preconditions:
+  known blueprint, support, envelope, `canExpand`), `coinShortfallReason`, `buildNextItem`
+  (calls the real `buildFrame`/`buildLoco`/`expand`/`expandAlcove`) and `buyAndBuildNext`
+  (buys only the shortfall of `projectItemCosts` at this town's pre-purchase prices, checks
+  shortfall + item coins first, adds the bought units to the hold for one synchronous
+  primitive call so they are consumed by the build, snapshots/rolls back coins, resources,
+  town saturation/wealth/rep/state, journey and `townsVisited` if the primitive unexpectedly
+  refuses, clears `projectBlocked` on success). `buyMissingHere` writes its result to
+  `lastPlaceError`. Only index 0 is allowed for non-module items; later rows refuse with
+  `Earlier project items come first — build them first, or reorder this one up with ↑ before
+  Build.`. `ProjectCard.tsx` shows `Buy missing here` for every costed row while docked
+  (`Build here` when the next non-module item is already affordable/free), keeps a disabled
+  button with the refusal as tooltip (including a wrapper title for disabled controls),
+  shows the failure under the row via `[data-project-buy-error]` (`role="alert"`) read from
+  `game.lastPlaceError` after the synchronous action, and never arms the project. In the
+  Workshop the buy runs inside `history.commitMutation` with an undo label naming the item
+  (`Buy missing for <item>`, stripping the project verb; `Buy materials here` when there is
+  no item). Scenario:
+  `test/project-shopping.mjs` (ordering/tooltip/refusal, expand/alcove/frame/loco atomic
+  build, `Build here` free/affordable, insufficient coins in Workshop/HUD/Supplies,
+  envelope/support/unknown-blueprint blocks, unexpected-refusal rollback, card tooltips);
+  captures under `.artifacts/m3/evidence/project-shopping-*`.
+- **Icon tooltips.** `common/icons.tsx` `Icon` takes `title` (accessible name + default
+  tooltip) and optional `tooltip`; it renders `<title>{tip}</title>` and sets `role="img"`/
+  `aria-label` when either is present, otherwise stays `aria-hidden` (decorative).
+  `resourceIcons.tsx` `ResourceIcon` always emits a `<title>` (explicit `title` else the
+  resource name) while keeping the resource name as `aria-label`; `CoinIcon` always emits a
+  tooltip (default "Coins") and keeps "Coins" as its accessible name. ProjectCard progress
+  rows (resource and coin), cost chips (`cost.tsx`, including `Free`), work-order rows/coins/
+  buy buttons, catalogue port/fit/cost chips, inspector/spec-sheet network/upkeep chips and
+  Run media rows carry row-level descriptions and repeat them on their icons; the Project
+  header `target` icon is titled "Current build project" and the collapse chevron stays
+  decorative. `test/project-shopping.mjs` asserts the card tooltips in Workshop/HUD/Supplies;
+  `test/icon-tooltips.mjs` audits the primitives and the Project/Workshop surfaces, then runs
+  a 21-section visible-SVG/icon-only-control audit across the title screen, HUD (incl.
+  alert chips), Workshop sub-panels, Town Blueprints/Market/Journal, Supplies, Settings,
+  Memories, Family and command palette (incl. its `wood` search results), with targeted
+  assertions for the emoji-era glyphs and icon-only controls. Captures:
+  `.artifacts/m3/evidence/icon-tooltips-*` (`hud`, `supplies`, `spec-sheet`, `run-panel`,
+  `inspector`, `catalogue`, `work-order`).
+- **Full-hold trade recovery.** `engine.ts` defaults `autoSellRes` to `true` for every
+  resource, so Lock and armed-project protection (`planProtect`/`keep`) are the deliberate
+  bounds; `plan.holdInfo` classifies used/cap/free/full/nearFull/sellable and `reason`
+  (`auto-off`/`mixed`/`locked`/`project`/`locked+project`/`residual`). `HOLD_PHRASE`/
+  `HOLD_HINT`/`blockedLog` are the one source for status and notice copy; `holdBlock` adds
+  the blocked kinds (`unsellable`, `trade-off`, `no-town`, `cooldown`, `pending`) and
+  `TRADE_FULL_FRACTION = 0.9`, `TRADE_RETRY_SECONDS = 4`, `TRADE_ARRIVAL_CD = 10`. Blocked
+  reasons log once per episode (`noteHoldBlocked` signature), retry every 4 s, and
+  `wakeTrade` clears the cooldown/no-town state (and the auto-sell timer when docked) so UI
+  changes act next tick; `hasSellable` gates departure. `driving.ts` cancels a run that stops
+  being sellable, never departs unsellable, and never picks a new town while docked;
+  `towns.settleTradeRun` sells, clears the run, uses the short retry when still near-full
+  and unsellable, logs once and does not bounce. Auto-return setting is deliberately not
+  auto-disabled: the blocked state is recoverable and reacts to the player's auto-sell/Lock/
+  project changes; flipping the setting would hide the cause and create a dead end. UI
+  handlers wake the trade: `VehiclePanel` auto-sell/trade-run switches, `Stores` Auto-sell/
+  Trade-runs buttons and `LockControl` when a Lock is lowered, `TownMarket`/`Stores`
+  auto-sell checkboxes, `Settings` switches, and `Game.removeProjectItem`/`pauseProject`/
+  `cancelProject` wrappers. `VehiclePanel.driveStatus` replaces only the plain forage/wander
+  line with the blocked status (full) or `Foraging · cargo N% — reason` (near-full), keeps
+  Parked/Trade run/Docked/Manual states, adds a `data-hud="cargo-notice"` hint row and a
+  status tooltip, and gives Forage/Wander the harvesting tooltips; `Stores` explains the
+  blocked-hold rule. Scenario: `test/trade-full.mjs` (defaults, blocked full crystal hold,
+  one log, 4 s retry, manual-sale resume, Supplies checkbox → run/sale/resume, direct
+  `autoSellRes` recovery, arrival no-bounce, armed-project pause recovery, Lock unlock,
+  Trade-runs-off + HUD wake); captures under `.artifacts/m3/trade/`.
+
+**Second-pass evidence:** `test/vehicle-depth.mjs`, `test/edge-parts.mjs`,
+`test/minimap-fog.mjs`, `test/trade-full.mjs`, `test/project-shopping.mjs`,
+`test/icon-tooltips.mjs`; captures under `.artifacts/m3/review/` (`vehicle-*`,
+`minimap-fog-*`), `.artifacts/m3/edge-parts/`, `.artifacts/m3/trade/` and
+`.artifacts/m3/evidence/` (`project-shopping-*`, `icon-tooltips-*`). Existing scenarios were
+updated from v15 to v16 (save assertions). Independent full-suite verification and the
+human re-review are the next gate; M4–M7 have not started.
 
 ## The unit and coordinate model
 
@@ -471,14 +622,27 @@ then-current v14 save round-tripped the grid, edges, dressing, buffers, goal and
 v13 and older saves were backed up and replaced with a fresh starter — no migration step.
 The undo history, hand, selection, overlay and hover state stay transient (never saved).
 
-**Landed in M3:** the run format is **v15**. The only shape change is `project` replacing
-`goal`: `{ items, armed, paused }` with module/frame/loco/expand/alcove ghosts (module
-items carry `site` and `rot`). The current v15 save round-trips the grid, edges, dressing,
-buffers, project and provenance; `validateProject` drops malformed/unknown items on load
-(blocked sites are kept), and the derived costs are never saved. `buildFx`, `buildSerial`,
-`projectBlocked`, undo history, hand, selection, overlay, Run and hover state are transient.
-v14 and older saves are backed up and replaced with a fresh starter (D15, no migration).
-The storage keys and `format: "wanderhaus"` export envelope are unchanged.
+**Landed in M3 (2026-12-21):** the run format moved to **v15**. The only shape change was
+`project` replacing `goal`: `{ items, armed, paused }` with module/frame/loco/expand/alcove
+ghosts (module items carry `site` and `rot`). The then-current v15 save round-tripped the
+grid, edges, dressing, buffers, project and provenance; `validateProject` drops
+malformed/unknown items on load (blocked sites are kept), and the derived costs are never
+saved. `buildFx`, `buildSerial`, `projectBlocked`, undo history, hand, selection, overlay,
+Run and hover state were transient. v14 and older saves were backed up and replaced with a
+fresh starter (D15, no migration).
+
+**Landed in M3 second playtest pass (2026-12-22):** the run format moved to **v16**. The
+only shape change is `explored`: an array of packed integer keys for revealed 4-tile cells
+(see `sim/explored.ts` and [docs/saves.md](../saves.md)). `save()` writes
+`serializeExplored(g)` (capped at 32,000 and pruned to the 28,000 nearest the house when it
+overflows); `applySave()` sets `g.explored = parseExplored(s.explored)` and bumps
+`exploreRev`; the constructor calls `ensureLoaded()` and reveals the starting disc only when
+the saved map is missing or damaged around the house. A valid loaded set is authoritative
+and is not re-revealed. The v16 save round-trips the grid, edges, dressing, buffers,
+project, explored map and provenance; the minimap centre/bitmap/repaint serial and the
+exploration reveal throttle stay transient. v15 and older saves are backed up and replaced
+with a fresh starter (D15, no migration). The storage keys and `format: "wanderhaus"` export
+envelope are unchanged.
 
 Things that still need saved form when they become real:
 
@@ -503,7 +667,12 @@ relying on screenshots alone:
 - **hands:** place/move/rotate/remove for part, wall, prop; undo/redo; failed action leaves no
   history; no mode flags;
 - **project:** unaffordable ghost, Build, autopilot gather, reload, offline finish, no double
-  completion, town order sharing the same project;
+  completion, town order sharing the same project, buy missing for every costed item
+  (module buy-and-fit vs next growth/frame/loco buy-and-build, earlier-items-first ordering,
+  `Build here`, refusal/rollback);
+- **playtest regressions:** home-over-world depth, exterior overhang/growth-wall remap and
+  edge-only refusal copy, charted minimap + right/left-click waypoint + fog persistence/cap,
+  full-hold status/recovery and no-bounce trade runs, project shopping, icon tooltips;
 - **hull/roof:** L-shape, porch, roof item, material patchwork, shrink safety, pathing;
 - **rooms/routes:** room detection, doorway connectivity, comfort lens, port-to-port route,
   route refusal, throttle/pin, solver tests;
@@ -517,7 +686,7 @@ the title preview boundary to make a screenshot easier.
 
 **Landed in M0:** `test/m0-grid.mjs` (6×4 starter, 14×10 envelope and frame support caps,
 footprint audit, hull-edge door/window access and last-door guard, growth remapping, the
-current save round-trip (v13 at M0, now v15), driver exit/enter through the hull door) and `test/m0-scale.mjs`
+current save round-trip (v13 at M0, now v16), driver exit/enter through the hull door) and `test/m0-scale.mjs`
 (fixed-seed, UI-hidden captures plus in-game measurements of people/door/window/tree/house
 ranges against the approved sheet). The full scenario suite passes with re-run
 visual-baseline/lighting/shadow checks.
@@ -530,7 +699,8 @@ six-bar Details, Project card, quiet grid, staged placement/inspector/roof/net/e
 pass; auto-fit camera at 6×4, 10×6 and 14×10 via `workbenchProbe`). Existing scenarios were
 updated to the stable data hooks (`data-hud`, `data-shelf`, `data-plan`, `data-workshop-close`)
 and `workbenchPoint`; visual captures live under `.artifacts/m1/evidence/`. M1 made no save
-change: the format was still v13 at the time (M2 moved it to v14 and M3 to v15). The
+change: the format was still v13 at the time (M2 moved it to v14, M3 to v15 and the second
+M3 playtest pass to v16). The
 scenario has since been updated to the current controls (overlay selectors, roof Open, no
 Edge/Dress/tabs, Structure/Decor cards, the home inspector; the old `data-plan` hook was
 replaced by `data-project-*` in M3).
@@ -544,22 +714,31 @@ the current save round-trip, the catalogue Add/Remove-project primaries (Make fo
 details), the Wishlist view, the home inspector's project growth (a ghost freely planned,
 then Build, with undo unable to roll back built growth), and the keyboard shortcuts.
 Captures live under `.artifacts/m2/evidence/`. Existing scenarios were updated to the
-project API, current hooks and v15 (Decor category, `[data-home]`, `[data-overlay]`, free
-dressing APIs); `test/settlement-save.mjs` keeps its pre-rework v12 old-save case to prove
-the discard-and-backup policy.
+project API and current hooks (v15 at the time, now v16; Decor category, `[data-home]`,
+`[data-overlay]`, free dressing APIs); `test/settlement-save.mjs` keeps its pre-rework v12
+old-save case to prove the discard-and-backup policy.
 
 **Landed in M3:** `test/m3-project.mjs` is the acceptance scenario (see the M3 section
 above for what it covers); captures live under `.artifacts/m3/evidence/`.
 `test/m3-review.mjs` is the follow-up regression from the first player review pass (hover
 geometry and scrolled preview, panel density, character depth pixels, closed-roof gating,
-outside-rim edge hits); captures live under `.artifacts/m3/review/`. Existing
-scenarios were updated to the project API and v15: `test/m2-hand.mjs` (project growth +
-Build clears undo), `test/planner.mjs` (shared project card after a growth ghost),
-`test/workorder.mjs` (Add to project then Buy missing here), `test/home.mjs` (alcove and
-expansion via the project), `test/factory-progression.mjs` (growth ghosts and costs, Make
-for locker in details), `test/parts.mjs` (in-project marker), plus the v15 save round-trip
-assertions in `test/m0-grid.mjs`, `test/factory-network.mjs`, `test/home-physics.mjs`,
-`test/settlement-save.mjs`, and `test/journal.mjs` (Supplies title).
+outside-rim edge hits); captures live under `.artifacts/m3/review/`. Existing scenarios were
+updated to the project API and v15 at M3: `test/m2-hand.mjs` (project growth + Build clears
+undo), `test/planner.mjs` (shared project card after a growth ghost), `test/workorder.mjs`
+(Add to project then Buy missing here), `test/home.mjs` (alcove and expansion via the
+project), `test/factory-progression.mjs` (growth ghosts and costs, Make for locker in
+details), `test/parts.mjs` (in-project marker), plus the save round-trip assertions in
+`test/m0-grid.mjs`, `test/factory-network.mjs`, `test/home-physics.mjs`,
+`test/settlement-save.mjs`, and `test/journal.mjs` (Supplies title). Those save assertions
+now read v16.
+
+**Landed in M3 second playtest pass:** `test/vehicle-depth.mjs`, `test/edge-parts.mjs`,
+`test/minimap-fog.mjs`, `test/trade-full.mjs`, `test/project-shopping.mjs` and
+`test/icon-tooltips.mjs` (coverage is described in the second-pass section above); captures
+under `.artifacts/m3/review/` (`vehicle-*`, `minimap-fog-*`), `.artifacts/m3/edge-parts/`,
+`.artifacts/m3/trade/` and `.artifacts/m3/evidence/` (`project-shopping-*`,
+`icon-tooltips-*`). The suite is now 34 scenarios; independent full-suite verification and
+the human re-review are the next gate.
 
 ## Likely file touch points
 
@@ -581,7 +760,8 @@ owner should review all changes touching shared grid/scale state.
 1. Read [decisions.md](decisions.md), [scale.md](scale.md), and the relevant topic doc
    before changing anything.
 2. Work one gate/milestone at a time. G0 was a design gate, not a coding milestone — it is
-   approved (2026-12-20); M0–M2 are implemented (2026-12-21); continue in order from M3.
+   approved (2026-12-20); M0–M3 are implemented (2026-12-21) and two playtest passes'
+   findings are fixed (2026-12-22); re-review is the next gate, and M4–M7 wait for it.
 3. Do not bundle M4–M7 into the vertical-slice goal.
 4. Keep docs authoritative: if a decision changes, edit [decisions.md](decisions.md) and the
    affected docs first. Update [architecture.md](../architecture.md), [gameplay.md](../gameplay.md),

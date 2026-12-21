@@ -112,6 +112,19 @@ hard gate, and the codebase is deliberately compact.
   real Workshop primitives, and the shared `ProjectCard` is used in Workshop, Supplies and the
   HUD (do not fork the data). `plan.ts` is only the active-gated gathering/protection view;
   Run (`run.ts`) must stay a silent-clone diagnostic that never mutates the real game.
+- **Icon tooltips (M3).** Icons that carry meaning expose a native tooltip: `Icon` renders
+  an SVG `<title>` from `title`/`tooltip` (the tooltip defaults to `title`), `ResourceIcon`
+  and `CoinIcon` always carry one while keeping the resource/coin name as their accessible
+  name, and informational rows (project progress and cost chips, work orders, network chips,
+  Run rows) put the row's have/need/price meaning on both the row and its icon. Any
+  icon-only control gets an accessible name/tooltip; leave purely decorative glyphs
+  `aria-hidden` with no duplicate `<title>`. `test/icon-tooltips.mjs` audits this.
+- **Wording lives in the sim, once.** Hold/trade blockers (`plan.ts` `holdInfo`/`holdBlock`/
+  `HOLD_PHRASE`/`HOLD_HINT`), buy refusals (`workOrder.ts` `projectBuyRefusal`/
+  `EARLIER_PROJECT_ITEMS`) and site-shape refusals (`layout.ts` `siteShapeRefusal`) are
+  shared so the HUD, cards and sim never disagree; read them rather than re-typing copy.
+  World depth is likewise a render rule, not a per-entity tweak: the house draws after the
+  world-body pass and only the outside player sorts against it (`worldRender.ts`).
 - Canvas components scale by `devicePixelRatio` (capped at 2), size the backing store, and
   cancel any `requestAnimationFrame` in the effect cleanup.
 - Keep the game playable with the UI hidden (`H`) and at narrow widths; avoid fixed pixel

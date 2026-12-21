@@ -122,7 +122,7 @@ D2 replaces the coarse grid with person-sized tiles, and M0 (2026-12-21) impleme
 - a 6×4 starter is 162×108 screen px at zoom 3; a 14×10 home is 378×270 screen px.
 
 The old 3×2 starter and 7×5 maximum are gone. (Pre-rework saves are disposable: boot backs
-up pre-v15 runs and starts a fresh starter; see
+up pre-v16 runs and starts a fresh starter; see
 [the engineering guide](engineering.md).) The new starter is larger in physical space and
 has 24 floor tiles instead of 6. Part footprints are assigned from the object, not from the
 old grid:

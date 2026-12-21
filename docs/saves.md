@@ -19,7 +19,7 @@ Backup keys are written before destructive operations:
 
 | Key | Written when |
 | --- | --- |
-| `wanderhaus-save-unreadable-backup` | the run save exists but cannot be loaded at boot (unreadable JSON or a pre-v15 version) |
+| `wanderhaus-save-unreadable-backup` | the run save exists but cannot be loaded at boot (unreadable JSON or a pre-v16 version) |
 | `wanderhaus-meta-v1-backup` | the meta record cannot be parsed |
 | `wanderhaus-backup-before-import` | before a save import overwrites data |
 | `wanderhaus-backup-before-reset` | before **Reset save** erases both records |
@@ -27,32 +27,49 @@ Backup keys are written before destructive operations:
 Follow this pattern for any new destructive action: copy the old value first, never silently
 discard player data.
 
-## Run save (version 15)
+## Run save (version 16)
 
 M0 introduced v13, M1 made no save-shape change, **M2 moved the format to v14** (the
-free-position dressing layer, `{ id, cell, x, y }` instead of quarter-cell slots) and **M3
-moved it to v15**: the old single `goal` is replaced by the ordered build `project`
-(`{ items, armed, paused }`, with module items carrying `site`/`rot`). The current v15 save
-round-trips the grid, edges, dressing, media buffers, project and provenance; do not add
-fields or migrations for presentation state (undo history, hand, selection, overlay medium,
-workbench view, Run state, buildFx and projectBlocked are transient).
+free-position dressing layer, `{ id, cell, x, y }` instead of quarter-cell slots), **M3
+moved it to v15** (the old single `goal` is replaced by the ordered build `project`:
+`{ items, armed, paused }`, with module items carrying `site`/`rot`), and **the second M3
+playtest pass moved it to v16**: the save now carries the `explored` map that charts the
+minimap. The current v16 save round-trips the grid, edges, dressing, media buffers, the
+project, the explored map and provenance; do not add fields or migrations for presentation
+state (undo history, hand, selection, overlay medium, workbench view, Run state, buildFx
+and projectBlocked are transient, as are the minimap bitmap, its centre/repaint serial and
+the exploration reveal throttle).
 
 - Written by `game/sim/persistence.ts → save()` every 10 s, on tab hide/unload, and at key
   transitions (start, new game, retirement).
-- **Pre-v15 saves (v14 and older) are not migrated.** `migrateRunSave()` returns `null` for
-  any `v < 15`, so `bootGame()` falls through: it copies the raw save to
+- **Pre-v16 saves (v15 and older) are not migrated.** `migrateRunSave()` returns `null` for
+  any `v < 16`, so `bootGame()` falls through: it copies the raw save to
   `wanderhaus-save-unreadable-backup` and starts a fresh 6×4 starter home. `parseImport()`
-  rejects pre-v15 bundles with a clear older-version message. Do not reinterpret old
-  stride-7 grids, old dressing slots or old single-goal plans, and do not add old-version
-  compatibility branches. The current v15 save round-trips fully.
+  rejects pre-v16 bundles with a clear older-version message. Do not reinterpret old
+  stride-7 grids, old dressing slots, old single-goal plans or pre-fog maps, and do not add
+  old-version compatibility branches. The current v16 save round-trips fully.
 - Shape: `v`, `gen`, `seedStr`, coins/resources/`keep`, `collectCap`, `project`, `seenRes`, grid
   dimensions and cells, `gridRot`, `edgeLayer`, `roofMode`, `gridFrom`, `mediaBuffers` (stored fuel/heat per anchor), `networkSeen` (completion-flourish signatures), `dressing` (stat-free free-position props), locomotion/frame and owned ones, `known`, `locker` and
   `lockerFrom`, `pins`, `rumors`, vehicle position/HP, settings, stats, towns, `townSat`,
   `townWealth`, `townMemory`, `residentBonds`, `townPins`, `townHidden`, `townRep`,
-  `uiPrefs`, `journey`, rates, `time`, `lastSave`, `visited`, buffs, run biomes/time,
-  `residentMemory`, crew, passengers and any waiting visitor. Settlement state is carried in
-  `townWealth` (0–100 per town), `townMemory`, `residentBonds`, `movers`, `moveOffer`,
-  `departedByTown`, `movedIn` and `townRep`. `save()` is the authoritative list.
+  `uiPrefs`, `journey`, rates, `time`, `lastSave`, `visited`, `explored`, buffs, run
+  biomes/time, `residentMemory`, crew, passengers and any waiting visitor. Settlement state
+  is carried in `townWealth` (0–100 per town), `townMemory`, `residentBonds`, `movers`,
+  `moveOffer`, `departedByTown`, `movedIn` and `townRep`. `save()` is the authoritative
+  list.
+- `explored` (v16) is the minimap fog: an array of packed integer keys, one per revealed
+  4-tile cell (64 world px, matching the minimap's 4 tiles per pixel). The set is revealed
+  in a 28-tile disc around the house on a new game and again whenever the house has moved
+  4 tiles; cells outside the 42-bit packed coordinate range are simply not recorded. It is
+  capped at 32,000 cells and pruned back to the 28,000 nearest the house when it overflows,
+  so the oldest trail edges fade first and the save stays bounded (~450 kB at the cap).
+  Load is defensive (`parseExplored`): only integer keys inside the packed range are kept,
+  duplicates collapse, an over-long list keeps its newest 32,000 entries, and any other
+  shape yields an empty set. The constructor then reveals the starting disc only when the
+  house cell and its eight neighbours are missing (`ensureLoaded`), so an absent or damaged
+  map recovers; a valid loaded map is authoritative and is not re-revealed on reload. See
+  `game/sim/explored.ts` and [gameplay.md](gameplay.md#the-map-you-have-charted); the
+  round-trip, defensive load and 32k/28k cap are exercised by `test/minimap-fog.mjs`.
 - `collectCap` is a per-resource upper collection limit (`-1` = no limit). `project` is the
   one build project: ordered items (module, frame, locomotion, expand, alcove), each a
   content-id reference (`kind` + `id`, with an optional module `site` and `rot`), plus
@@ -108,11 +125,13 @@ workbench view, Run state, buildFx and projectBlocked are transient).
 2. Write it in `sim/persistence.ts → save()`.
 3. Increment `SAVE_VERSION` in `game/saveTransfer.ts` and `v` in `save()`.
 4. Decide what older versions do. Since v13 the answer is usually "nothing":
-   `migrateRunSave()` returns `null` for `v < SAVE_VERSION` (v15 keeps that policy), so
+   `migrateRunSave()` returns `null` for `v < SAVE_VERSION` (v16 keeps that policy), so
    boot backs the old save up
    and starts fresh. Only add a `v < N` step when a cheap field-default is genuinely
    worthwhile; never add content-id remaps or compatibility branches solely for old saves.
-5. Test the current save and an export/import round trip.
+5. Test the current save and an export/import round trip. v16's `explored` is the model for
+   a compact saved field: `serializeExplored` on save, `parseExplored` in `applySave`, and a
+   constructor fallback (`ensureLoaded`) when the saved field is absent or damaged.
 
 The file is allowed to break old saves. If a content id is renamed or removed and you choose
 to keep a current save, map that save's ids in `applySave()` as needed; there is no standing
@@ -184,17 +203,18 @@ Don't add code that mutates lifetime totals, sparks, or generation outside these
 `game/saveTransfer.ts` handles both. An export bundle is
 `{ format: "wanderhaus", version, exported, save, meta }`; exports are offered as base64 or
 JSON. Import accepts base64, a bundle, or a bare run save, rejects newer versions and
-pre-v15 bundles with an older-version message, applies `migrateRunSave()` (null for
-`v < 15`) and `normalizeMeta()`, and backs up the current records first. After an
+pre-v16 bundles with an older-version message, applies `migrateRunSave()` (null for
+`v < 16`) and `normalizeMeta()`, and backs up the current records first. After an
 import the caller reloads the page.
 
 ## Compatibility checklist
 
 - [ ] A current-version run save round-trips (locker, fitted parts, provenance, panels, towns,
-      reputation and journey, plus `edgeLayer` with all four hull sides included).
+      reputation and journey, the `explored` minimap map, plus `edgeLayer` with all four hull
+      sides included).
 - [ ] Export → import round-trips at the current version.
 - [ ] No `wanderhaus-*` key or `format: "wanderhaus"` rename.
-- [ ] Old run-save versions are not required to load: pre-v15 (v14 and older) saves are
+- [ ] Old run-save versions are not required to load: pre-v16 (v15 and older) saves are
       backed up to
       `wanderhaus-save-unreadable-backup` and replaced with a fresh starter; imports of them
       are rejected with a clear message. Keep any migration steps to cheap field defaults.
