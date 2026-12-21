@@ -6,8 +6,8 @@
 // (see docs/home-rework/engineering.md, decisions D6/D14).
 import type { Game } from '../../engine';
 import type { Project, ProjectItem, ProjectItemKind } from '../../core/types';
-import { Cost, FRAME, GRID_MAX_H, GRID_MAX_W, LOCO, MOD, RES_INFO, RES_LIST, Res, alcoveCost, canExpand, expandCost, frameSupport } from '../../../content/index';
-import { cellX, cellY, fpOf } from './layout';
+import { Cost, FRAME, GRID_MAX_H, GRID_MAX_W, LOCO, MOD, RES_INFO, RES_LIST, Res, alcoveCost, canExpand, expandCost, frameSupport, partSite } from '../../../content/index';
+import { anchorAfterExpansion, cellIndex, cellX, cellY, fpOf } from './layout';
 import { validSiteFor } from './workOrder';
 import * as Workshop from './workshop';
 
@@ -205,7 +205,9 @@ function moduleGhostError(g: Game, id: string, site: number, rot: number, ignore
   if (!def) return 'Unknown part.';
   if (!g.known.includes(id)) return 'That blueprint has not been found yet.';
   if (!Number.isInteger(site) || site < 0 || site >= GRID_MAX_W * GRID_MAX_H) return 'That site is not on the deck.';
-  if (!validSiteFor(g, site, id, rot)) return 'There is no room for that footprint there.';
+  if (!validSiteFor(g, site, id, rot)) {
+    return Workshop.siteRefusal(g, site, id, rot) ?? 'There is no room for that footprint there.';
+  }
   const cells = ghostFootprintCells(g, { kind: 'module', id, site, rot });
   for (let i = 0; i < g.project.items.length; i++) {
     if (i === ignoreIndex) continue;
@@ -516,13 +518,21 @@ export function satisfyProjectItem(g: Game, kind: ProjectItemKind, id: string, s
 }
 
 /**
- * Remap module ghost sites across a deck growth: a width expansion shifts every cell
- * right by one (mirroring shiftDressingForWidth); height growth keeps padded indices.
+ * Remap module ghost sites across a deck growth, mirroring fitted parts: width growth
+ * shifts ordinary ghosts right by one (mirroring shiftDressingForWidth), while an
+ * exterior ghost touching the old rear (west) hull stays at x=0 on the new rear wall;
+ * height growth keeps ordinary ghosts in place, while an exterior ghost touching the old
+ * bottom (south) hull moves down one row with the new bottom edge. Corners follow both
+ * walls. Called before gridW/gridH change, so the old hull contact is still measurable.
  */
 export function shiftProjectForExpansion(g: Game, dir: 'w' | 'h'): void {
-  if (dir !== 'w') return;
   for (const it of g.project.items) {
-    if (it.kind === 'module' && it.site !== undefined) it.site += 1;
+    if (it.kind !== 'module' || it.site === undefined) continue;
+    const def = MOD[it.id];
+    if (!def) continue;
+    const fp = fpOf(def, it.rot ?? 0);
+    const target = anchorAfterExpansion(cellX(it.site), cellY(it.site), fp, partSite(def) === 'exterior', dir, g.gridW, g.gridH);
+    it.site = cellIndex(target.x, target.y);
   }
 }
 

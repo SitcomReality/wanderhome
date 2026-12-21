@@ -19,7 +19,7 @@ import { DRESSING_DEF, EDGE, FRAME, LOCO, MOD, RES_LIST, alcoveCost, canExpand, 
 import type { EdgeSide } from '../../../content/types';
 import type { DressingPlacement, PartSource, ProjectItem } from '../../core/types';
 import type { Stats } from '../../vehicleStats';
-import type { EdgePlacement } from './layout';
+import { siteShapeRefusal, type EdgePlacement } from './layout';
 import { withoutSfx } from '../../sfx';
 import * as Workshop from './workshop';
 import * as Project from './project';
@@ -170,6 +170,10 @@ export function applyDesignAction(g: Game, action: DesignAction): DesignResult {
     case 'installPart': {
       if (!MOD[action.id]) return refuse('Unknown part.');
       if ((g.locker[action.id] ?? 0) <= 0) return refuse('That part is not in the locker.');
+      // Site-shape reasons come before the occupancy precheck, so an exterior part
+      // hovering the room says it needs the hull edge even over an occupied cell.
+      const shape = siteShapeRefusal(g, action.idx, action.id, action.rot ?? 0);
+      if (shape) return refuse(shape);
       if (anchorAt(g, action.idx) !== null) return refuse('That fitting site is already occupied.');
       if (!Workshop.installPart(g, action.idx, action.id, action.rot ?? 0)) return fromPrimitive(g, 'That part cannot go there.');
       return OK;
@@ -177,18 +181,28 @@ export function applyDesignAction(g: Game, action: DesignAction): DesignResult {
     case 'placeModule': {
       if (!MOD[action.id]) return refuse('Unknown part.');
       if (!g.known.includes(action.id)) return refuse('That blueprint has not been found yet.');
+      const shape = siteShapeRefusal(g, action.idx, action.id, action.rot ?? 0);
+      if (shape) return refuse(shape);
       if (anchorAt(g, action.idx) !== null) return refuse('That fitting site is already occupied.');
       if (!Workshop.placeModule(g, action.idx, action.id, action.rot ?? 0)) return fromPrimitive(g, 'That part cannot go there.');
       return OK;
     }
     case 'movePart': {
       if (action.from === action.to) return refuse(null);
-      if (anchorAt(g, action.from) === null) return refuse('Nothing is fitted there.');
+      const moving = partAnchorAt(g, action.from);
+      if (!moving) return refuse('Nothing is fitted there.');
+      // Shape-only here: a 1×1 swap may target another part's cell, and moveModule
+      // validates the board/overlap/access itself.
+      const shape = siteShapeRefusal(g, action.to, moving.id, action.rot ?? (g.gridRot[moving.anchor] ?? 0));
+      if (shape) return refuse(shape);
       if (!Workshop.moveModule(g, action.from, action.to, action.rot)) return fromPrimitive(g, 'That move does not fit.');
       return OK;
     }
     case 'rotatePart': {
-      if (anchorAt(g, action.idx) === null) return refuse('Nothing is fitted there.');
+      const turning = partAnchorAt(g, action.idx);
+      if (!turning) return refuse('Nothing is fitted there.');
+      const shape = siteShapeRefusal(g, turning.anchor, turning.id, action.rot);
+      if (shape) return refuse(shape);
       if (!Workshop.rotateModule(g, action.idx, action.rot)) return fromPrimitive(g, 'That rotation does not fit.');
       return OK;
     }

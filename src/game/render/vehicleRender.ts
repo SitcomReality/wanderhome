@@ -19,8 +19,10 @@ import { drawCat } from '../art/vehicle/catArt';
 import { drawDressing } from '../art/vehicle/dressingArt';
 import { SCALE, skyState } from '../art/palette';
 import { meta } from '../family/meta';
-import { EDGE, DRESSING_DEF } from '../../content/index';
+import { EDGE, DRESSING_DEF, partSite } from '../../content/index';
+import type { ModuleDef } from '../../content/index';
 import { dressingPoint } from '../sim/vehicle/dressing';
+import { cellX, cellY, edgeArtOverhang } from '../sim/vehicle/layout';
 import { angDiff } from '../core/math';
 import { C } from '../art/primitives';
 
@@ -217,7 +219,7 @@ export function drawVehicleLocal(g: Game, ctx: C, t: number, opts: { garage?: bo
     const out: { idx: number; id: string; def: { id: string; [k: string]: unknown }; x: number; y: number; rot: number; fp: { w: number; h: number } }[] = [];
     for (const e of g.st.cells.values()) {
       const d = e.def; if (!d) continue;
-      out.push({ idx: e.idx, id: d.id, def: d as any, x: 0, y: 0, rot: 0, fp: { w: 1, h: 1 } });
+      out.push({ idx: e.idx, id: d.id, def: d as any, x: cellX(e.idx), y: cellY(e.idx), rot: 0, fp: { w: 1, h: 1 } });
     }
     return out;
   })();
@@ -239,12 +241,12 @@ export function drawVehicleLocal(g: Game, ctx: C, t: number, opts: { garage?: bo
     const multi = a.fp.w > 1 || a.fp.h > 1;
     const tall = !!(a.def as any).height && (a.def as any).height >= 2;
 
-    const overhang = (a.def as any).tags?.includes('edge') ? (() => {
-      // edge tools overhang the hull outward from centre
-      const ox = p.x < 0 ? -cs * 0.3 : p.x > 0 ? cs * 0.3 : 0;
-      const oy = p.y < 0 ? -cs * 0.3 : p.y > 0 ? cs * 0.3 : 0;
-      return { x: ox, y: oy };
-    })() : { x: 0, y: 0 };
+    // Exterior parts overhang the hull outward along the wall(s) their footprint actually
+    // touches (never sideways from the cell's sign): a mid-front-edge claw juts +x alone,
+    // a corner claw juts on both walls. Shared with the edge-art probe.
+    const overhang = partSite(a.def as ModuleDef) === 'exterior'
+      ? edgeArtOverhang(a.x, a.y, a.fp, g.gridW, g.gridH, cs * 0.3)
+      : { x: 0, y: 0 };
 
     items.push({
       worldY: top.y,
