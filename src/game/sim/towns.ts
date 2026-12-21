@@ -9,7 +9,7 @@ import { hash2 } from '../world/noise';
 import { sfx } from '../sfx';
 import { TILE, Town } from '../world/world';
 import { settlementRadius } from '../world/settlement';
-import { planProtect } from './vehicle/plan';
+import { TRADE_ARRIVAL_CD, TRADE_RETRY_SECONDS, clearHoldBlock, holdBlock, holdInfo, noteHoldBlocked, planProtect } from './vehicle/plan';
 
 /** Base safe ring; larger settlements push their watch farther out. */
 export const TOWN_SAFE_RADIUS = 160;
@@ -464,6 +464,46 @@ export function makeRumor(g: Game, t: { x: number; y: number }) {
   g.addLog(`📜 Rumor: ${text}`, '#e0c8ff');
 }
 
+/**
+ * Settle a trade run that has reached its town: sell what auto-sell allows, report it, and
+ * decide what comes next. The run is cleared either way.
+ *
+ * If the hold is still near-full and nothing aboard can be sold (the rest is locked, reserved
+ * by the armed project, or not ticked for auto-sell), we enter the same blocked-hold state the
+ * autopilot uses, log the reason once and keep the retry short. Auto-return is deliberately
+ * NOT switched off: the hold is recoverable and reacts the moment the player ticks auto-sell,
+ * lowers a Lock, pauses/cancels the project or frees room — so there is no dead end and no
+ * reason to silently flip the player's setting. We also do not immediately pick another town;
+ * the retry only departs once something is actually sellable, and while still docked it
+ * settles here rather than bouncing.
+ */
+function settleTradeRun(g: Game, dock: Town) {
+  g.dockPause = 3;
+  const before = g.townMemory[dock.key]?.trades ?? 0;
+  const got = g.autoSellNow(dock);
+  const firstTrade = before === 0 && got > 0;
+  if (firstTrade) addTownRep(g, dock, 12);
+  g.tradeRun = null;
+  g.tradeRunT = 0;
+  const hold = holdInfo(g);
+  // Near-full after the sale means the rest is deliberately held back: use the short blocked
+  // retry rather than the old 90s wait, so ticking auto-sell right after arrival acts quickly.
+  g.tradeCd = hold.nearFull ? TRADE_RETRY_SECONDS : TRADE_ARRIVAL_CD;
+  if (got > 0) g.addLog(`Sold goods for ${got} 🪙.`, '#ffd166');
+  // Start a fresh blocked episode; if the hold is still near-full with nothing sellable, say
+  // why once and let the blocked state keep the status live from here on.
+  clearHoldBlock(g);
+  const block = hold.nearFull && !hold.sellable ? holdBlock(g) : null;
+  if (block) noteHoldBlocked(g, block);
+  else if (got === 0) g.addLog('Nothing left to sell here.', '#ff8a80');
+  if (firstTrade) {
+    g.popup(dock.x, dock.y - 40, `First trade at ${dock.name}!`, '#ffe8a3', true);
+    g.burst(dock.x, dock.y - 16, 20, ['#ffd166', '#ffe8a3', '#7fd1e8', '#ff6b9a'], 120, 1, 1.8, 0, 80);
+    g.addLog(`🎉 ${dock.name} strung up lanterns and bunting for your first trade. The street smells of fresh bread.`, '#ffe8a3');
+  }
+  g.autoSellT = Math.max(g.autoSellT, 0.5);
+}
+
 export function updateDock(g: Game, dt: number) {
   let dock: Town | null = null;
   for (const t of g.nearTowns) {
@@ -494,23 +534,12 @@ export function updateDock(g: Game, dt: number) {
       const pinned = g.townStock(dock).filter((id) => g.pins.includes(id) && !g.known.includes(id));
       if (pinned.length) g.addLog(`📌 ${dock.name} sells your wishlisted ${pinned.map((p) => PART[p].name).join(', ')}!`, '#7fd1e8');
       g.residentsVisit(dock);
-      if (g.tradeRun && g.tradeRun.key === dock.key) {
-        g.dockPause = 3;
-        const before = (g.townMemory[dock.key]?.trades ?? 0);
-        const got = g.autoSellNow(dock);
-        const firstTrade = before === 0 && got > 0;
-        if (firstTrade) addTownRep(g, dock, 12);
-        g.addLog(got > 0 ? `Sold goods for ${got} 🪙.` : 'Nothing here was unlocked for auto-sell…', got > 0 ? '#ffd166' : '#ff8a80');
-        if (firstTrade) {
-          g.popup(dock.x, dock.y - 40, `First trade at ${dock.name}!`, '#ffe8a3', true);
-          g.burst(dock.x, dock.y - 16, 20, ['#ffd166', '#ffe8a3', '#7fd1e8', '#ff6b9a'], 120, 1, 1.8, 0, 80);
-          g.addLog(`🎉 ${dock.name} strung up lanterns and bunting for your first trade. The street smells of fresh bread.`, '#ffe8a3');
-        }
-        g.tradeRun = null;
-        g.tradeCd = g.cargoUsed() >= g.cargoCap * 0.85 ? 90 : 10;
-      }
       g.autoSellT = 0.5;
     }
+    // A trade run settles at its destination whether the house just rolled in or was already
+    // docked when the run was queued (e.g. auto-sell or Trade runs enabled while in town:
+    // driving.ts targets the current town instead of sending the house somewhere else).
+    if (g.tradeRun && g.tradeRun.key === dock.key) settleTradeRun(g, dock);
     g.autoSellT -= dt;
     if (g.autoSellT <= 0) {
       g.autoSellT = 3;

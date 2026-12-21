@@ -4,8 +4,25 @@ import { TAU } from '../../core/constants';
 import { LOCO, RES_LIST } from '../../../content/index';
 import type { Town } from '../../world/world';
 import { REGION, TILE } from '../../world/world';
+import { TRADE_RETRY_SECONDS, setNoReachableTown } from './plan';
 
 export function hasSellable(g: Game) { return RES_LIST.some((r) => g.autoSellRes[r] && g.sellable(r) >= 1); }
+
+/**
+ * The player just enabled auto-sell, lowered a Lock or switched Trade runs back on: drop any
+ * blocked-hold/cooldown wait so the next autopilot tick acts on the new choice (and sell
+ * promptly if the house is already docked). Call this from every UI handler that can make
+ * goods sellable; the short blocked retry in driving.ts still covers direct state changes.
+ */
+export function wakeTrade(g: Game): void {
+  g.tradeCd = 0;
+  // Keep the one-time logged-reason signature: if the change leaves the hold blocked for the
+  // same reason, it should not repeat the journal line; a changed reason logs itself on the
+  // next tick, and a successful run clears the episode.
+  setNoReachableTown(g, false);
+  // If already in a town, let the periodic auto-sell look at the newly ticked goods at once.
+  if (g.docked) g.autoSellT = 0;
+}
 
 /** A point with enough elbow room around it for the house, not just one walkable pixel. */
 function openAt(g: Game, x: number, y: number) {
@@ -104,7 +121,7 @@ export function giveUp(g: Game, key: string) {
   else if (key.startsWith('town:') && g.tradeRun) {
     g.unreachable[g.tradeRun.key] = g.time;
     g.addLog(`No route to ${g.tradeRun.name} with these ${LOCO[g.loco].name.toLowerCase()}. Trying elsewhere.`, '#ff8a80');
-    g.tradeRun = null; g.tradeCd = 4;
+    g.tradeRun = null; g.tradeCd = TRADE_RETRY_SECONDS;
   } else if (key.startsWith('node:')) {
     g.nodeBlacklist.set(key.slice(5), g.time); g.forageTarget = null;
   } else if (key.startsWith('lm:')) {

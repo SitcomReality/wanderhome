@@ -2,6 +2,7 @@ import type { Game } from '../../game/engine';
 import { RES_INFO, TIER_COLOR } from '../../content/index';
 import type { Res } from '../../content/index';
 import type { Town } from '../../game/world/world';
+import { wakeTrade } from '../../game/sim/vehicle/navigation';
 import { Btn } from '../common/ui';
 import { LockControl } from './Stores';
 
@@ -56,7 +57,7 @@ export function TownMarket({ game, town, active, refresh, seenRes, dist, goTown 
                       <Btn disabled={game.coins < bp * 10 || game.cargoFree() < 10} onClick={() => { game.buy(town, r, 10); refresh(); }}>+10</Btn>
                     </span>
                   </td>
-                  <td className="text-center"><input type="checkbox" className="h-4 w-4 accent-amber-400" checked={game.autoSellRes[r]} onChange={(e) => { game.autoSellRes[r] = e.target.checked; refresh(); }} /></td>
+                  <td className="text-center"><input type="checkbox" data-autosell={r} title={`Auto-sell ${RES_INFO[r].name} when in a town`} className="h-4 w-4 accent-amber-400" checked={game.autoSellRes[r]} onChange={(e) => { const on = e.target.checked; game.autoSellRes[r] = on; if (on) wakeTrade(game); refresh(); }} /></td>
                 </tr>
               );
             })}

@@ -5,10 +5,10 @@ import { RES_INFO, TERRAIN_INFO } from '../../../content/index';
 import { hash2 } from '../../world/noise';
 import { ResNode, TILE } from '../../world/world';
 import { curious } from '../exploration';
-import { foragePriority } from './plan';
+import { TRADE_RETRY_SECONDS, clearHoldBlock, foragePriority, holdBlock, holdInfo, noteHoldBlocked, setNoReachableTown } from './plan';
 import { PARK_SECONDS, WAYPOINT_PARK_SECONDS, park, updatePark } from './rest';
 import { inTownSafeZone } from '../towns';
-import { chooseAngle, giveUp, lineClear, navSteer, pickTradeTown, resetNav } from './navigation';
+import { chooseAngle, giveUp, hasSellable, lineClear, navSteer, pickTradeTown, resetNav } from './navigation';
 import { solveNetworks } from './machines';
 
 export function livePower(g: Game, moving: boolean, dt: number) {
@@ -20,6 +20,9 @@ export function livePower(g: Game, moving: boolean, dt: number) {
 export function updateVehicle(g: Game, dt: number) {
   const v = g.v;
   updatePark(g);
+  // The trade cooldown is game time, not autopilot time: it keeps elapsing while parked,
+  // driving manually or on foot, so resuming never inherits a stale wait.
+  g.tradeCd = Math.max(0, g.tradeCd - dt);
   v.flash = Math.max(0, v.flash - dt);
   v.invulnT = Math.max(0, v.invulnT - dt);
   v.shieldT = Math.max(0, v.shieldT - dt);
@@ -50,7 +53,6 @@ export function updateVehicle(g: Game, dt: number) {
     if (g.time - g.lastInput > 25) { g.manual = false; g.addLog('You wandered off. Autopilot resumed.', '#7fd1e8'); }
   } else if (!avatarOut) {
     throttle = 1;
-    g.tradeCd = Math.max(0, g.tradeCd - dt);
     let target: { x: number; y: number; key: string } | null = null;
     if (g.waypoint) {
       target = { x: g.waypoint.x, y: g.waypoint.y, key: 'wp' };
@@ -61,12 +63,45 @@ export function updateVehicle(g: Game, dt: number) {
         throttle = 0;
       }
     } else {
-      if (g.settings.returnWhenFull && g.tradeCd <= 0 && !g.tradeRun && g.cargoUsed() >= g.cargoCap * 0.9) {
-        if (!g.hasSellable()) { g.tradeCd = 60; g.addLog('Cargo is full, but everything is locked or not set to auto-sell.', '#ffb347'); }
-        else {
-          const best = pickTradeTown(g);
-          if (best) { g.tradeRun = best; g.tradeRunT = 0; g.addLog(`Cargo nearly full. Heading to ${best.name} to trade.`, '#ffd166'); }
-          else g.tradeCd = 45;
+      const hold = holdInfo(g);
+      const sellable = hasSellable(g);
+      // A trade run only ever heads somewhere the house can actually sell something: locks,
+      // auto-sell ticks and the armed project can change while it is rolling, and a trip with
+      // nothing to sell would only repeat "nothing here was unlocked" at the far end.
+      if (g.tradeRun && !sellable) {
+        g.addLog(`Nothing left to sell at ${g.tradeRun.name}. Trade run cancelled.`, '#ffb347');
+        g.tradeRun = null;
+        g.tradeCd = Math.max(g.tradeCd, TRADE_RETRY_SECONDS);
+        resetNav(g, '');
+        clearHoldBlock(g);
+        noteHoldBlocked(g, holdBlock(g), true); // the cancellation line already explains this episode
+      }
+      // Forget a blocked episode once the hold has room again or trade runs are switched off.
+      if (!hold.nearFull || !g.settings.returnWhenFull) clearHoldBlock(g);
+      if (g.settings.returnWhenFull && !g.tradeRun && hold.nearFull && g.tradeCd <= 0) {
+        if (!sellable) {
+          // Blocked: nothing aboard can be sold. Wait a few seconds (not a minute), log the
+          // reason once per episode, and keep the status live; as soon as auto-sell, a Lock,
+          // the project or a manual sale frees something, the next tick (or the UI nudge)
+          // departs without waiting for a long cooldown.
+          setNoReachableTown(g, false);
+          noteHoldBlocked(g, holdBlock(g));
+          g.tradeCd = TRADE_RETRY_SECONDS;
+        } else {
+          // Already in a town: settle here rather than driving off to another one. updateDock
+          // handles the sale this tick when tradeRun targets the town we are already docked at.
+          const best = g.docked ?? pickTradeTown(g);
+          if (best) {
+            clearHoldBlock(g);
+            g.tradeRun = best;
+            g.tradeRunT = 0;
+            if (g.docked?.key !== best.key) g.addLog(`Cargo nearly full. Heading to ${best.name} to trade.`, '#ffd166');
+          } else {
+            // No reachable town: retry quietly instead of departing or spamming the journal.
+            setNoReachableTown(g, true);
+            noteHoldBlocked(g, holdBlock(g));
+            g.tradeCd = TRADE_RETRY_SECONDS;
+          }
         }
       }
       if (g.tradeRun) {

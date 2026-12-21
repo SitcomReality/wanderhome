@@ -3,13 +3,23 @@ import type { Game } from '../../game/engine';
 import { fmtNum } from '../../game/engine';
 import { RES_LIST, RES_INFO, Res, TIER_COLOR } from '../../content/index';
 import { projectInputs, projectNeeds } from '../../game/sim/vehicle/project';
+import { wakeTrade } from '../../game/sim/vehicle/navigation';
 import { ProjectCard, type ProjectCardActions } from '../workshop/ProjectCard';
 import { Modal, Bar } from '../common/ui';
 
 /** The lower bound: keep this much of a resource back from auto-sell. */
 export function LockControl({ game, r, onChange }: { game: Game; r: Res; onChange?: () => void }) {
   const [, force] = useState(0);
-  const set = (n: number) => { game.keep[r] = Math.max(0, Math.round(n)); force((x) => x + 1); onChange?.(); };
+  const set = (n: number) => {
+    const next = Math.max(0, Math.round(n));
+    const lowered = next < game.keep[r];
+    game.keep[r] = next;
+    // Lowering a Lock can make held goods sellable: wake the trade wait so a full hold sets
+    // out on the next tick instead of sitting out the short blocked retry.
+    if (lowered) wakeTrade(game);
+    force((x) => x + 1);
+    onChange?.();
+  };
   const v = game.keep[r];
   return (
     <span className="inline-flex items-center gap-0.5">
@@ -63,9 +73,9 @@ export function Stores({ game, onClose }: { game: Game; onClose: () => void }) {
   // The Supplies modal shows the same shared project card as the Workshop and the HUD.
   const storesActions: ProjectCardActions = {
     arm: () => { game.armProject(); refresh(); },
-    pause: () => { game.pauseProject(); refresh(); },
+    pause: () => { game.pauseProject(); wakeTrade(game); refresh(); },
     resume: () => { game.resumeProject(); refresh(); },
-    cancel: () => { game.cancelProject(); refresh(); },
+    cancel: () => { game.cancelProject(); wakeTrade(game); refresh(); },
     removeItem: (index: number) => { game.removeProjectItem(index); refresh(); },
     reorderItem: (index: number, to: number) => { game.reorderProjectItem(index, to); refresh(); },
     buyMissing: (index: number) => { game.buyMissingHere(index); refresh(); },
@@ -76,10 +86,10 @@ export function Stores({ game, onClose }: { game: Game; onClose: () => void }) {
       <div className="mb-3 flex flex-wrap items-center gap-3 text-xs text-stone-400">
         <span className="font-bold text-stone-200">Cargo {Math.floor(used)}/{game.cargoCap}</span>
         <div className="w-40"><Bar value={used} max={game.cargoCap} color="#7fd1e8" /></div>
-        <span className="max-w-xl"><b className="text-amber-200">🔒 Lock</b> is never auto-sold. <b className="text-sky-200">⏳ Collect up to</b> stops gathering at a limit. The project reserves cargo room and sends the house after a specific build.</span>
+        <span className="max-w-xl"><b className="text-amber-200">🔒 Lock</b> is never auto-sold. <b className="text-sky-200">⏳ Collect up to</b> stops gathering at a limit. The project reserves cargo room and sends the house after a specific build. A full hold pauses gathering while nothing is sellable — unlock, tick Auto-sell or turn on Trade runs to make room.</span>
         <span className="ml-auto flex gap-1">
-          <button className={`rounded-lg border px-2 py-1 font-bold ${game.settings.autoSell ? 'border-emerald-300/50 bg-emerald-400/15 text-emerald-200' : 'border-white/10 text-stone-400'}`} onClick={() => { game.settings.autoSell = !game.settings.autoSell; refresh(); }}>💰 Auto-sell {game.settings.autoSell ? 'ON' : 'OFF'}</button>
-          <button className={`rounded-lg border px-2 py-1 font-bold ${game.settings.returnWhenFull ? 'border-emerald-300/50 bg-emerald-400/15 text-emerald-200' : 'border-white/10 text-stone-400'}`} onClick={() => { game.settings.returnWhenFull = !game.settings.returnWhenFull; refresh(); }}>🛒 Trade runs {game.settings.returnWhenFull ? 'ON' : 'OFF'}</button>
+          <button className={`rounded-lg border px-2 py-1 font-bold ${game.settings.autoSell ? 'border-emerald-300/50 bg-emerald-400/15 text-emerald-200' : 'border-white/10 text-stone-400'}`} onClick={() => { game.settings.autoSell = !game.settings.autoSell; if (game.settings.autoSell) wakeTrade(game); refresh(); }}>💰 Auto-sell {game.settings.autoSell ? 'ON' : 'OFF'}</button>
+          <button className={`rounded-lg border px-2 py-1 font-bold ${game.settings.returnWhenFull ? 'border-emerald-300/50 bg-emerald-400/15 text-emerald-200' : 'border-white/10 text-stone-400'}`} onClick={() => { game.settings.returnWhenFull = !game.settings.returnWhenFull; if (game.settings.returnWhenFull) wakeTrade(game); refresh(); }}>🛒 Trade runs {game.settings.returnWhenFull ? 'ON' : 'OFF'}</button>
         </span>
       </div>
 
@@ -122,7 +132,7 @@ export function Stores({ game, onClose }: { game: Game; onClose: () => void }) {
                       </span>
                     ) : <span className="text-stone-600">—</span>}
                   </td>
-                  <td className="text-center"><input type="checkbox" className="h-4 w-4 accent-amber-400" checked={game.autoSellRes[r]} onChange={(e) => { game.autoSellRes[r] = e.target.checked; refresh(); }} /></td>
+                  <td className="text-center"><input type="checkbox" data-autosell={r} title={`Auto-sell ${info.name} when in a town`} className="h-4 w-4 accent-amber-400" checked={game.autoSellRes[r]} onChange={(e) => { const on = e.target.checked; game.autoSellRes[r] = on; if (on) wakeTrade(game); refresh(); }} /></td>
                   <td className="tabular-nums text-stone-400">{game.autoSellRes[r] ? game.sellable(r) : '—'}</td>
                   {game.docked && <td className="tabular-nums text-stone-200">{game.townPrice(game.docked, r).toFixed(1)}</td>}
                   <td className="text-[11px] text-stone-400">

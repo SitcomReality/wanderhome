@@ -5,6 +5,8 @@ import type { Game, DriveMode } from '../../game/engine';
 import { BuffDef, RES_INFO, TERRAIN_INFO, describeBuff, locoSpeed } from '../../content/index';
 import { fmtNum } from '../../game/engine';
 import { TILE } from '../../game/world/world';
+import { holdView, type HoldBlock, type HoldView } from '../../game/sim/vehicle/plan';
+import { wakeTrade } from '../../game/sim/vehicle/navigation';
 import { Button, Card, ProgressBar, Switch } from '../common/ui-kit';
 import { Icon, type IconName } from '../common/icons';
 
@@ -13,10 +15,17 @@ function parkClock(game: Game) {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 }
 
-/** One-line description of what the house is up to right now (plain words; the icon carries the state). */
-export function driveStatus(game: Game) {
+/**
+ * One-line description of what the house is up to right now (plain words; the icon carries
+ * the state). Normal states keep their own wording (Parked, Trade run, Docked, Manual, …);
+ * only the plain forage/wander autopilot substitutes the blocked-hold line, because a full
+ * hold that cannot be sold is not "Foraging" any more.
+ */
+export function driveStatus(game: Game, view: HoldView = holdView(game)) {
   const v = game.v;
+  const { info: hold, block } = view;
   let status = '';
+  let blockedStatus = false;
   if (v.disabledT > 0) status = `Repairing… ${Math.ceil(v.disabledT)}s`;
   else if (game.parked) {
     status = `Parked${game.docked ? ` in ${game.docked.name}` : ''} · ${parkClock(game)} left`;
@@ -27,12 +36,20 @@ export function driveStatus(game: Game) {
   else if (game.waypoint) status = `To waypoint (${Math.round(Math.hypot(game.waypoint.x - v.x, game.waypoint.y - v.y) / TILE)}t)${game.nav.follow ? ' · finding a way around…' : ''}`;
   else if (game.tradeRun) status = `Trade run → ${game.tradeRun.name}${game.nav.follow ? ' · detouring…' : ''}`;
   else if (game.docked) status = `Passing through ${game.docked.name}${game.inTownSafeZone() ? ' · town watch' : ''}`;
-  else status = { forage: 'Foraging', wander: 'Wandering', heading: 'Holding heading' }[game.mode];
-  if (game.cargoFree() <= 0) status += ' · FULL';
+  else {
+    const label = { forage: 'Foraging', wander: 'Wandering', heading: 'Holding heading' }[game.mode];
+    if (block && game.mode !== 'heading') {
+      // Full: the blocked line replaces "Foraging · FULL" and says why. Nearly full: keep
+      // the activity up front so the player knows the house is still gathering the last slots.
+      if (block.full) { status = block.status; blockedStatus = true; }
+      else status = `${label} · cargo ${block.pct}% — ${block.phrase}`;
+    } else status = label;
+  }
+  if (hold.full && !blockedStatus) status += ' · FULL';
   return status;
 }
 
-function statusIcon(game: Game): IconName {
+function statusIcon(game: Game, block: HoldBlock | null): IconName {
   const v = game.v;
   if (v.disabledT > 0) return 'repair';
   if (game.parked) return 'pause';
@@ -40,6 +57,7 @@ function statusIcon(game: Game): IconName {
   if (game.manual) return 'drive';
   if (game.waypoint || game.mode === 'heading') return 'compass';
   if (game.tradeRun || game.docked) return 'town';
+  if (block) return 'cargo';
   if (game.mode === 'forage') return 'forage';
   return 'wander';
 }
@@ -51,7 +69,9 @@ export function VehiclePanel({ game }: { game: Game }) {
   const v = game.v;
   const hasSail = game.hasModule('sail');
   const dry = [...new Set(game.weapons.filter((w) => w.dry).map((w) => (w.def.weapon!.ammo ? RES_INFO[w.def.weapon!.ammo.res].name : '')))].filter(Boolean);
-  const status = driveStatus(game);
+  const hold = holdView(game);
+  const block = hold.block;
+  const status = driveStatus(game, hold);
   const setMode = (m: DriveMode, ang?: number) => {
     game.mode = m; game.manual = false; game.waypoint = null;
     game.parked = false; game.parkUntil = 0;
@@ -101,10 +121,16 @@ export function VehiclePanel({ game }: { game: Game }) {
           <Icon name="firepower" size={12} /> Out of ammo: {dry.join(', ')}
         </div>
       )}
-      <div className="mt-1.5 flex items-center gap-1.5 truncate rounded-[var(--radius-md)] border border-[color:var(--line)] bg-[var(--bg-2)] px-2 py-1 text-[length:var(--type-xs)] font-bold text-[color:var(--fg)]">
-        <Icon name={statusIcon(game)} size={13} className="shrink-0 text-[color:var(--accent)]" />
-        <span className="truncate">{status}</span>
+      <div data-hud="status" title={block?.hint ?? status} className="mt-1.5 flex items-start gap-1.5 rounded-[var(--radius-md)] border border-[color:var(--line)] bg-[var(--bg-2)] px-2 py-1 text-[length:var(--type-xs)] font-bold leading-snug text-[color:var(--fg)]">
+        <Icon name={statusIcon(game, block)} size={13} className="mt-[1px] shrink-0 text-[color:var(--accent)]" />
+        <span className="min-w-0 break-words">{status}</span>
       </div>
+      {block?.hint && (
+        <div data-hud="cargo-notice" title={block.hint} className="mt-1 flex items-start gap-1 rounded-[var(--radius-sm)] border border-[color:color-mix(in_srgb,var(--warn)_45%,transparent)] bg-[color:color-mix(in_srgb,var(--warn)_12%,transparent)] px-1.5 py-0.5 text-[length:var(--type-xs)] leading-snug text-[color:var(--warn)]">
+          <Icon name="cargo" size={12} className="mt-[1px] shrink-0" />
+          <span>{block.hint}</span>
+        </div>
+      )}
       {game.crew && (
         <div className="mt-1 inline-flex items-center gap-1 truncate text-[length:var(--type-xs)] text-[color:var(--cold)]">
           <Icon name="board" size={12} /> {game.crew.name} the {game.crew.role} is riding along ({Math.ceil((game.crew.until - game.time) / 60)}m)
@@ -120,10 +146,10 @@ export function VehiclePanel({ game }: { game: Game }) {
         </div>
       )}
       <div className="mt-2 flex flex-wrap items-center gap-1">
-        <Button size="sm" variant={modeBtn(!game.manual && game.mode === 'forage')} active={!game.manual && game.mode === 'forage'} data-hud="forage" onClick={() => setMode('forage')} title="Seek out resources">
+        <Button size="sm" variant={modeBtn(!game.manual && game.mode === 'forage')} active={!game.manual && game.mode === 'forage'} data-hud="forage" onClick={() => setMode('forage')} title="Forage: harvest nodes and gather resources">
           <Icon name="forage" size={14} /> Forage
         </Button>
-        <Button size="sm" variant={modeBtn(!game.manual && game.mode === 'wander')} active={!game.manual && game.mode === 'wander'} data-hud="wander" onClick={() => setMode('wander')} title="Meander aimlessly">
+        <Button size="sm" variant={modeBtn(!game.manual && game.mode === 'wander')} active={!game.manual && game.mode === 'wander'} data-hud="wander" onClick={() => setMode('wander')} title="Wander: no harvesting — just drive around">
           <Icon name="wander" size={14} /> Wander
         </Button>
         <span className="ml-1 inline-flex gap-0.5" title="Hold a compass heading, great for long trips">
@@ -138,15 +164,15 @@ export function VehiclePanel({ game }: { game: Game }) {
         <Switch
           checked={game.settings.autoSell}
           data-hud="auto-sell"
-          onChange={(next) => { game.settings.autoSell = next; force((n) => n + 1); }}
+          onChange={(next) => { game.settings.autoSell = next; if (next) wakeTrade(game); force((n) => n + 1); }}
           title="Sell unlocked goods automatically when in a town"
           label={<span className="inline-flex items-center gap-1"><Icon name="coin" size={12} /> Auto-sell</span>}
         />
         <Switch
           checked={game.settings.returnWhenFull}
           data-hud="trade-runs"
-          onChange={(next) => { game.settings.returnWhenFull = next; force((n) => n + 1); }}
-          title="Drive to the nearest reachable town when cargo is ~90% full"
+          onChange={(next) => { game.settings.returnWhenFull = next; if (next) wakeTrade(game); force((n) => n + 1); }}
+          title="Drive to a town when cargo is ~90% full and something can be auto-sold"
           label={<span className="inline-flex items-center gap-1"><Icon name="shop" size={12} /> Trade runs</span>}
         />
       </div>
