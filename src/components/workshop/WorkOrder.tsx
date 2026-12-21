@@ -27,8 +27,9 @@ export interface WorkOrderPanelProps {
   refresh: () => void;
   /** Called when a fit commits and the fit UI should close. */
   onAction: () => void;
-  /** Optional Workshop controller: when present, fits go through it so the shell keeps the
-   *  edit undoable and shares its failure state. The town panel passes none. */
+  /** Optional Workshop controller: when present, fits go through it so the shell shares its
+   *  failure state and clears its undo stack after a successful fit (D7: completed
+   *  construction is not undoable). The town panel passes none. */
   controller?: WorkshopController;
 }
 

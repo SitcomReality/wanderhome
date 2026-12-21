@@ -269,6 +269,24 @@ export default async function ({ page, assert, screenshot, log }) {
     assert.ok(/Chassis expanded to 7×4/.test(after.logTex), 'the real Workshop expansion primitive ran and logged (' + after.logTex.split('\n').slice(-2).join(' | ') + ')');
     log(`2. growth atomic: w ${plan.before.w}->${after.w}, coins ${plan.before.coins}->${after.coins} (spent ${plan.total} = ${plan.itemCoins} build + ${plan.buyCost} materials), bought ${plan.qty} units`);
     await screenshot(evidence('project-shopping-growth-built.png'));
+    // D7: a completed buy-and-build is construction, not an undoable design edit. Undo/Ctrl+Z
+    // must not shrink the deck, refund the purchase or resurrect the ghost; buying + undoing
+    // must also not leave the town's rep/trade side effects behind (a free prosperity pump).
+    const undoAfterBuy = await sim(`(() => {
+      const g = window.__wanderhaus;
+      const root = document.querySelector('[data-workshop-root]');
+      const before = { w: g.gridW, coins: g.coins, items: g.project.items.length, canUndo: root?.getAttribute('data-can-undo'), depth: root?.getAttribute('data-history-depth'), rep: g.townRep.home ?? 0, trades: g.townMemory.home?.trades ?? 0 };
+      root?.querySelector('[data-undo]')?.click();
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', ctrlKey: true, bubbles: true, cancelable: true }));
+      return { before, after: { w: g.gridW, coins: g.coins, items: g.project.items.length, rep: g.townRep.home ?? 0, trades: g.townMemory.home?.trades ?? 0 } };
+    })()`);
+    assert.equal(undoAfterBuy.before.canUndo, 'false', 'a completed buy-and-build is not undoable (data-can-undo false)');
+    assert.equal(undoAfterBuy.before.depth, '0', 'a completed buy-and-build leaves no undo history entry');
+    assert.equal(undoAfterBuy.after.w, undoAfterBuy.before.w, 'Undo/Ctrl+Z cannot shrink a bought-and-built expansion');
+    assert.equal(undoAfterBuy.after.coins, undoAfterBuy.before.coins, 'Undo/Ctrl+Z cannot refund a completed purchase');
+    assert.equal(undoAfterBuy.after.items, 0, 'Undo/Ctrl+Z cannot resurrect the bought ghost');
+    assert.equal(undoAfterBuy.after.rep, undoAfterBuy.before.rep, 'Undo/Ctrl+Z leaves the town reputation as it was');
+    assert.equal(undoAfterBuy.after.trades, undoAfterBuy.before.trades, 'Undo/Ctrl+Z leaves the town trade count as it was');
     // The expansion grew the deck to 7×4; rebuild the 6×4 starter so the later rows start
     // from the same prices (the chosen costs are deck-dependent by design).
     const starter = await resetStarterDeck();

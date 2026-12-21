@@ -19,7 +19,6 @@ import {
   type DesignAction, type DesignSnapshot,
 } from '../../game/sim/vehicle/design';
 import { dressingOffsetPoint, snapDressingPos } from '../../game/sim/vehicle/dressing';
-import { projectLabel } from '../../game/sim/vehicle/project';
 import { diagnoseDesign, type RunReport } from '../../game/sim/vehicle/run';
 import type { Stats } from '../../game/vehicleStats';
 import { useDesignHistory } from './useDesignHistory';
@@ -749,23 +748,23 @@ function WorkshopComponent({ game, onClose, preselectPart }: { game: Game; onClo
     return ok;
   };
   const buyProjectMissing = (index: number): { ok: boolean; reason?: string } => {
-    const item = game.project.items[index];
     const before = game.project.items.length;
     let result: { ok: boolean; reason?: string } = { ok: false, reason: 'That part cannot be bought here.' };
+    // The wrapper only guards against a thrown primitive (restoring the before-state); a
+    // successful buy is completed construction, so its history entry is cleared below.
     history.commitMutation(() => {
       result = game.buyMissingHere(index);
       if (!result.ok) game.lastPlaceError = result.reason ?? 'Buy refused.';
       return result.ok;
-    }, (() => {
-      // One undo label for every item kind: modules buy-and-fit, the next growth/frame/loco
-      // item buys its shortfall and builds. projectLabel is "Build X" / "Fit X" / "Rebuild
-      // as X" / "Build a rear alcove"; strip the verb so the label reads "Buy missing for X".
-      if (!item) return 'Buy materials here';
-      const label = projectLabel(game, item);
-      return `Buy missing for ${label.startsWith('Build a ') ? label.slice(8) : label.replace(/^(Build|Fit|Rebuild as) /, '')}`;
-    })());
+    }, 'Buy missing here');
     refresh();
     if (result.ok) {
+      // D7: undo covers design, not completed construction. A successful buy commits a
+      // deck expansion, a frame/locomotion or a fitted module through the real primitive.
+      // Clear the session stack so undo/Ctrl+Z cannot shrink the built home, un-fit the
+      // bought part, refund the coins and hold, or leave the town's reputation, wealth,
+      // trades and price saturation behind (a half-undo that also pumps town prosperity).
+      history.clear();
       setFailure(null);
       // The fit satisfied its ghost; keep the selection honest when items shifted.
       const removed = before - game.project.items.length;
@@ -791,6 +790,10 @@ function WorkshopComponent({ game, onClose, preselectPart }: { game: Game; onClo
       return r.ok;
     }, `Fit ${MOD[order.part]?.name ?? 'part'}`);
     if (result.ok) {
+      // A fitted work order is completed construction too (D7): clear the session stack so
+      // undo cannot un-fit the bought part and refund the purchase while the town keeps the
+      // sale, its reputation and its price saturation.
+      history.clear();
       setHandState({ kind: 'empty' });
       setSelectionState(null);
       setFailure(null);

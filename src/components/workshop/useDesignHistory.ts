@@ -48,7 +48,9 @@ export interface DesignHistory {
   cancelGroup(before: DesignSnapshot): void;
   /** Commit an arbitrary mutation (e.g. a town work-order fit or a "buy missing here")
    *  as one entry when it changed the design; a refusal result simply changes nothing
-   *  and pushes nothing. */
+   *  and pushes nothing. Construction purchases (buy-missing builds and work-order fits)
+   *  call `clear()` right after success, so their entry never survives as an undo step —
+   *  the wrapper here is their restore-on-throw guard. */
   commitMutation<T>(fn: () => T, label: string): { ok: true; value: T };
   /** Drop the whole history (Build, Cancel, and any completed crew build): past and
    *  future are reset so undo can never roll back committed construction. */
