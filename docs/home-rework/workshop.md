@@ -8,6 +8,9 @@ and crew builds through the normal simulation and offline path, the shared Proje
 Workshop/Supplies/HUD, per-item town "buy missing here", and the side-effect-free Run
 diagnostic. Structure fittings and decor remain immediate (user scope decision); routes
 and the Space/Comfort overlays are M5, and full pin/offered-fix diagnostics are M5 too.
+The first review pass's fixes are in: hover is a moving-free overlay, Roof Closed is inert,
+the right panel is denser, characters draw over the furniture they occupy, and hull fitting
+art can be clicked from outside the deck.
 Implementation state and invariants are in [engineering.md](engineering.md).
 **Use:** this is the behaviour of the building mode. Visual tokens and art direction are in
 [visual-language.md](visual-language.md).
@@ -42,9 +45,13 @@ These are independent.
 | **Overlay** | None / Power / Heat / Fuel / Space / Comfort | Across-the-house information |
 | **Hand** | Nothing / an object / a connection endpoint | What the pointer will do |
 
-The three may be combined freely: the player can work in cutaway while a fuel overlay is
-visible and a wall is in hand. The overlay is not a tool, and the hand is not a mode the
-player has to remember to turn off.
+The overlay and hand may be combined freely: the player can work in cutaway while a fuel
+overlay is visible and a wall is in hand. The overlay is not a tool, and the hand is not a
+mode the player has to remember to turn off. Roof Closed is different: it is a resting
+view, not a work surface. The roof seals the home, so the inside grid, parts, ghosts,
+overlays and selection cues are not drawn on top of it and cannot be clicked through it;
+the roof toggle stays available. Clicking the roof while holding something says **Open the
+roof to work inside.** and keeps the hand and any selection intact.
 
 **Remove** Edge, Dress, and Plan as states. Structure, machines, and decor are catalogue
 categories. Walls, props, and machines are all “something you pick up”. A connection is a
@@ -58,7 +65,9 @@ One grammar covers everything:
 1. Choose something in the catalogue. A full-size ghost follows the cursor.
 2. Compatible targets illuminate for that kind of object: floor tiles, wall edges, roof
    tiles, prop positions, or ports. Everything else stays quiet.
-3. Click to place. If a thing is already placed, clicking it selects or lifts it.
+3. Click to place. If a thing is already placed, clicking it selects or lifts it. Hull
+   fittings are drawn on and past the hull rim and can be picked from their outer art; the
+   cursor does not need to be inside the tile or even inside the deck for a door or window.
 4. `R` rotates a part by a quarter turn. Walls, doors, railings, and routes derive their
    direction from the edge or endpoints they attach to.
 5. Drag to paint a run of walls, railings, or a cluster of props. A drag starts at a valid
@@ -121,8 +130,13 @@ holds pinned blueprints and seen designs; it is a catalogue filter/lens, not a s
 planning flow.
 
 The catalogue is a dense, scannable grid of icons and short rows, not a wall of prose cards.
-Hovering an item shows its stats, ports, cost, and one useful teaching line such as “Pairs
-with: Smelter — heat duct”. Details open on demand.
+Hovering an item shows a compact preview — traits, a grouped port gist, cost, and one useful
+teaching line such as “Pairs with: Smelter — heat duct” — in a floating strip pinned to the
+top of the right panel, beside the scrolling catalogue. The strip never moves the cards, so
+the grid stays under the eye, and it stays readable when the catalogue is scrolled down to
+the last cards. Details open on demand and carry the full per-port chips. The empty Workshop
+project is a single compact row, and the filter rows are tight so the first designs start
+above the fold.
 
 ### Blueprint, owned, and project
 

@@ -24,7 +24,7 @@ npm run build
 - **Do nothing** — the home drives, harvests, fights and trades on its own.
 - **WASD** — walk around inside; walk off the edge or press **E** to step outside.
 - **Right-click** — set a waypoint; the house parks on arrival. **Wheel** zooms; **T** toggles driving; **P** parks/resumes.
-- **G** workshop · **B** town/journal · **I** supplies & plans · **J** memories · **L** family · **H** hide UI · **K** command palette.
+- **G** workshop · **B** town/journal · **I** supplies & project · **J** memories · **L** family · **H** hide UI · **K** command palette.
 
 ## What is in here
 
@@ -63,6 +63,9 @@ node ../webgame-tools/bin/webgame-harness.mjs run --scenario test/m2-hand.mjs
 
 # M3 project/Build/Run acceptance (ghosts, offline build, Run, buy missing, expansion)
 node ../webgame-tools/bin/webgame-harness.mjs run --scenario test/m3-project.mjs
+
+# M3 human-review regression (hover stability, panel density, draw order, roof gating, edge clicks)
+node ../webgame-tools/bin/webgame-harness.mjs run --scenario test/m3-review.mjs
 ```
 
 The browser harness uses system Firefox over WebDriver BiDi and writes artifacts to `.artifacts/webgame/`. Build first (`npm run build`); the harness serves `dist/`.
@@ -76,7 +79,7 @@ Detailed docs live in [`docs/`](docs/):
 - [`docs/testing.md`](docs/testing.md) — build, harness, scenario tests
 - [`docs/saves.md`](docs/saves.md) — save format, version, offline time
 - [`docs/gameplay.md`](docs/gameplay.md) — systems and design rules
-- [`docs/home-rework/README.md`](docs/home-rework/README.md) — the home rework: G0 approved (2026-12-20), M0 scale foundation, M1 visual language/stage, M2 one-hand Workshop and M3 project/Build/Run implemented (2026-12-21), M4–M7 pending and the vertical-slice review ahead
+- [`docs/home-rework/README.md`](docs/home-rework/README.md) — the home rework: G0 approved (2026-12-20), M0 scale foundation, M1 visual language/stage, M2 one-hand Workshop and M3 project/Build/Run implemented (2026-12-21), M4–M7 pending, and the first vertical-slice review pass under way (findings fixed; re-review pending; [review guide](docs/home-rework/reviewing-the-slice.md))
 
 Historical notes: [`docs/performance-ui-review.md`](docs/performance-ui-review.md) and [`docs/art-biomes-scale.md`](docs/art-biomes-scale.md).
 

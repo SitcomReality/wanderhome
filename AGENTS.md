@@ -19,8 +19,9 @@ This file is the entry point. Keep it short; details live in [`docs/`](docs/).
   backed by `sim/vehicle/design.ts`).
 - `docs/` — architecture, conventions, testing, saves, gameplay, and the home rework
   (G0 approved; M0 scale foundation, M1 visual language/stage, M2 one-hand Workshop and M3
-  project/Build/Run implemented; M4–M7 pending and the M0–M3 human review ahead; M3 evidence
-  `test/m3-project.mjs`).
+  project/Build/Run implemented; M4–M7 pending; the first M0–M3 review pass's findings are
+  fixed and re-review is the next gate; M3 evidence `test/m3-project.mjs` plus the review
+  regression `test/m3-review.mjs`).
 
 ## Commands
 
@@ -44,7 +45,8 @@ node ../webgame-tools/bin/webgame-harness.mjs run --scenario test/firsts.mjs
 | Type-check, build, browser smoke tests | [docs/testing.md](docs/testing.md) |
 | Save shape, version, offline time | [docs/saves.md](docs/saves.md) |
 | Game systems and design rules | [docs/gameplay.md](docs/gameplay.md) |
-| Home rework status (G0 approved; M0–M3 implemented; M4–M7 pending; vertical-slice review ahead) | [docs/home-rework/README.md](docs/home-rework/README.md) |
+| Home rework status (G0 approved; M0–M3 implemented; M4–M7 pending; first review pass findings fixed, re-review pending) | [docs/home-rework/README.md](docs/home-rework/README.md) |
+| Reviewing the M0–M3 vertical slice (walkthrough and gate) | [docs/home-rework/reviewing-the-slice.md](docs/home-rework/reviewing-the-slice.md) |
 | Adding or editing game content | [src/content/MODDING.md](src/content/MODDING.md) |
 
 ## Non-negotiables

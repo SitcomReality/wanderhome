@@ -68,9 +68,12 @@ tree/house silhouettes plus simple footprints, anchored at their bases) → one 
 body pass over nodes, town props, landmarks, residents, cats, ground mobs, the vehicle
 and the outside player → pickups and effects. Tall trees/houses covering the focal
 vehicle or player fade for that frame, and the vehicle is no longer forced above the
-world. The vehicle draws the underbody/wheels, a continuous deck, footprint-aware parts, driver/cat
-and edge items in internal world-base-Y order, then a closed exterior shell/roof; `roofMode`
-and parked/moving/zoom state choose the closed caravan or cutaway reading. M1 moved the
+world. The vehicle draws the underbody/wheels, a continuous deck, footprint-aware parts,
+driver/cat and edge items in one internal depth order, then a closed exterior shell/roof.
+Parts sort by the footprint's top (north) edge, characters by their base Y, and edge items
+by their boundary Y, so a character on/inside a footprint (the helm in the cockpit, the cat
+on the bunk) reads above it while a character one row north stays behind; `roofMode` and
+parked/moving/zoom state choose the closed caravan or cutaway reading. M1 moved the
 shell and roof into `art/vehicle/shellArt.ts`: thick cutaway walls/recessed floor, bumpers,
 headlamps/tail lamps/hitch, the pitched shingled roof (ridge, gables, eaves, chimney smoke,
 skylight, roof garden/luggage/vent, gable windows) and porch/dormer roof-edge openings.

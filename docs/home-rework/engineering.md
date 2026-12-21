@@ -9,7 +9,8 @@ M2 one-hand Workshop (one explicit state, controller and session undo, free prop
 and now the M3 project/Build/Run loop (one saved project, ghost planning, armed crew builds
 with offline completion, Run diagnostics, save v15). The later-milestone constraints below
 (hull mask, roof layer, rooms/routes, life/audio) still apply to milestones that have not
-started; the M0–M3 human review is the next gate.
+started; the first M0–M3 human review pass has begun, its findings are fixed and re-review
+is the next gate.
 **Use:** read with the design docs. This file says how to build the rework without
 recreating the old accidental systems.
 
@@ -226,7 +227,62 @@ recreating the old accidental systems.
   power-starved Claw Arm with and without a ghost fix without side effects + Show power,
   town buy-missing, one expansion with ghost-site remapping, final reload) and captures
   under `.artifacts/m3/evidence/`; existing scenarios updated to the project API and v15.
-  The M0–M3 human review remains ahead.
+  The first human review pass has begun; its findings are fixed (below) and re-review is
+  the next gate.
+
+### Review follow-ups (landed 2026-12-21)
+
+The first player pass over the slice found five issues; all are fixed and covered by
+`test/m3-review.mjs` (captures under `.artifacts/m3/review/`). The human gate is still open
+for re-review.
+
+- **Hover preview without layout shift.** `Catalogue` reports the hovered/focused design up
+  to `Workshop`; `HoverSlip` is rendered as a direct child of the right `aside`, outside its
+  scrolling content, as an `absolute inset-x-3 top-3 z-30`, pointer-transparent, opaque card
+  (no in-flow hint block). Hovering or focusing any card leaves every card rect unchanged,
+  the slip stays pinned at the top of the panel when the catalogue scrolls to its last cards,
+  and at 1280×720 it is 95–156 px tall with its bottom at 168–229 px — above the first card
+  row at 256 px, so it never covers a card at scroll top. While scrolled it overlays whatever
+  content sits at the top of the panel. Module ports are a grouped gist ("Power in ×4") in the
+  slip; the full port chips remain in Details and the inspector. Hover clears on mouseleave /
+  blur and when the catalogue unmounts (card clicked, inspector opened).
+- **Denser right panel.** The Workshop's empty project is one compact row (`Project` +
+  "No project yet — add a design." + toggle, 52 px); HUD/Supplies keep their fuller empty
+  state. Shelf tabs are text-only and fit on one 380 px row; the search label is gone (the
+  input keeps `aria-label="Search parts"` and a hinting placeholder); category chips are one
+  non-wrapping, horizontally scrollable row with a right fade. The first part row now starts
+  about 256 px down at 1280×720 (was ~472-530 px), with the same tabs/search/chips and all
+  `data-*` hooks.
+- **Character depth order.** Parts now sort by their footprint's **top (north) edge** in
+  `vehicleRender.ts` rather than the footprint centre. A character on/inside a footprint has
+  a base Y at or below that edge and draws above it (driver at the helm in the 2×2 cockpit,
+  cat on the 1×2 bunk); a character one row north still draws behind. This is the shared
+  path for the world and the Workshop. The review scenario samples the avatar shirt and cat
+  colours from the Workshop canvas (0 → ~1,380 cat px on the bunk; ~1,125 shirt px at the
+  helm).
+- **Roof Closed is inert.** `Workbench.targetForClient` clears every target when
+  `state.view === 'closed'`; the canvas loop draws the closed roof and returns before any
+  interior overlay, ghost, grid, hover cue, selection outline, failing path or build
+  ceremony; `gridIsFull`/`data-grid` report quiet. `Workshop.onClick` refuses a held hand
+  with "Open the roof to work inside." (keeping the hand and selection) and never mutates
+  through the roof; the roof toggle stays a DOM control. Empty-hand clicks select nothing.
+- **Outside-rim fitting hits.** `util.ts` adds `EDGE_NEAR_OUT = 0.5 * CELL` and a clamped
+  nearest-hull-rim projection; outside the deck `pointerTarget` returns the nearest rim
+  `edge` with `edgeNear=true` when inside the outer art band, while `cell` stays null and
+  `insideGrid` false. In-grid targeting is unchanged. It lets a hull door/window's protruding
+  art be selected or dragged from outside the grid and lets an edge hand place on a free rim
+  from outside; the edge hover cue also runs without a cell. The review scenario selects the
+  south door by clicking 2.8 world px outside the rim and places a window on the east rim
+  the same way. (A valid hand preview opens the receipt, which shortens the stage; the
+  scenario re-aims after the settle, as a player does.)
+
+**Review evidence:** `test/m3-review.mjs` (hover geometry/heights and scrolled preview,
+first-row density, draw order pixels, closed-roof selection + placement refusal + open-roof
+recovery, outside door selection, outside window placement) and `.artifacts/m3/review/`.
+Verification on the final build (2026-12-21): `npx tsc --noEmit` clean, `npm run build`
+clean, harness `check` 0 errors/0 warnings, `smoke` 9/9, and all 28 scenarios pass (including
+`visual-baselines`, `visual-lighting` and `visual-shadows`). The player walkthrough is
+[reviewing-the-slice.md](reviewing-the-slice.md).
 
 ## The unit and coordinate model
 
@@ -463,7 +519,7 @@ the title preview boundary to make a screenshot easier.
 footprint audit, hull-edge door/window access and last-door guard, growth remapping, the
 current save round-trip (v13 at M0, now v15), driver exit/enter through the hull door) and `test/m0-scale.mjs`
 (fixed-seed, UI-hidden captures plus in-game measurements of people/door/window/tree/house
-ranges against the approved sheet). The full 24-scenario suite passes with re-run
+ranges against the approved sheet). The full scenario suite passes with re-run
 visual-baseline/lighting/shadow checks.
 
 **Landed in M1:** `test/m1-visual.mjs` (root token contract; day/night closed/open home
@@ -493,7 +549,10 @@ dressing APIs); `test/settlement-save.mjs` keeps its pre-rework v12 old-save cas
 the discard-and-backup policy.
 
 **Landed in M3:** `test/m3-project.mjs` is the acceptance scenario (see the M3 section
-above for what it covers); captures live under `.artifacts/m3/evidence/`. Existing
+above for what it covers); captures live under `.artifacts/m3/evidence/`.
+`test/m3-review.mjs` is the follow-up regression from the first player review pass (hover
+geometry and scrolled preview, panel density, character depth pixels, closed-roof gating,
+outside-rim edge hits); captures live under `.artifacts/m3/review/`. Existing
 scenarios were updated to the project API and v15: `test/m2-hand.mjs` (project growth +
 Build clears undo), `test/planner.mjs` (shared project card after a growth ghost),
 `test/workorder.mjs` (Add to project then Buy missing here), `test/home.mjs` (alcove and

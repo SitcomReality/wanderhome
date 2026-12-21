@@ -3,8 +3,9 @@
 **Status:** approved and under way. G0 (scale lineup) is approved (2026-12-20). M0 — the
 scale and tile foundation —, M1 — visual language and stage —, M2 — the one-hand
 Workshop — and M3 — imagine and build — are implemented and verified (2026-12-21). M4–M7
-are pending, and the M0–M3 vertical-slice review is the next gate. This remains the source
-of truth for the rest of the pass.
+are pending. The first human review pass of the M0–M3 vertical slice has begun; its findings
+are fixed and re-review is the next gate. This remains the source of truth for the rest of
+the pass.
 **Use:** read this file, then [decisions.md](decisions.md), before changing the game's scale,
 vehicle, Workshop, or interface.
 
@@ -73,6 +74,8 @@ dependency. The full list is in [decisions.md](decisions.md#deferred-or-excluded
    parallel work.
 6. **[engineering.md](engineering.md)** — implementation model, save/idle/preview rules,
    tests, performance, likely files, and the agent workflow.
+7. **[reviewing-the-slice.md](reviewing-the-slice.md)** — the player-facing walkthrough and
+   pass criteria for the M0–M3 vertical-slice gate.
 
 An agent about to implement a milestone should read decisions, the relevant topic doc, the
 roadmap section, and engineering. Reading only the roadmap is not enough.
@@ -91,6 +94,8 @@ one-hand Workshop, and the free-project/Run loop are proven. M0, M1, M2 and M3 a
 implemented (2026-12-21). Stop for the human review of the slice before starting M4. Do not
 start M4 (shaped hull and roof) until the slice passes the gate in
 [roadmap.md](roadmap.md#vertical-slice-gate).
+
+The player-facing review guide is at [reviewing-the-slice.md](reviewing-the-slice.md).
 
 ## Working agreement
 
@@ -169,8 +174,21 @@ visual-only and skippable (audio stays M6). The save format moved to v15 (the sa
 project; v14 and older are backed up and replaced, not migrated), and one rectangular
 expansion is tested with ghost-site remapping. Evidence:
 [test/m3-project.mjs](../../test/m3-project.mjs), captures under `.artifacts/m3/evidence/`,
-and the updated scenario suite. M4–M7 are pending, and the M0–M3 human review is the next
-gate.
+and the updated scenario suite.
+
+**M3 review follow-ups (2026-12-21).** The first player review pass surfaced five issues,
+all fixed before re-review: the catalogue hover slip is now a pointer-transparent overlay
+pinned to the top of the right panel, so cards never move and the preview stays visible
+while scrolling; the empty Workshop project card, shelf tabs, search row and category strip
+are denser (the first part row starts about 256 px down at 1280×720); parts use their
+footprint's top edge as the depth key, so the driver at the helm
+and the cat on the bunk draw above them; Roof Closed clears every canvas target and skips
+interior cues, with a clear "open the roof" refusal while holding a part; and hull fittings
+can be picked from their outer art via the nearest rim boundary, with the cell staying null.
+Evidence: [test/m3-review.mjs](../../test/m3-review.mjs) and captures under
+`.artifacts/m3/review/`; the full 28-scenario suite passes, including the visual-baseline,
+lighting and shadow runs. M4–M7 are pending; re-review is the next gate, and the walkthrough
+is [reviewing-the-slice.md](reviewing-the-slice.md).
 
 The roadmap's table is the progress tracker. When a milestone is approved, update its row and
 link the evidence (fixed captures, scenario names, or a short verification note). Do not mark

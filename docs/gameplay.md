@@ -66,7 +66,10 @@ boundaries and block or open
 crossings without consuming the cell, while doors and windows mount the hull rim only. The
 Workshop's roof toggle (Auto / Open / Closed) and
 the world's closed-roof caravan view show the same house as a roof-off cutaway with low walls,
-sorted interior, driver and cat. Placement previews the whole footprint and refuses layouts that
+sorted interior, driver and cat. Roof **Closed** is a resting view: the roof seals the home,
+so the inside grid, ghosts, parts, overlays and selection cues are not drawn on top of it and
+are not clickable through it; the roof toggle stays available, and a held part refuses with
+"Open the roof to work inside." Placement previews the whole footprint and refuses layouts that
 would cut the driver off from the helm or door (the door edge is the only way in or out; the
 last one cannot be removed); a driver on a cell that becomes solid steps
 aside.
@@ -89,6 +92,9 @@ pick something up in the catalogue and a full-size ghost follows the cursor; cli
 it (an owned part keeps the hand while the locker holds more copies); click a placed part,
 fitting or prop to select it, then click an empty spot to move it, `R` to rotate, or drag it
 — dragging a part off the board stores it to the locker, dragging a prop off removes it.
+Hull fittings are drawn on and past the rim, so a door's step/leaf or a window frame can be
+picked by clicking its outer art from just outside the deck; the cursor does not have to be
+inside the tile or the grid.
 Holding a wall, railing, door or window and dragging across boundaries paints a run (one
 undo entry for the whole run); holding a prop paints a cluster. `Esc`/right-click cancels
 the gesture, then the hand, then the selection. Undo/redo (top-bar buttons and
@@ -113,7 +119,11 @@ card has exactly one primary action: **Place** for owned parts, structure and de
 **Add to project** for a known-but-unowned blueprint (a ghost in hand, clicked onto a
 valid site) and **Remove from project** once it is planned; **Make for locker** is a detail
 action (with **Add another to project** when a ghost already exists). Hovering a card shows
-its traits, ports, cost and one teaching line. The top-bar home summary opens the **Home
+a compact preview — traits, a grouped port gist, cost and one teaching line — in a floating
+strip pinned to the top of the right panel; cards do not move, the strip stays put while the
+catalogue scrolls, and Details carries the full per-port chips.
+The empty Workshop project is one compact row and the filters are tight, so the first designs
+sit above the fold. The top-bar home summary opens the **Home
 inspector**, which holds frame, locomotion and growth: unowned frame/locomotion and growth
 add/remove project items, while owned frame/locomotion swaps remain immediate. Structure
 fittings and decor are still placed immediately as in M2; the project covers the costed

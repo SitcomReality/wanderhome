@@ -98,6 +98,8 @@ $V run --scenario test/m0-grid.mjs
 $V run --scenario test/m0-scale.mjs
 $V run --scenario test/m1-visual.mjs
 $V run --scenario test/m2-hand.mjs
+$V run --scenario test/m3-project.mjs
+$V run --scenario test/m3-review.mjs
 $V run --scenario test/firsts.mjs
 $V run --scenario test/planner.mjs
 $V run --scenario test/park.mjs
@@ -187,6 +189,23 @@ the Wishlist view lists pins, seen designs and rumours; the home inspector adds 
 ghost to the project and Build expands the deck while clearing undo (undo cannot shrink
 built growth); and Esc/right-click cancel, `R`, Delete and the undo/redo shortcuts work.
 Passing captures are copied to `.artifacts/m2/evidence/`.
+
+`test/m3-review.mjs` is the human-review regression scenario for the first player pass over
+the M0–M3 slice. It checks the catalogue hover slip is an absolute, pointer-transparent
+overlay that leaves every `[data-part]` card rect unchanged, sits above the first row at
+scroll top, and stays pinned at the top of the right panel when the catalogue is scrolled to
+its last card; the compact empty project card and one-row shelf/category strips put the
+first part row above the fold (first card top < 400 px at 1280×720); driver/cat draw order is sampled from
+the Workshop canvas by counting the avatar shirt and cat colours (cat 0 px away from the
+bunk → >400 px on the bunk; driver shirt >250 px at the helm); Roof Closed blocks selection
+and placement, gives an "open the roof" refusal while a part is held, leaves the hand/locker
+untouched, and reports `data-grid="quiet"`; and clicking 2.8 world px outside the south hull
+rim selects the Front Door, while a hand-held Window places on the east rim from outside the
+grid. Captures are written under `.artifacts/m3/review/` (`review-panel.png`,
+`review-hover.png`, `review-hover-scrolled.png`, `review-zorder.png`,
+`review-roof-closed.png`, `review-roof-refusal.png`, `review-edge-outside.png`,
+`review-edge-placed.png`). The review walkthrough is
+[home-rework/reviewing-the-slice.md](home-rework/reviewing-the-slice.md).
 
 `test/m3-project.mjs` is the rework M3 acceptance scenario. It checks the mode-free shell
 and absence of any visible Edge/Dress/Net/Plan/Leads/Cutaway control or `[data-plan]` hook;
