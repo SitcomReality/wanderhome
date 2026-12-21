@@ -66,10 +66,10 @@ export function TownBlueprints({ game, town, active, refresh }: { game: Game; to
                           <span className={`text-[9px] font-bold ${installed ? 'text-emerald-300' : inLocker ? 'text-stone-300' : 'text-violet-300'}`}>
                             {installed ? '✓ fitted on your caravan' : inLocker ? '✓ in your locker' : known ? 'known blueprint' : 'new part'}
                           </span>
-                          <span className="text-[10px] text-stone-500">· 🪙{fmtNum(price)}</span>
+                          <span className="text-[10px] text-stone-500">· <span title={`Price: ${fmtNum(price)} coins`}>🪙</span>{fmtNum(price)}</span>
                         </div>
                       </div>
-                      <Btn disabled={!affordable} onClick={() => { game.buyPart(town, id); refresh(); }}>Buy part · 🪙{fmtNum(price)}</Btn>
+                      <Btn disabled={!affordable} onClick={() => { game.buyPart(town, id); refresh(); }} title={`Buy a finished ${p.name} for your locker at ${fmtNum(price)} coins`}>Buy part · <span title={`Price: ${fmtNum(price)} coins`}>🪙</span>{fmtNum(price)}</Btn>
                     </div>
                   );
                 })}
@@ -103,7 +103,7 @@ export function TownBlueprints({ game, town, active, refresh }: { game: Game; to
                         </>
                       ) : (
                         <>
-                          <Btn active disabled={game.coins < price} onClick={() => { game.buyBlueprint(town, id); refresh(); }}>Learn for 🪙{fmtNum(price)}</Btn>
+                          <Btn active disabled={game.coins < price} onClick={() => { game.buyBlueprint(town, id); refresh(); }} title={`Learn the ${p.name} blueprint for ${fmtNum(price)} coins`}>Learn for <span title={`Price: ${fmtNum(price)} coins`}>🪙</span>{fmtNum(price)}</Btn>
                           <Btn active={pinned} onClick={() => { game.togglePin(id); refresh(); }} title="Add to wishlist">📌 {pinned ? 'Pinned' : 'Pin'}</Btn>
                         </>
                       )}

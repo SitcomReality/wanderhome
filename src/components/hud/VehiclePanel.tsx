@@ -69,6 +69,11 @@ export function VehiclePanel({ game }: { game: Game }) {
   const v = game.v;
   const hasSail = game.hasModule('sail');
   const dry = [...new Set(game.weapons.filter((w) => w.dry).map((w) => (w.def.weapon!.ammo ? RES_INFO[w.def.weapon!.ammo.res].name : '')))].filter(Boolean);
+  const starved = [...new Set(game.starved)];
+  const terrSpeed = locoSpeed(game.loco, terr);
+  const terrTip = `Terrain: ${TERRAIN_INFO[terr].name} — travel speed ${terrSpeed ? `×${terrSpeed}` : 'impassable'}`;
+  const fuelTip = `Out of fuel: ${starved.join(', ')} — these parts will not run until their fuel is in the hold.`;
+  const ammoTip = `Out of ammo: ${dry.join(', ')} — weapons will not fire until their ammo is in the hold.`;
   const hold = holdView(game);
   const block = hold.block;
   const status = driveStatus(game, hold);
@@ -83,19 +88,19 @@ export function VehiclePanel({ game }: { game: Game }) {
     <Card className="pointer-events-auto absolute bottom-2 left-2 w-[min(360px,calc(100%-16px))] p-2.5 shadow-[var(--shadow-2)] backdrop-blur sm:bottom-3 sm:left-3" data-hud="vehicle">
       <div className="flex items-center justify-between gap-2 text-[length:var(--type-xs)]">
         <span className="inline-flex items-center gap-1 font-black text-[color:var(--fg)]">
-          <Icon name="compass" size={13} className="text-[color:var(--accent)]" />
+          <Icon name="compass" size={13} className="text-[color:var(--accent)]" title={terrTip} />
           {TERRAIN_INFO[terr].name}{' '}
-          <span className="font-normal text-[color:var(--fg-muted)]">{locoSpeed(game.loco, terr) ? `×${locoSpeed(game.loco, terr)}` : '✕'}</span>
+          <span className="font-normal text-[color:var(--fg-muted)]">{terrSpeed ? `×${terrSpeed}` : '✕'}</span>
         </span>
         <span className="inline-flex items-center gap-1 tabular-nums text-[color:var(--fg-muted)]">
-          <Icon name={day > 0.5 ? 'sun' : day > 0.15 ? 'sun' : 'moon'} size={12} />
+          <Icon name={day > 0.5 ? 'sun' : day > 0.15 ? 'sun' : 'moon'} size={12} title={`Daylight: ${Math.round(day * 100)}%`} />
           {game.clockString()}
-          {hasSail && <><Icon name="wind" size={12} /> {Math.round(game.wind() * 100)}%</>}
+          {hasSail && <><Icon name="wind" size={12} title={`Wind: ${Math.round(game.wind() * 100)}% — sails scale with it`} /> {Math.round(game.wind() * 100)}%</>}
           {' · '}{fmtNum(Math.floor(game.distTiles()))}t from home
         </span>
       </div>
       <div className="mt-1.5 flex items-center gap-2 text-[length:var(--type-xs)]">
-        <span className="inline-flex w-[42px] shrink-0 items-center gap-1 text-[color:var(--fg-muted)]"><Icon name="hull" size={12} /> Hull</span>
+        <span className="inline-flex w-[42px] shrink-0 items-center gap-1 text-[color:var(--fg-muted)]"><Icon name="hull" size={12} title={`Hull: ${Math.ceil(v.hp)} / ${game.maxHp}`} /> Hull</span>
         <ProgressBar value={v.hp} max={game.maxHp} tone={v.hp < game.maxHp * 0.3 ? 'bad' : 'good'} className="min-w-8 flex-1" />
         <span className="w-14 shrink-0 text-right tabular-nums text-[color:var(--fg)]">{Math.ceil(v.hp)}/{game.maxHp}</span>
       </div>
@@ -107,33 +112,33 @@ export function VehiclePanel({ game }: { game: Game }) {
         </div>
       )}
       <div className="mt-1 flex items-center justify-between gap-2 text-[length:var(--type-xs)] tabular-nums text-[color:var(--fg-muted)]">
-        <span className="inline-flex items-center gap-1"><Icon name="speed" size={12} /> {(game.speedNow / TILE).toFixed(2)} t/s</span>
-        <span className="inline-flex items-center gap-1"><Icon name="power" size={12} /> {game.power.toFixed(0)} <span className="opacity-60">/</span> <Icon name="weight" size={12} /> {game.weight.toFixed(0)}</span>
-        <span className="inline-flex items-center gap-1"><Icon name="comfort" size={12} /> {game.comfort}</span>
+        <span className="inline-flex items-center gap-1"><Icon name="speed" size={12} title={`Speed: ${(game.speedNow / TILE).toFixed(2)} tiles/s`} /> {(game.speedNow / TILE).toFixed(2)} t/s</span>
+        <span className="inline-flex items-center gap-1"><Icon name="power" size={12} title={`Power: ${game.power.toFixed(0)} supplied`} /> {game.power.toFixed(0)} <span className="opacity-60">/</span> <Icon name="weight" size={12} title={`Weight: ${game.weight.toFixed(0)}`} /> {game.weight.toFixed(0)}</span>
+        <span className="inline-flex items-center gap-1"><Icon name="comfort" size={12} title={`Comfort: ${game.comfort}`} /> {game.comfort}</span>
       </div>
       {game.starved.length > 0 && (
-        <div className="mt-1 inline-flex items-center gap-1 rounded-[var(--radius-sm)] border border-[color:color-mix(in_srgb,var(--bad)_45%,transparent)] bg-[color:color-mix(in_srgb,var(--bad)_14%,transparent)] px-1.5 py-0.5 text-[length:var(--type-xs)] text-[color:var(--bad)]">
-          <Icon name="fuel" size={12} /> Out of fuel: {[...new Set(game.starved)].join(', ')}
+        <div title={fuelTip} className="mt-1 inline-flex items-center gap-1 rounded-[var(--radius-sm)] border border-[color:color-mix(in_srgb,var(--bad)_45%,transparent)] bg-[color:color-mix(in_srgb,var(--bad)_14%,transparent)] px-1.5 py-0.5 text-[length:var(--type-xs)] text-[color:var(--bad)]">
+          <Icon name="fuel" size={12} title={fuelTip} /> Out of fuel: {starved.join(', ')}
         </div>
       )}
       {dry.length > 0 && (
-        <div className="mt-1 inline-flex items-center gap-1 rounded-[var(--radius-sm)] border border-[color:color-mix(in_srgb,var(--accent)_45%,transparent)] bg-[color:color-mix(in_srgb,var(--accent)_12%,transparent)] px-1.5 py-0.5 text-[length:var(--type-xs)] text-[color:var(--warn)]">
-          <Icon name="firepower" size={12} /> Out of ammo: {dry.join(', ')}
+        <div title={ammoTip} className="mt-1 inline-flex items-center gap-1 rounded-[var(--radius-sm)] border border-[color:color-mix(in_srgb,var(--accent)_45%,transparent)] bg-[color:color-mix(in_srgb,var(--accent)_12%,transparent)] px-1.5 py-0.5 text-[length:var(--type-xs)] text-[color:var(--warn)]">
+          <Icon name="firepower" size={12} title={ammoTip} /> Out of ammo: {dry.join(', ')}
         </div>
       )}
       <div data-hud="status" title={block?.hint ?? status} className="mt-1.5 flex items-start gap-1.5 rounded-[var(--radius-md)] border border-[color:var(--line)] bg-[var(--bg-2)] px-2 py-1 text-[length:var(--type-xs)] font-bold leading-snug text-[color:var(--fg)]">
-        <Icon name={statusIcon(game, block)} size={13} className="mt-[1px] shrink-0 text-[color:var(--accent)]" />
+        <Icon name={statusIcon(game, block)} size={13} className="mt-[1px] shrink-0 text-[color:var(--accent)]" title={block?.hint ?? status} />
         <span className="min-w-0 break-words">{status}</span>
       </div>
       {block?.hint && (
         <div data-hud="cargo-notice" title={block.hint} className="mt-1 flex items-start gap-1 rounded-[var(--radius-sm)] border border-[color:color-mix(in_srgb,var(--warn)_45%,transparent)] bg-[color:color-mix(in_srgb,var(--warn)_12%,transparent)] px-1.5 py-0.5 text-[length:var(--type-xs)] leading-snug text-[color:var(--warn)]">
-          <Icon name="cargo" size={12} className="mt-[1px] shrink-0" />
+          <Icon name="cargo" size={12} className="mt-[1px] shrink-0" title={block.hint} />
           <span>{block.hint}</span>
         </div>
       )}
       {game.crew && (
         <div className="mt-1 inline-flex items-center gap-1 truncate text-[length:var(--type-xs)] text-[color:var(--cold)]">
-          <Icon name="board" size={12} /> {game.crew.name} the {game.crew.role} is riding along ({Math.ceil((game.crew.until - game.time) / 60)}m)
+          <Icon name="board" size={12} title={`Passenger: ${game.crew.name} the ${game.crew.role} is riding along`} /> {game.crew.name} the {game.crew.role} is riding along ({Math.ceil((game.crew.until - game.time) / 60)}m)
         </div>
       )}
       {game.buffs.length > 0 && (

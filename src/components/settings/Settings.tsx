@@ -63,7 +63,7 @@ export function Settings({ game, onClose, onNewGame }: { game: Game; onClose: ()
           ['Landmarks seen', String(game.stats.landmarks ?? 0)],
           ['Net worth', '🪙 ' + fmtNum(game.netWorth())],
         ].map(([k, v]) => (
-          <div key={k} className="rounded-lg bg-white/5 p-2"><div className="text-[11px] text-stone-500">{k}</div><div className="truncate font-black text-stone-100">{v}</div></div>
+          <div key={k} className="rounded-lg bg-white/5 p-2" title={k === 'Net worth' ? `Net worth in coins: ${fmtNum(game.netWorth())}` : undefined}><div className="text-[11px] text-stone-500">{k}</div><div className="truncate font-black text-stone-100">{v}</div></div>
         ))}
       </div>
 

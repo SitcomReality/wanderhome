@@ -83,9 +83,9 @@ export function Minimap({ game, tick }: { game: Game; tick: number }) {
     >
       <canvas ref={ref} width={MM} height={MM} onClick={setWaypointAt} onContextMenu={onContextMenu} className="block h-[140px] w-[140px] cursor-crosshair rounded-[var(--radius-md)] sm:h-[170px] sm:w-[170px]" style={{ imageRendering: 'pixelated' }} title="Click or right-click to set a waypoint (dark = uncharted)" />
       <div className="mt-1 flex w-[140px] items-center gap-1.5 px-1 text-[length:var(--type-xs)] text-[color:var(--fg-muted)] sm:w-[170px]">
-        <span className="inline-flex items-center gap-0.5"><span className="text-[color:var(--accent)]">■</span> town</span>
-        <span className="inline-flex items-center gap-0.5"><span className="text-[color:var(--cold)]">■</span> wish</span>
-        <span className="inline-flex items-center gap-0.5"><span style={{ color: '#c8a0ff' }}>●</span> sight</span>
+        <span className="inline-flex items-center gap-0.5" title="Town: a settlement you know — grey ones are charted but not in your journal"><span className="text-[color:var(--accent)]">■</span> town</span>
+        <span className="inline-flex items-center gap-0.5" title="Wish: a town that stocks a wishlisted blueprint"><span className="text-[color:var(--cold)]">■</span> wish</span>
+        <span className="inline-flex items-center gap-0.5" title="Sight: a landmark you have visited — purple ones can be found again"><span style={{ color: '#c8a0ff' }}>●</span> sight</span>
       </div>
     </Card>
   );

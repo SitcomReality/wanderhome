@@ -27,9 +27,9 @@ export function SaveTransfer({ game }: { game: Game }) {
       <h3 className="mb-1 text-xs font-black uppercase tracking-widest text-amber-300">Save backup</h3>
       <p className="mb-2 text-[11px] text-stone-500">Export copies your house <i>and</i> the family (Scrapbook, postcards, milestones, perks). Import always backs up your current data first.</p>
       <div className="flex flex-wrap gap-1.5">
-        <Btn onClick={doExport}>📋 Copy save code</Btn>
-        <Btn onClick={() => downloadSave(game)}>💾 Download .json</Btn>
-        <Btn onClick={() => fileRef.current?.click()}>📂 Load file…</Btn>
+        <Btn onClick={doExport} title="Copy the save code to your clipboard">📋 Copy save code</Btn>
+        <Btn onClick={() => downloadSave(game)} title="Download a save backup as a .json file">💾 Download .json</Btn>
+        <Btn onClick={() => fileRef.current?.click()} title="Load a save backup from a file">📂 Load file…</Btn>
         <input ref={fileRef} type="file" accept=".json,application/json,text/plain" className="hidden" onChange={async (e) => { const f = e.target.files?.[0]; if (f) { const t = await f.text(); setCode(t.slice(0, 2_000_000)); check(t); } e.target.value = ''; }} />
       </div>
       <textarea value={code} onChange={(e) => setCode(e.target.value)} placeholder="Paste a save code here to import…" rows={3}

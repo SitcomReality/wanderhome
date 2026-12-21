@@ -29,7 +29,7 @@ export function FamilyPanel({ game, onClose, onRetire, tick }: { game: Game; onC
             <input autoFocus defaultValue={meta.family} maxLength={20} onBlur={(e) => { meta.family = e.target.value.trim() || meta.family; saveMeta(); setNameEdit(false); }}
               onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()} className="rounded-lg border border-white/15 bg-black/40 px-2 py-1 text-sm text-stone-100 outline-none" />
           </span>
-        ) : <Btn onClick={() => setNameEdit(true)}>✏️ Rename family</Btn>}
+        ) : <Btn onClick={() => setNameEdit(true)} title="Rename the family — the name carries across every generation">✏️ Rename family</Btn>}
         <span className="text-xs text-stone-500">Sparks, upgrades, the Scrapbook, postcards, milestones and cosmetics stay with the family forever.</span>
       </div>
 

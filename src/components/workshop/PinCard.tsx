@@ -31,7 +31,7 @@ export function PinCard({ game, id, onChange, small = false }: { game: Game; id:
           </IconButton>
         </div>
         {owned ? (
-          <div className="inline-flex items-center gap-1 text-[color:var(--good)]"><Icon name="check" size={12} /> Built</div>
+          <div className="inline-flex items-center gap-1 text-[color:var(--good)]"><Icon name="check" size={12} title="Built: owned and ready on the house" /> Built</div>
         ) : known ? (
           <>
             <div className="text-[color:var(--good)]">Blueprint known · build cost:</div>
@@ -58,12 +58,12 @@ export function PinCard({ game, id, onChange, small = false }: { game: Game; id:
           <>
             <div className="text-[color:var(--fg-muted)]">
               {where ? (
-                <>Sold at <b className="text-[color:var(--fg)]">{where.name}</b> · {Math.round(where.d)}t · <span className="inline-flex items-center gap-0.5 text-[color:var(--warn)]"><CoinIcon size={12} />{fmtNum(game.blueprintPrice(where, id))}</span></>
+                <>Sold at <b className="text-[color:var(--fg)]">{where.name}</b> · {Math.round(where.d)}t · <span className="inline-flex items-center gap-0.5 text-[color:var(--warn)]"><CoinIcon size={12} title={`Blueprint price at ${where.name}: ${fmtNum(game.blueprintPrice(where, id))} coins`} />{fmtNum(game.blueprintPrice(where, id))}</span></>
               ) : 'Location unknown'}
             </div>
             {where && (
               <div className="mt-1">
-                <Button size="sm" variant="ghost" onClick={() => { game.setWaypoint(where.x, where.y); onChange?.(); }}>
+                <Button size="sm" variant="ghost" title={`Set a waypoint to ${where.name}`} onClick={() => { game.setWaypoint(where.x, where.y); onChange?.(); }}>
                   <Icon name="flag" size={13} /> Go there
                 </Button>
               </div>

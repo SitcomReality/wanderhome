@@ -8,7 +8,9 @@ import { Icon, type IconName } from './icons';
 import { ResourceIcon } from './resourceIcons';
 
 const rn = (r: Res) => RES_INFO[r]?.name ?? r;
-const resIcon = (r: Res) => <ResourceIcon id={r} size={12} />;
+// Every trait chip names the stat its glyph carries; the glyph repeats the chip tooltip
+// as its native <title>, so hovering the icon says as much as hovering the chip.
+const resIcon = (r: Res, title?: string) => <ResourceIcon id={r} size={12} title={title} />;
 
 export function PartTraits({ id, compact = false }: { id: string; compact?: boolean }) {
   const p = PART[id];
@@ -16,55 +18,92 @@ export function PartTraits({ id, compact = false }: { id: string; compact?: bool
   const chips: ReactNode[] = [];
   const add = (k: string, tone: 'neutral' | 'good' | 'bad' | 'hot' | 'cold' | 'info' | 'amber', text: ReactNode, title?: string) =>
     chips.push(<Chip key={k} tone={tone} title={title}>{text}</Chip>);
-  const ico = (name: IconName) => <Icon name={name} size={11} />;
+  const ico = (name: IconName, title?: string) => <Icon name={name} size={11} title={title} />;
 
   if (p.kind === 'module') {
     const m = MOD[id];
-    if (m.power && m.power > 0) add('pw', 'good', <>{ico('power')} +{m.power}{m.solar ? ' by day' : m.sail ? ' × wind' : ''}</>);
-    if (m.power && m.power < 0) add('pwd', 'bad', <>{ico('power')} {m.power} drain</>);
-    if (m.burns) add('burn', 'neutral', <>burns {resIcon(m.burns.res)} {rn(m.burns.res)} {(m.burns.rate * 60).toFixed(1)}/min</>);
+    if (m.power && m.power > 0) {
+      const tip = `Power: +${m.power}${m.solar ? ' in daylight' : m.sail ? ' scaled by wind' : ''}`;
+      add('pw', 'good', <>{ico('power', tip)} +{m.power}{m.solar ? ' by day' : m.sail ? ' × wind' : ''}</>, tip);
+    }
+    if (m.power && m.power < 0) {
+      const tip = `Power: ${m.power} drain`;
+      add('pwd', 'bad', <>{ico('power', tip)} {m.power} drain</>, tip);
+    }
+    if (m.burns) {
+      const fuel = rn(m.burns.res);
+      const rate = (m.burns.rate * 60).toFixed(1);
+      add('burn', 'neutral', <>burns {resIcon(m.burns.res, `Burns ${fuel}`)} {fuel} {rate}/min</>, `Burns ${fuel} at ${rate}/min`);
+    }
     if (!m.burns && m.power && m.power > 0 && !m.solar && !m.sail) add('free', 'good', 'no fuel');
-    if (m.cargo) add('cg', 'good', <>{ico('cargo')} +{m.cargo}</>);
-    if (m.hp) add('hp', m.hp > 0 ? 'good' : 'bad', <>{ico('hull')} {m.hp > 0 ? '+' : ''}{m.hp} hull</>);
-    if (m.regen) add('rg', 'good', <>{ico('repair')} +{m.regen}/s</>);
-    if (m.comfort) add('cf', m.comfort > 0 ? 'good' : 'bad', <>{ico('comfort')} {m.comfort > 0 ? '+' : ''}{m.comfort} comfort</>);
-    if (m.harvest?.bonus) add('hv', 'good', <>{m.harvest.bonus.map((r) => <ResourceIcon key={r} id={r} size={12} />)} ×{m.harvest.bonusMul}</>);
+    if (m.cargo) {
+      const tip = `Cargo: +${m.cargo} capacity`;
+      add('cg', 'good', <>{ico('cargo', tip)} +{m.cargo}</>, tip);
+    }
+    if (m.hp) {
+      const tip = `Hull: ${m.hp > 0 ? '+' : ''}${m.hp}`;
+      add('hp', m.hp > 0 ? 'good' : 'bad', <>{ico('hull', tip)} {m.hp > 0 ? '+' : ''}{m.hp} hull</>, tip);
+    }
+    if (m.regen) {
+      const tip = `Hull regen: +${m.regen}/s`;
+      add('rg', 'good', <>{ico('repair', tip)} +{m.regen}/s</>, tip);
+    }
+    if (m.comfort) {
+      const tip = `Comfort: ${m.comfort > 0 ? '+' : ''}${m.comfort}`;
+      add('cf', m.comfort > 0 ? 'good' : 'bad', <>{ico('comfort', tip)} {m.comfort > 0 ? '+' : ''}{m.comfort} comfort</>, tip);
+    }
+    if (m.harvest?.bonus) {
+      const mul = m.harvest.bonusMul ?? 1;
+      add('hv', 'good', <>{m.harvest.bonus.map((r) => resIcon(r, `Harvest bonus: ${rn(r)} ×${mul}`))} ×{mul}</>, `Harvest bonus: ${m.harvest.bonus.map(rn).join(', ')} ×${mul}`);
+    }
     if (m.harvest?.rate && !compact) add('rng', 'neutral', `reach ${m.harvest.range}`);
-    if (m.harvest?.find) add('find', 'info', <>finds {m.harvest.find.map((f) => <ResourceIcon key={f.res} id={f.res} size={12} />)}</>);
-    if (m.harvest?.magnet) add('mg', 'good', <>{ico('compass')} +{m.harvest.magnet} pull</>);
+    if (m.harvest?.find) {
+      add('find', 'info', <>finds {m.harvest.find.map((f) => resIcon(f.res, `Can find: ${rn(f.res)}`))}</>, `Finds: ${m.harvest.find.map((f) => rn(f.res)).join(', ')}`);
+    }
+    if (m.harvest?.magnet) {
+      const tip = `Magnet: +${m.harvest.magnet} pull`;
+      add('mg', 'good', <>{ico('compass', tip)} +{m.harvest.magnet} pull</>, tip);
+    }
     if (m.weapon) {
-      add('dps', 'neutral', <>{ico('firepower')} {(m.weapon.dmg * m.weapon.rate).toFixed(0)} dps{m.weapon.splash ? ' splash' : ''}</>);
+      const dps = (m.weapon.dmg * m.weapon.rate).toFixed(0);
+      const dpsTip = `Firepower: ${dps} dps${m.weapon.splash ? ' (splash)' : ''}`;
+      add('dps', 'neutral', <>{ico('firepower', dpsTip)} {dps} dps{m.weapon.splash ? ' splash' : ''}</>, dpsTip);
       if (!compact) add('wr', 'neutral', `range ${m.weapon.range}`);
-      add('ammo', m.weapon.ammo ? 'neutral' : 'good', m.weapon.ammo ? <>ammo: {resIcon(m.weapon.ammo.res)} {rn(m.weapon.ammo.res)}</> : 'no ammo');
-      if (m.weapon.effect === 'poison') add('fx', 'info', <>{ico('warn')} poisons</>);
-      if (m.weapon.effect === 'slow' || m.weapon.kind === 'bubble') add('fx', 'cold', <>{ico('wind')} slows</>);
-      if (m.weapon.effect === 'burn') add('fx', 'hot', <>{ico('heat')} ignites</>);
+      const ammoTip = m.weapon.ammo ? `Ammo: ${rn(m.weapon.ammo.res)}` : 'Ammo: none needed';
+      add('ammo', m.weapon.ammo ? 'neutral' : 'good', m.weapon.ammo ? <>ammo: {resIcon(m.weapon.ammo.res, ammoTip)} {rn(m.weapon.ammo.res)}</> : 'no ammo', ammoTip);
+      if (m.weapon.effect === 'poison') add('fx', 'info', <>{ico('warn', 'Weapon effect: poisons')} poisons</>, 'Weapon effect: poisons');
+      if (m.weapon.effect === 'slow' || m.weapon.kind === 'bubble') add('fx', 'cold', <>{ico('wind', 'Weapon effect: slows')} slows</>, 'Weapon effect: slows');
+      if (m.weapon.effect === 'burn') add('fx', 'hot', <>{ico('heat', 'Weapon effect: ignites')} ignites</>, 'Weapon effect: ignites');
     }
-    if (m.process) add('pr', 'info', <>{Object.entries(m.process.input).map(([r, n]) => <span key={r}>{n}<ResourceIcon id={r} size={12} /></span>)} → {Object.entries(m.process.output).map(([r, n]) => <span key={r}>{n}<ResourceIcon id={r} size={12} /></span>)} /{m.process.every}s</>);
-    if (m.shield) add('sh', 'good', <>{ico('hull')} blocks hits</>);
-    if (m.scare) add('sc', 'good', <>{ico('warn')} fewer critters</>);
-    if (m.preserve) add('pres', 'good', <>{ico('coin')} rare goods +15% value</>);
-    if (m.light) add('lt', 'good', <>{ico('sun')} big night light</>);
+    if (m.process) {
+      const inTxt = Object.entries(m.process.input).map(([r, n]) => `${n} ${rn(r as Res)}`).join(' + ');
+      const outTxt = Object.entries(m.process.output).map(([r, n]) => `${n} ${rn(r as Res)}`).join(' + ');
+      add('pr', 'info', <>{Object.entries(m.process.input).map(([r, n]) => <span key={r}>{n}{resIcon(r as Res, `Processor input: ${rn(r as Res)}`)}</span>)} → {Object.entries(m.process.output).map(([r, n]) => <span key={r}>{n}{resIcon(r as Res, `Processor output: ${rn(r as Res)}`)}</span>)} /{m.process.every}s</>, `Processor: ${inTxt} → ${outTxt} every ${m.process.every}s`);
+    }
+    if (m.shield) add('sh', 'good', <>{ico('hull', 'Shield: blocks hits')} blocks hits</>, 'Shield: blocks hits');
+    if (m.scare) add('sc', 'good', <>{ico('warn', 'Scares critters away')} fewer critters</>, 'Scares critters away');
+    if (m.preserve) add('pres', 'good', <>{ico('coin', 'Rare goods sell for +15%')} rare goods +15% value</>, 'Rare goods sell for +15%');
+    if (m.light) add('lt', 'good', <>{ico('sun', 'Lights up the night')} big night light</>, 'Lights up the night');
     for (const t of m.tags ?? []) {
-      if (t === 'noisy') add('t' + t, 'bad', <>{ico('horn')} noisy</>, 'Annoys comfort parts next to it');
-      if (t === 'hot') add('t' + t, 'hot', <>{ico('heat')} hot</>, 'Speeds up heat-loving neighbours, warms comfort, lifts balloons');
-      if (t === 'cold') add('t' + t, 'cold', <>{ico('wind')} cold</>, 'Cools weapons (+fire rate) and hot engines (−fuel)');
-      if (t === 'edge') add('t' + t, 'neutral', <>{ico('grid')} edge-mounted</>, 'Weaker when placed away from the hull edge');
-      if (t === 'quiet' && !compact) add('t' + t, 'good', <>{ico('comfort')} quiet</>);
+      if (t === 'noisy') add('t' + t, 'bad', <>{ico('horn', 'Annoys comfort parts next to it')} noisy</>, 'Annoys comfort parts next to it');
+      if (t === 'hot') add('t' + t, 'hot', <>{ico('heat', 'Speeds up heat-loving neighbours, warms comfort, lifts balloons')} hot</>, 'Speeds up heat-loving neighbours, warms comfort, lifts balloons');
+      if (t === 'cold') add('t' + t, 'cold', <>{ico('wind', 'Cools weapons (+fire rate) and hot engines (−fuel)')} cold</>, 'Cools weapons (+fire rate) and hot engines (−fuel)');
+      if (t === 'edge') add('t' + t, 'neutral', <>{ico('grid', 'Weaker when placed away from the hull edge')} edge-mounted</>, 'Weaker when placed away from the hull edge');
+      if (t === 'quiet' && !compact) add('t' + t, 'good', <>{ico('comfort', 'Quiet: no racket for its neighbours')} quiet</>, 'Quiet: no racket for its neighbours');
     }
-    add('wt', m.weight < 0 ? 'good' : m.weight >= 3 ? 'bad' : 'neutral', <>{ico('weight')} {m.weight}</>);
+    add('wt', m.weight < 0 ? 'good' : m.weight >= 3 ? 'bad' : 'neutral', <>{ico('weight', `Weight: ${m.weight}`)} {m.weight}</>, `Weight: ${m.weight}`);
   } else if (p.kind === 'loco') {
     const l = LOCO[id];
-    add('sp', l.speed >= 1 ? 'good' : 'neutral', <>{ico('speed')} ×{l.speed}</>);
-    add('wt', l.weight >= 4 ? 'bad' : 'neutral', <>{ico('weight')} {l.weight}</>);
-    if (l.hp) add('hp', l.hp > 0 ? 'good' : 'bad', <>{ico('hull')} {l.hp > 0 ? '+' : ''}{l.hp}</>);
+    add('sp', l.speed >= 1 ? 'good' : 'neutral', <>{ico('speed', `Speed: ×${l.speed}`)} ×{l.speed}</>, `Speed: ×${l.speed}`);
+    add('wt', l.weight >= 4 ? 'bad' : 'neutral', <>{ico('weight', `Weight: ${l.weight}`)} {l.weight}</>, `Weight: ${l.weight}`);
+    if (l.hp) add('hp', l.hp > 0 ? 'good' : 'bad', <>{ico('hull', `Hull: ${l.hp > 0 ? '+' : ''}${l.hp}`)} {l.hp > 0 ? '+' : ''}{l.hp}</>, `Hull: ${l.hp > 0 ? '+' : ''}${l.hp}`);
   } else {
     const f = FRAME[id];
-    add('wt', f.wpc <= 0.2 ? 'good' : f.wpc >= 0.8 ? 'bad' : 'neutral', <>{ico('weight')} {f.wpc}/cell</>);
-    if (f.hpc) add('hp', f.hpc > 0 ? 'good' : 'bad', <>{ico('hull')} {f.hpc > 0 ? '+' : ''}{f.hpc}/cell</>);
-    if (f.comfort) add('cf', 'good', <>{ico('comfort')} +{f.comfort}</>);
-    if (f.solarMul) add('sol', 'good', <>{ico('sun')} ×{f.solarMul}</>);
-    if (f.rpc) add('rpc', 'good', <>{ico('repair')} +{f.rpc}/s per cell</>);
+    add('wt', f.wpc <= 0.2 ? 'good' : f.wpc >= 0.8 ? 'bad' : 'neutral', <>{ico('weight', `Weight: ${f.wpc} per tile`)} {f.wpc}/cell</>, `Weight: ${f.wpc} per tile`);
+    if (f.hpc) add('hp', f.hpc > 0 ? 'good' : 'bad', <>{ico('hull', `Hull: ${f.hpc > 0 ? '+' : ''}${f.hpc} per tile`)} {f.hpc > 0 ? '+' : ''}{f.hpc}/cell</>, `Hull: ${f.hpc > 0 ? '+' : ''}${f.hpc} per tile`);
+    if (f.comfort) add('cf', 'good', <>{ico('comfort', `Comfort: +${f.comfort}`)} +{f.comfort}</>, `Comfort: +${f.comfort}`);
+    if (f.solarMul) add('sol', 'good', <>{ico('sun', `Solar power: ×${f.solarMul}`)} ×{f.solarMul}</>, `Solar power: ×${f.solarMul}`);
+    if (f.rpc) add('rpc', 'good', <>{ico('repair', `Hull regen: +${f.rpc}/s per tile`)} +{f.rpc}/s per cell</>, `Hull regen: +${f.rpc}/s per tile`);
   }
   return <div className="flex flex-wrap gap-1">{chips}</div>;
 }
@@ -77,15 +116,16 @@ export function PartPorts({ id, className }: { id: string; className?: string })
   for (const p of m.ports ?? []) {
     const arrow = p.dir === 'in' ? 'in ←' : p.dir === 'out' ? '→ out' : '↔ in/out';
     const side = { n: 'top', e: 'right', s: 'bottom', w: 'left' }[p.side];
+    const tip = `${p.media} port on the ${side} edge of the footprint`;
     chips.push(
       <Chip key={`${p.media}${p.dir}${p.side}${p.cell ? `${p.cell.x},${p.cell.y}` : ''}`} tone={p.media === 'power' ? 'good' : p.media === 'heat' ? 'hot' : 'amber'}
-        title={`${p.media} port on the ${side} edge of the footprint`}>
-        <Icon name={p.media} size={11} /> {arrow}
+        title={tip}>
+        <Icon name={p.media} size={11} title={tip} /> {arrow}
       </Chip>,
     );
   }
-  if (m.buffers?.fuel) chips.push(<Chip key="buf-fuel" tone="amber" title="Stores fuel for the network"><Icon name="fuel" size={11} /> tank {m.buffers.fuel.capacity}</Chip>);
-  if (m.buffers?.heat) chips.push(<Chip key="buf-heat" tone="hot" title="Stores heat for the network"><Icon name="heat" size={11} /> heat store {m.buffers.heat.capacity}</Chip>);
+  if (m.buffers?.fuel) chips.push(<Chip key="buf-fuel" tone="amber" title="Stores fuel for the network"><Icon name="fuel" size={11} title="Stores fuel for the network" /> tank {m.buffers.fuel.capacity}</Chip>);
+  if (m.buffers?.heat) chips.push(<Chip key="buf-heat" tone="hot" title="Stores heat for the network"><Icon name="heat" size={11} title="Stores heat for the network" /> heat store {m.buffers.heat.capacity}</Chip>);
   if (!chips.length) return null;
   return <div className={className ?? 'flex flex-wrap gap-1'}>{chips}</div>;
 }

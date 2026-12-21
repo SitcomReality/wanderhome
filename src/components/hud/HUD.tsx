@@ -74,14 +74,14 @@ export function HUD({ game, tick, open, onHide }: { game: Game; tick: number; op
                 <b style={{ color: RES_INFO[r].tier === 'common' ? undefined : TIER_COLOR[RES_INFO[r].tier] }}>{fmtNum(Math.floor(game.res[r]))}</b>
                 {game.keep[r] > 0 && (
                   <span className={`inline-flex ${game.res[r] >= game.keep[r] ? 'text-[color:var(--accent)]' : 'text-[color:var(--fg-muted)]'}`}>
-                    <Icon name="lock" size={11} />
+                    <Icon name="lock" size={11} title={`Locked: kept back from auto-sell (${game.keep[r]} in Supplies)`} />
                   </span>
                 )}
               </span>
             ))}
           </div>
           <div className="mt-1 flex items-center gap-2 text-[length:var(--type-xs)] text-[color:var(--fg-muted)]">
-            <Icon name="cargo" size={14} />
+            <Icon name="cargo" size={14} title={`Cargo hold: ${Math.floor(used)} / ${game.cargoCap} used`} />
             <ProgressBar value={used} max={game.cargoCap} tone={used >= game.cargoCap ? 'bad' : used > game.cargoCap * 0.8 ? 'hot' : 'cold'} className="min-w-8 flex-1" />
             <span className="whitespace-nowrap tabular-nums text-[color:var(--fg)]">{Math.floor(used)}/{game.cargoCap}</span>
             <span className="inline-flex items-center gap-1 whitespace-nowrap text-[color:var(--fg-muted)]"><Icon name="target" size={12} /> project &amp; locks</span>

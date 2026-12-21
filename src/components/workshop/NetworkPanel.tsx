@@ -37,14 +37,17 @@ function MediumBlock({ game, media, expanded }: { game: Game; media: NetMedia; e
   return (
     <div className="rounded-[var(--radius-md)] border border-[color:var(--line)] bg-[var(--card)] px-2 py-1.5">
       <div className="flex items-center gap-1.5">
-        <Icon name={meta.icon} size={13} className="text-[color:var(--fg-muted)]" />
+        <Icon name={meta.icon} size={13} className="text-[color:var(--fg-muted)]" title={`${meta.name} network — supply, demand and throttle`} />
         <span className="flex-1 text-[length:var(--type-xs)] font-bold text-[color:var(--fg)]">{meta.name}</span>
-        {media === 'fuel' && med.capacity > 0 && (
-          <Chip tone={med.stored <= 1e-6 ? 'hot' : 'neutral'} title="stored / tank capacity">
-            <ResourceIcon id="fuel" size={12} /> {Math.round(med.stored)}/{Math.round(med.capacity)}
-          </Chip>
-        )}
-        <Chip tone={live ? throttleTone(med.throttle) : 'neutral'}>{live ? pct(med.throttle) : '—'}</Chip>
+        {media === 'fuel' && med.capacity > 0 && (() => {
+          const storedTip = `Fuel stored: ${Math.round(med.stored)} / ${Math.round(med.capacity)} (tank capacity)`;
+          return (
+            <Chip tone={med.stored <= 1e-6 ? 'hot' : 'neutral'} title={storedTip}>
+              <ResourceIcon id="fuel" size={12} title={storedTip} /> {Math.round(med.stored)}/{Math.round(med.capacity)}
+            </Chip>
+          );
+        })()}
+        <Chip tone={live ? throttleTone(med.throttle) : 'neutral'} title={live ? `${meta.name} throttle: ${pct(med.throttle)} of demand met` : `${meta.name}: no flow yet — place ported parts side by side`}>{live ? pct(med.throttle) : '—'}</Chip>
       </div>
       <div className="mt-0.5 text-[length:var(--type-xs)] text-[color:var(--fg-muted)]">
         {live ? <span>supply {rateText(media, med.supply, med.demand)}</span>
@@ -90,13 +93,17 @@ function Warnings({ game, medias }: { game: Game; medias: NetMedia[] }) {
   const shown = rows.slice(0, 6);
   return (
     <div className="mt-1.5 space-y-0.5">
-      {shown.map((r) => (
-        <div key={r.key} className={`flex items-center gap-1.5 text-[length:var(--type-xs)] ${r.severity === 'bad' ? 'text-[color:var(--bad)]' : 'text-[color:var(--warn)]'}`}>
-          <Icon name={MEDIA_META[r.media].icon} size={12} />
-          <span className="font-semibold">{partName(game, r.idx)}</span>
-          <span className="min-w-0 flex-1 truncate text-right opacity-80">{r.status}</span>
-        </div>
-      ))}
+      {shown.map((r) => {
+        const medName = MEDIA_META[r.media].name;
+        const tip = `${medName} warning: ${partName(game, r.idx)} — ${r.status}`;
+        return (
+          <div key={r.key} title={tip} className={`flex items-center gap-1.5 text-[length:var(--type-xs)] ${r.severity === 'bad' ? 'text-[color:var(--bad)]' : 'text-[color:var(--warn)]'}`}>
+            <Icon name={MEDIA_META[r.media].icon} size={12} title={tip} />
+            <span className="font-semibold">{partName(game, r.idx)}</span>
+            <span className="min-w-0 flex-1 truncate text-right opacity-80">{r.status}</span>
+          </div>
+        );
+      })}
       {rows.length > shown.length && <div className="text-[length:var(--type-xs)] text-[color:var(--fg-muted)]">+{rows.length - shown.length} more needs attention</div>}
     </div>
   );
@@ -118,7 +125,7 @@ export function NetworkPanel({ game, media, preview }: { game: Game; media: NetO
         <h3 className="text-[length:var(--type-xs)] font-bold uppercase tracking-[0.14em] text-[color:var(--fg-muted)]">Overlay</h3>
         {previewing && (
           <span className="inline-flex items-center gap-1 text-[length:var(--type-xs)] text-[color:var(--cold)]" title="The hovered change will rewire these links — new couplings are drawn as slate predictions on the bench.">
-            <Icon name="sparkle" size={12} /> preview
+            <Icon name="sparkle" size={12} title="The hovered change will rewire these links — new couplings are drawn as slate predictions on the bench." /> preview
           </span>
         )}
       </div>

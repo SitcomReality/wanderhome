@@ -18,23 +18,23 @@ function entriesFor(cat: BookCat, game: Game): Entry[] {
   const book = meta.book[cat];
   switch (cat) {
     case 'biomes': return BIOMES.map((b) => ({ id: b.id, name: b.name, e: book[b.id], countLabel: 'visits', flavor: BIOME_FLAVOR[b.id] ?? '', hint: BAND_HINT[b.band] ?? '',
-      chip: <span className="block h-8 w-8 rounded-lg border border-black/30" style={{ background: `linear-gradient(135deg, rgb(${b.color.join(',')}), rgb(${b.color.map((c) => c * 0.7).join(',')}))` }} /> }));
+      chip: <span className="block h-8 w-8 rounded-lg border border-black/30" title={`Biome: ${b.name}`} style={{ background: `linear-gradient(135deg, rgb(${b.color.join(',')}), rgb(${b.color.map((c) => c * 0.7).join(',')}))` }} /> }));
     case 'resources': return RESOURCES.map((r) => ({ id: r.id, name: r.name, e: book[r.id], countLabel: 'pickups', flavor: r.found, hint: `A ${r.tier} resource`,
-      chip: <span className="text-2xl">{r.icon}</span> }));
+      chip: <span className="text-2xl" title={`Resource: ${r.name}`}>{r.icon}</span> }));
     case 'critters': return MOBS.map((m) => ({ id: m.id, name: m.name, e: book[m.id], countLabel: 'bonked', flavor: MOB_FLAVOR[m.id] ?? '', hint: m.biomes.length ? `Roams the ${BIOME[m.biomes[0]]?.name ?? 'wilds'}` : 'Roams far from home',
-      chip: <span className="block h-7 w-7 rounded-full border-2 border-black/30" style={{ background: m.color }} /> }));
+      chip: <span className="block h-7 w-7 rounded-full border-2 border-black/30" title={`Critter: ${m.name}`} style={{ background: m.color }} /> }));
     case 'landmarks': return LANDMARKS.map((l) => ({ id: l.id, name: l.name, e: book[l.id], countLabel: 'visits', flavor: l.lines[0] ?? '', hint: l.where === 'any' ? 'Could be anywhere' : 'Found in certain lands',
-      chip: <span className="text-2xl">{LM_ICON[l.shape] ?? '🗿'}</span> }));
+      chip: <span className="text-2xl" title={`Landmark: ${l.name}`}>{LM_ICON[l.shape] ?? '🗿'}</span> }));
     case 'blueprints': return PARTS.map((p) => ({ id: p.id, name: p.name, e: book[p.id], countLabel: 'learned', flavor: p.desc, hint: `A ${p.catName.toLowerCase()} design`,
-      chip: book[p.id] ? <PartIcon id={p.id} size={32} /> : <span className="text-xl">📐</span> }));
+      chip: book[p.id] ? <span title={`Blueprint: ${p.name}`}><PartIcon id={p.id} size={32} /></span> : <span className="text-xl" title="Blueprint not yet learned">📐</span> }));
     case 'towns': {
       const out: Entry[] = Object.entries(book).map(([id, e]) => {
         const kt = game.towns[id.split(':').slice(1).join(':')];
         const name = e.name ?? kt?.name ?? 'A town', biome = e.biome ?? kt?.biome ?? 'grass';
         return { id, name, e, countLabel: 'visits', flavor: `A ${BIOME[biome]?.name ?? 'quiet'} town${e.gen !== meta.generation ? ` (met by generation ${e.gen})` : ''}.`, hint: '',
-          chip: <span className="flex h-8 w-8 items-center justify-center rounded-lg text-lg" style={{ background: `rgb(${(BIOME[biome]?.color ?? [120, 160, 90]).join(',')})` }}>🏘️</span> };
+          chip: <span className="flex h-8 w-8 items-center justify-center rounded-lg text-lg" title={`Town: ${name}`} style={{ background: `rgb(${(BIOME[biome]?.color ?? [120, 160, 90]).join(',')})` }}>🏘️</span> };
       });
-      for (let i = out.length; i < TOWN_BOOK_TARGET; i++) out.push({ id: 'unknown' + i, name: '???', countLabel: '', flavor: '', hint: 'A town yet to be met', chip: <span className="text-xl">🏘️</span> });
+      for (let i = out.length; i < TOWN_BOOK_TARGET; i++) out.push({ id: 'unknown' + i, name: '???', countLabel: '', flavor: '', hint: 'A town yet to be met', chip: <span className="text-xl" title="Town not yet visited">🏘️</span> });
       return out;
     }
   }
@@ -48,7 +48,7 @@ function Scrapbook({ game }: { game: Game }) {
     <>
       <div className="mb-3 grid grid-cols-3 gap-1.5 sm:grid-cols-6">
         {BOOK_CATS.map((c) => (
-          <button key={c.id} onClick={() => setCat(c.id)} className={`rounded-xl border p-2 text-left transition ${cat === c.id ? 'border-amber-300/60 bg-amber-400/10' : 'border-white/10 bg-white/[0.03] hover:bg-white/[0.07]'}`}>
+          <button key={c.id} onClick={() => setCat(c.id)} title={`${c.name}: ${bookFound(c.id)} / ${bookTotal(c.id)} found`} className={`rounded-xl border p-2 text-left transition ${cat === c.id ? 'border-amber-300/60 bg-amber-400/10' : 'border-white/10 bg-white/[0.03] hover:bg-white/[0.07]'}`}>
             <div className="text-sm font-bold text-stone-100">{c.icon} {c.name}</div>
             <Bar value={bookPct(c.id)} max={100} color="#ffc8dd" className="mt-1 !h-1.5" />
             <div className="mt-0.5 text-[10px] text-stone-500">{Math.floor(bookPct(c.id))}%</div>
@@ -75,7 +75,7 @@ function Scrapbook({ game }: { game: Game }) {
           </div>
         ) : (
           <div key={x.id} className="flex gap-2.5 rounded-xl border border-dashed border-white/10 bg-black/20 p-2.5 opacity-70">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-black/40 text-xl text-stone-600 grayscale brightness-0 invert-[.25]">{cat === 'blueprints' || cat === 'towns' ? '?' : x.chip}</div>
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-black/40 text-xl text-stone-600 grayscale brightness-0 invert-[.25]" title={x.hint || 'Not yet discovered'}>{cat === 'blueprints' || cat === 'towns' ? '?' : x.chip}</div>
             <div className="min-w-0"><b className="text-sm text-stone-500">???</b><div className="text-[11px] text-stone-600">{x.hint}</div></div>
           </div>
         ))}
@@ -163,6 +163,13 @@ function Guestbook() {
   );
 }
 
+const TAB_HINTS: Record<Tab, string> = {
+  book: 'Scrapbook — every biome, resource, critter, landmark, blueprint and town the family has found',
+  postcards: 'Postcards — keepsakes sent home from the road, kept across every generation',
+  milestones: 'Milestones — lifetime goals tiered from bronze to gold, with their rewards',
+  guests: 'Guestbook — visitors who stopped by the house',
+};
+
 export function Memories({ game, onClose, tick, initial = 'book' }: { game: Game; onClose: () => void; tick: number; initial?: Tab }) {
   void tick;
   const [tab, setTab] = useState<Tab>(initial);
@@ -170,7 +177,7 @@ export function Memories({ game, onClose, tick, initial = 'book' }: { game: Game
   return (
     <Modal wide onClose={onClose} title={<span>📖 Family Memories <span className="text-sm font-normal text-stone-400">· the {meta.family}s</span></span>}>
       <div className="mb-4 flex flex-wrap gap-1">
-        {tabs.map(([t, l]) => <button key={t} onClick={() => setTab(t)} className={`rounded-lg px-3 py-1.5 text-xs font-black ${tab === t ? 'bg-amber-400 text-stone-900' : 'bg-white/5 text-stone-300 hover:bg-white/10'}`}>{l}</button>)}
+        {tabs.map(([t, l]) => <button key={t} onClick={() => setTab(t)} title={TAB_HINTS[t]} className={`rounded-lg px-3 py-1.5 text-xs font-black ${tab === t ? 'bg-amber-400 text-stone-900' : 'bg-white/5 text-stone-300 hover:bg-white/10'}`}>{l}</button>)}
       </div>
       {tab === 'book' && <Scrapbook game={game} />}
       {tab === 'postcards' && <Postcards />}

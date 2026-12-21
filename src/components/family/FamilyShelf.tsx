@@ -22,7 +22,7 @@ export function FamilyShelf() {
                   <div className="text-sm font-bold text-stone-100">{g.family} · Generation {g.gen}</div>
                   <div className="text-[11px] text-stone-400">{fmtNum(g.distance)} tiles · loved the {BIOME[g.favorite]?.name ?? 'road'} · retired {new Date(g.date).toLocaleDateString()}</div>
                 </div>
-                <span className="text-sm font-bold text-amber-200">✨ {g.sparks}</span>
+                <span className="text-sm font-bold text-amber-200" title={`${g.sparks} Legacy Sparks earned`}>✨ {g.sparks}</span>
               </button>
               {open === i && <div className="mt-2"><SummaryGrid s={g} /></div>}
             </div>

@@ -12,7 +12,7 @@ export function SummaryGrid({ s }: { s: PastGen }) {
   ];
   return (
     <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
-      {rows.map(([k, v]) => <div key={k} className="rounded-lg bg-white/5 px-2 py-1.5"><div className="text-[10px] text-stone-500">{k}</div><div className="truncate text-sm font-black text-stone-100">{v}</div></div>)}
+      {rows.map(([k, v]) => <div key={k} className="rounded-lg bg-white/5 px-2 py-1.5" title={k === 'Net worth' ? `Net worth in coins: ${fmtNum(s.netWorth)}` : undefined}><div className="text-[10px] text-stone-500">{k}</div><div className="truncate text-sm font-black text-stone-100">{v}</div></div>)}
     </div>
   );
 }

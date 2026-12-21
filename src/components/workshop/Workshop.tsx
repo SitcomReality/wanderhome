@@ -1123,7 +1123,7 @@ function WorkshopComponent({ game, onClose, preselectPart }: { game: Game; onClo
                 {hasRefund && <span className="inline-flex items-center gap-1"><span className="text-[10px] font-bold text-[color:var(--fg-muted)]">Returns</span><CostChip cost={preview!.refund} game={game} /></span>}
                 {hasLocker && Object.entries(preview!.lockerDelta).map(([id, n]) => (
                   <span key={id} data-receipt-stat="locker" className="inline-flex items-center gap-1 rounded-[var(--radius-pill)] border border-[color:var(--line)] px-1.5 py-0.5 text-[10px] font-bold text-[color:var(--fg)]">
-                    <Icon name="crates" size={11} /> {MOD[id]?.name ?? id} {n > 0 ? `+${n}` : `−${Math.abs(n)}`}
+                    <Icon name="crates" size={11} title={`Locker: ${MOD[id]?.name ?? id} ${n > 0 ? `+${n}` : `−${Math.abs(n)}`}`} /> {MOD[id]?.name ?? id} {n > 0 ? `+${n}` : `−${Math.abs(n)}`}
                   </span>
                 ))}
               </div>
@@ -1178,9 +1178,10 @@ function WorkshopComponent({ game, onClose, preselectPart }: { game: Game; onClo
 }
 
 function ReceiptStat({ id, icon, label, value, good }: { id: string; icon: IconName; label: string; value: string; good: boolean }) {
+  const tip = `${label} on release: ${value}`;
   return (
-    <span data-receipt-stat={id} className={`inline-flex items-center gap-1 rounded-[var(--radius-pill)] border px-1.5 py-0.5 text-[10px] font-bold ${good ? 'border-[color:color-mix(in_srgb,var(--good)_45%,transparent)] text-[color:var(--good)]' : 'border-[color:color-mix(in_srgb,var(--bad)_45%,transparent)] text-[color:var(--bad)]'}`}>
-      <Icon name={icon} size={11} /> {label} {value}
+    <span data-receipt-stat={id} title={tip} className={`inline-flex items-center gap-1 rounded-[var(--radius-pill)] border px-1.5 py-0.5 text-[10px] font-bold ${good ? 'border-[color:color-mix(in_srgb,var(--good)_45%,transparent)] text-[color:var(--good)]' : 'border-[color:color-mix(in_srgb,var(--bad)_45%,transparent)] text-[color:var(--bad)]'}`}>
+      <Icon name={icon} size={11} title={tip} /> {label} {value}
     </span>
   );
 }

@@ -21,15 +21,16 @@ export function LockControl({ game, r, onChange }: { game: Game; r: Res; onChang
     onChange?.();
   };
   const v = game.keep[r];
+  const stateTip = v > 0 ? `Locked: keep ${v} back from auto-sell` : 'Unlocked: auto-sell can take it all';
   return (
     <span className="inline-flex items-center gap-0.5">
-      <button className="rounded px-1 text-stone-400 hover:bg-white/10 hover:text-white" onClick={() => set(v - 10)}>−</button>
-      <span className={`relative inline-flex items-center rounded-md border px-1 ${v > 0 ? 'border-amber-300/40 bg-amber-400/10' : 'border-white/10 bg-black/30'}`}>
-        <span className="mr-0.5 text-[10px]">{v > 0 ? '🔒' : '🔓'}</span>
-        <input type="number" min={0} value={v} onChange={(e) => set(+e.target.value || 0)}
+      <button className="rounded px-1 text-stone-400 hover:bg-white/10 hover:text-white" title="Lower the lock by 10" onClick={() => set(v - 10)}>−</button>
+      <span className={`relative inline-flex items-center rounded-md border px-1 ${v > 0 ? 'border-amber-300/40 bg-amber-400/10' : 'border-white/10 bg-black/30'}`} title={stateTip}>
+        <span className="mr-0.5 text-[10px]" title={stateTip}>{v > 0 ? '🔒' : '🔓'}</span>
+        <input type="number" min={0} value={v} aria-label={`Lock ${RES_INFO[r].name}`} onChange={(e) => set(+e.target.value || 0)}
           className="w-11 bg-transparent text-right text-xs tabular-nums text-stone-100 outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none" />
       </span>
-      <button className="rounded px-1 text-stone-400 hover:bg-white/10 hover:text-white" onClick={() => set(v + 10)}>+</button>
+      <button className="rounded px-1 text-stone-400 hover:bg-white/10 hover:text-white" title="Raise the lock by 10" onClick={() => set(v + 10)}>+</button>
       <button className="ml-0.5 rounded px-1 text-[10px] text-stone-500 hover:bg-white/10 hover:text-white" title="Lock everything you currently hold" onClick={() => set(Math.floor(game.res[r]))}>all</button>
       <button className="rounded px-1 text-[10px] text-stone-500 hover:bg-white/10 hover:text-white" title="Unlock" onClick={() => set(0)}>0</button>
     </span>
@@ -43,10 +44,10 @@ export function CapControl({ game, r, onChange }: { game: Game; r: Res; onChange
   const set = (n: number) => { game.collectCap[r] = n < 0 ? -1 : Math.max(0, Math.round(n)); force((x) => x + 1); onChange?.(); };
   return (
     <span className="inline-flex items-center gap-0.5" title="Stop collecting at this amount. Blank means no limit.">
-      <button className="rounded px-1 text-stone-400 hover:bg-white/10 hover:text-white" onClick={() => set(v < 0 ? -1 : v - 10)}>−</button>
-      <span className={`relative inline-flex items-center rounded-md border px-1 ${v >= 0 ? 'border-sky-300/40 bg-sky-400/10' : 'border-white/10 bg-black/30'}`}>
-        <span className="mr-0.5 text-[10px]">{v >= 0 ? '⏳' : '∞'}</span>
-        <input type="text" inputMode="numeric" placeholder="∞" value={v >= 0 ? v : ''}
+      <button className="rounded px-1 text-stone-400 hover:bg-white/10 hover:text-white" title="Lower the collection limit by 10" onClick={() => set(v < 0 ? -1 : v - 10)}>−</button>
+      <span className={`relative inline-flex items-center rounded-md border px-1 ${v >= 0 ? 'border-sky-300/40 bg-sky-400/10' : 'border-white/10 bg-black/30'}`} title={v >= 0 ? `Collecting stops at ${v}` : 'No collection limit'}>
+        <span className="mr-0.5 text-[10px]" title={v >= 0 ? 'Collection limit is on' : 'No collection limit'}>{v >= 0 ? '⏳' : '∞'}</span>
+        <input type="text" inputMode="numeric" placeholder="∞" value={v >= 0 ? v : ''} aria-label={`Collect ${RES_INFO[r].name} up to`}
           onChange={(e) => {
             const t = e.target.value.trim();
             if (!/^\d*$/.test(t)) return;
@@ -54,7 +55,7 @@ export function CapControl({ game, r, onChange }: { game: Game; r: Res; onChange
           }}
           className="w-11 bg-transparent text-right text-xs tabular-nums text-stone-100 outline-none placeholder:text-stone-500" />
       </span>
-      <button className="rounded px-1 text-stone-400 hover:bg-white/10 hover:text-white" onClick={() => set((v < 0 ? Math.floor(game.res[r]) : v) + 10)}>+</button>
+      <button className="rounded px-1 text-stone-400 hover:bg-white/10 hover:text-white" title="Raise the collection limit by 10" onClick={() => set((v < 0 ? Math.floor(game.res[r]) : v) + 10)}>+</button>
       <button className="rounded px-1 text-[10px] text-stone-500 hover:bg-white/10 hover:text-white" title="Stop collecting at what you have now" onClick={() => set(Math.floor(game.res[r]))}>now</button>
       <button className="rounded px-1 text-[10px] text-stone-500 hover:bg-white/10 hover:text-white" title="No limit" onClick={() => set(-1)}>∞</button>
     </span>
@@ -88,8 +89,8 @@ export function Stores({ game, onClose }: { game: Game; onClose: () => void }) {
         <div className="w-40"><Bar value={used} max={game.cargoCap} color="#7fd1e8" /></div>
         <span className="max-w-xl"><b className="text-amber-200">🔒 Lock</b> is never auto-sold. <b className="text-sky-200">⏳ Collect up to</b> stops gathering at a limit. The project reserves cargo room and sends the house after a specific build. A full hold pauses gathering while nothing is sellable — unlock, tick Auto-sell or turn on Trade runs to make room.</span>
         <span className="ml-auto flex gap-1">
-          <button className={`rounded-lg border px-2 py-1 font-bold ${game.settings.autoSell ? 'border-emerald-300/50 bg-emerald-400/15 text-emerald-200' : 'border-white/10 text-stone-400'}`} onClick={() => { game.settings.autoSell = !game.settings.autoSell; if (game.settings.autoSell) wakeTrade(game); refresh(); }}>💰 Auto-sell {game.settings.autoSell ? 'ON' : 'OFF'}</button>
-          <button className={`rounded-lg border px-2 py-1 font-bold ${game.settings.returnWhenFull ? 'border-emerald-300/50 bg-emerald-400/15 text-emerald-200' : 'border-white/10 text-stone-400'}`} onClick={() => { game.settings.returnWhenFull = !game.settings.returnWhenFull; if (game.settings.returnWhenFull) wakeTrade(game); refresh(); }}>🛒 Trade runs {game.settings.returnWhenFull ? 'ON' : 'OFF'}</button>
+          <button className={`rounded-lg border px-2 py-1 font-bold ${game.settings.autoSell ? 'border-emerald-300/50 bg-emerald-400/15 text-emerald-200' : 'border-white/10 text-stone-400'}`} title="Sell unlocked goods automatically whenever parked in a town" onClick={() => { game.settings.autoSell = !game.settings.autoSell; if (game.settings.autoSell) wakeTrade(game); refresh(); }}>💰 Auto-sell {game.settings.autoSell ? 'ON' : 'OFF'}</button>
+          <button className={`rounded-lg border px-2 py-1 font-bold ${game.settings.returnWhenFull ? 'border-emerald-300/50 bg-emerald-400/15 text-emerald-200' : 'border-white/10 text-stone-400'}`} title="Drive to a town when cargo is ~90% full and something can be auto-sold" onClick={() => { game.settings.returnWhenFull = !game.settings.returnWhenFull; if (game.settings.returnWhenFull) wakeTrade(game); refresh(); }}>🛒 Trade runs {game.settings.returnWhenFull ? 'ON' : 'OFF'}</button>
         </span>
       </div>
 
@@ -118,7 +119,7 @@ export function Stores({ game, onClose }: { game: Game; onClose: () => void }) {
                 <tr key={r} className={`border-t border-white/5 align-middle ${needed ? 'bg-amber-400/[0.04]' : ''}`}>
                   <td className="py-1.5 pr-2">
                     <div className="flex items-center gap-1.5">
-                      <span className="text-base">{info.icon}</span>
+                      <span className="text-base" title={`${info.name} — ${info.tier} resource`}>{info.icon}</span>
                       <div><div className="font-bold text-stone-100">{info.name}</div><div className="text-[9px] font-bold uppercase tracking-wider" style={{ color: TIER_COLOR[info.tier] }}>{info.tier}</div></div>
                     </div>
                   </td>
@@ -127,8 +128,8 @@ export function Stores({ game, onClose }: { game: Game; onClose: () => void }) {
                   <td><CapControl game={game} r={r} onChange={refresh} /></td>
                   <td className="text-[11px] tabular-nums">
                     {needed ? (
-                      <span className={have >= target ? 'font-bold text-emerald-300' : 'text-amber-200'} title={capBlocks ? 'Your collection limit is below the project target, so gathering will pause here' : isInput ? 'Input for a processor making a project resource' : 'Needed for the project'}>
-                        {fmtNum(Math.min(have, target))}/{fmtNum(target)}{isInput ? ' ⚙️' : ''}{capBlocks ? ' ⚠' : ''}
+                      <span className={have >= target ? 'font-bold text-emerald-300' : 'text-amber-200'} title={[capBlocks ? 'Your collection limit is below the project target, so gathering will pause here' : '', isInput ? 'Input for a processor making a project resource' : '', 'Needed for the project'].filter(Boolean).join(' · ')}>
+                        {fmtNum(Math.min(have, target))}/{fmtNum(target)}{isInput ? <> <span title="Input for a processor making a project resource">⚙️</span></> : null}{capBlocks ? <> <span title="Your collection limit is below the project target, so gathering will pause here">⚠</span></> : null}
                       </span>
                     ) : <span className="text-stone-600">—</span>}
                   </td>

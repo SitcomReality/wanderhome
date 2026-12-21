@@ -22,9 +22,10 @@ export function VisitorCard({ game, tick }: { game: Game; tick: number }) {
       break;
     case 'trader': {
       const rc = Object.entries(v.data.resCost as Record<string, number>)[0];
+      const partName = PART[v.data.partId as string]?.name ?? 'visitor';
       buttons = (<>
-        {rc && <Btn active disabled={!game.canAfford(v.data.resCost)} onClick={() => act('a')}>Trade {rc[1]} {RES_INFO[rc[0]]?.icon}</Btn>}
-        <Btn disabled={game.coins < v.data.coinPrice} onClick={() => act('b')}>Pay {v.data.coinPrice} 🪙</Btn>
+        {rc && <Btn active disabled={!game.canAfford(v.data.resCost)} onClick={() => act('a')} title={`Trade ${rc[1]} ${RES_INFO[rc[0]]?.name ?? rc[0]} for the ${partName} blueprint`}>Trade {rc[1]} {RES_INFO[rc[0]]?.icon}</Btn>}
+        <Btn disabled={game.coins < v.data.coinPrice} onClick={() => act('b')} title={`Pay ${v.data.coinPrice} coins for the ${partName} blueprint`}>Pay {v.data.coinPrice} 🪙</Btn>
         <Btn onClick={() => act('c')}>No thanks</Btn>
       </>);
       break;

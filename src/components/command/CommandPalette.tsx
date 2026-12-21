@@ -178,10 +178,10 @@ export function CommandPalette({ game, openPanel, closePalette, selectPart, hide
     );
     const items = section.items.map((it) => {
       const active = pointer === selected;
-      const lead = it.scope === 'town' ? <span className="shrink-0 text-stone-400">🏘️</span>
-        : it.scope === 'part' ? <PartIcon id={it.partId ?? it.id} size={22} className="shrink-0" />
-        : it.scope === 'resource' ? <span className="shrink-0">{RES_INFO[it.id].icon}</span>
-        : <span className="shrink-0 text-stone-400">{PANEL_EMOJI[it.id]}</span>;
+      const lead = it.scope === 'town' ? <span className="shrink-0 text-stone-400" title="Town" aria-hidden="true">🏘️</span>
+        : it.scope === 'part' ? <span className="inline-flex shrink-0" title={`Part: ${it.label}`}><PartIcon id={it.partId ?? it.id} size={22} /></span>
+        : it.scope === 'resource' ? <span className="shrink-0" title={`Resource: ${RES_INFO[it.id].name}`} aria-hidden="true">{RES_INFO[it.id].icon}</span>
+        : <span className="shrink-0 text-stone-400" title={`Panel: ${it.label}`} aria-hidden="true">{PANEL_EMOJI[it.id]}</span>;
       const el = (
         <button
           key={`r-${pointer}`}
@@ -221,6 +221,7 @@ export function CommandPalette({ game, openPanel, closePalette, selectPart, hide
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           placeholder="Search towns, parts, resources…"
+          aria-label="Search towns, parts and resources"
           className="w-full bg-black/50 border border-white/10 rounded-lg px-3 py-2 text-sm text-stone-100 placeholder:text-stone-500 focus:outline-none focus-visible:ring-1 focus-visible:ring-amber-400"
           onKeyDown={(e) => {
             if (!flat.length) return;

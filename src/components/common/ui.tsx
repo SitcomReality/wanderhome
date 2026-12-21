@@ -55,14 +55,16 @@ export function Chip({ children, tone = 'neutral', title }: { children: ReactNod
 
 export function CostView({ cost, game, className = '' }: { cost: Cost; game: Game; className?: string }) {
   const entries = Object.entries(cost).filter(([, v]) => v);
-  if (!entries.length) return <span className={`text-emerald-300 text-xs ${className}`}>Free</span>;
+  if (!entries.length) return <span className={`text-emerald-300 text-xs ${className}`} title="No materials or coins needed">Free</span>;
   return (
     <span className={`inline-flex flex-wrap gap-x-2 gap-y-0.5 text-xs ${className}`}>
       {entries.map(([k, v]) => {
         const have = k === 'coins' ? game.coins : game.res[k as Res];
         const ok = have >= (v as number);
+        const name = k === 'coins' ? 'Coins' : (RES_INFO[k as Res]?.name ?? k);
+        // Same convention as the M1 CostChip: name the resource and show have / need.
         return (
-          <span key={k} className={ok ? 'text-stone-200' : 'text-rose-400'}>
+          <span key={k} data-cost-entry={k} title={`${name}: ${fmtNum(have)} / ${fmtNum(v as number)}`} className={ok ? 'text-stone-200' : 'text-rose-400'}>
             {k === 'coins' ? '🪙' : RES_INFO[k as Res].icon}
             {fmtNum(v as number)}
           </span>
@@ -81,7 +83,7 @@ export function Modal({ title, onClose, children, wide = false }: { title: React
       >
         <div className="flex items-center justify-between border-b border-white/10 bg-gradient-to-r from-amber-500/15 to-fuchsia-500/10 px-5 py-3">
           <h2 className="font-black tracking-wide text-amber-100 text-lg">{title}</h2>
-          <button onClick={onClose} className="rounded-lg px-2 py-1 text-stone-300 hover:bg-white/10 hover:text-white">✕</button>
+          <button onClick={onClose} title="Close" aria-label="Close" className="rounded-lg px-2 py-1 text-stone-300 hover:bg-white/10 hover:text-white">✕</button>
         </div>
         <div className="overflow-y-auto p-4 sm:p-5">{children}</div>
       </div>

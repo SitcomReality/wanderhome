@@ -130,8 +130,10 @@ export default async function ({ page, assert, screenshot, log }) {
           autoCrystal: g.autoSellRes.crystal,
           returnWhenFull: g.settings.returnWhenFull,
           project: { armed: g.project.armed, paused: g.project.paused, items: g.project.items.length },
-          status: st ? st.textContent.trim() : null,
-          notice: nt ? nt.textContent.trim() : null,
+          // Read the visible label span, not the whole row: the status/notice icon carries
+          // its own native SVG <title> tooltip, and SVG title text counts in textContent.
+          status: st ? (st.querySelector('span')?.textContent ?? '').trim() : null,
+          notice: nt ? (nt.querySelector('span')?.textContent ?? '').trim() : null,
           log: g.log.map((l) => l.msg),
         };
       },

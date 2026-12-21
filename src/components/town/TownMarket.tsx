@@ -36,7 +36,7 @@ export function TownMarket({ game, town, active, refresh, seenRes, dist, goTown 
               const unl = game.sellable(r);
               return (
                 <tr key={r} className="border-t border-white/5">
-                  <td className="py-1.5 font-bold text-stone-100">{RES_INFO[r].icon} {RES_INFO[r].name} <span className="text-[9px] uppercase" style={{ color: TIER_COLOR[RES_INFO[r].tier] }}>{RES_INFO[r].tier}</span></td>
+                  <td className="py-1.5 font-bold text-stone-100"><span title={`${RES_INFO[r].name} — ${RES_INFO[r].tier} resource`}>{RES_INFO[r].icon}</span> {RES_INFO[r].name} <span className="text-[9px] uppercase" style={{ color: TIER_COLOR[RES_INFO[r].tier] }}>{RES_INFO[r].tier}</span></td>
                   <td className="tabular-nums text-stone-300">{have}</td>
                   <td><LockControl game={game} r={r} onChange={refresh} /></td>
                   <td className={sp > RES_INFO[r].base * 1.2 ? 'font-bold text-emerald-300' : sp < RES_INFO[r].base * 0.8 ? 'text-rose-300' : 'text-stone-200'}>{sp.toFixed(1)}</td>
@@ -45,16 +45,16 @@ export function TownMarket({ game, town, active, refresh, seenRes, dist, goTown 
                     {best ? (
                       <span className={margin > 1.1 ? 'text-emerald-300' : 'text-stone-500'}>
                         {best.price.toFixed(1)} @ {best.name} ({dist(best.x, best.y)}t){margin > 1.1 && <b> +{Math.round((margin - 1) * 100)}%</b>}
-                        <button className="ml-1 rounded bg-sky-400/20 px-1 text-sky-200 hover:bg-sky-400/40" onClick={() => goTown(best.key, best.x, best.y)}>go</button>
+                        <button className="ml-1 rounded bg-sky-400/20 px-1 text-sky-200 hover:bg-sky-400/40" title={`Set a waypoint to ${best.name}`} onClick={() => goTown(best.key, best.x, best.y)}>go</button>
                       </span>
                     ) : <span className="text-stone-600">—</span>}
                   </td>
                   <td className="whitespace-nowrap text-right">
                     <span className="inline-flex gap-1">
-                      <Btn disabled={have < 1} onClick={() => { game.sell(town, r, 10); refresh(); }}>−10</Btn>
+                      <Btn disabled={have < 1} onClick={() => { game.sell(town, r, 10); refresh(); }} title="Sell 10">−10</Btn>
                       <Btn disabled={unl < 1} onClick={() => { game.sell(town, r, unl); refresh(); }} title="Sell everything above your lock">Sell unlocked</Btn>
-                      <Btn disabled={game.coins < bp || game.cargoFree() < 1} onClick={() => { game.buy(town, r, 1); refresh(); }}>+1</Btn>
-                      <Btn disabled={game.coins < bp * 10 || game.cargoFree() < 10} onClick={() => { game.buy(town, r, 10); refresh(); }}>+10</Btn>
+                      <Btn disabled={game.coins < bp || game.cargoFree() < 1} onClick={() => { game.buy(town, r, 1); refresh(); }} title="Buy 1">+1</Btn>
+                      <Btn disabled={game.coins < bp * 10 || game.cargoFree() < 10} onClick={() => { game.buy(town, r, 10); refresh(); }} title="Buy 10">+10</Btn>
                     </span>
                   </td>
                   <td className="text-center"><input type="checkbox" data-autosell={r} title={`Auto-sell ${RES_INFO[r].name} when in a town`} className="h-4 w-4 accent-amber-400" checked={game.autoSellRes[r]} onChange={(e) => { const on = e.target.checked; game.autoSellRes[r] = on; if (on) wakeTrade(game); refresh(); }} /></td>

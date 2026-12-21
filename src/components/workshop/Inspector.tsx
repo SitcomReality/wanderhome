@@ -303,10 +303,10 @@ export function Inspector({ controller }: { controller: WorkshopController }) {
               {(def.weight !== undefined || def.comfort) && (
                 <div className="mt-1.5 flex flex-wrap gap-1">
                   {def.weight !== undefined && (
-                    <Chip tone="neutral" title="Weight added while fitted"><Icon name="weight" size={11} /> {def.weight}</Chip>
+                    <Chip tone="neutral" title="Weight added while fitted"><Icon name="weight" size={11} title="Weight added while fitted" /> {def.weight}</Chip>
                   )}
                   {def.comfort ? (
-                    <Chip tone="good" title="Comfort added while fitted"><Icon name="comfort" size={11} /> +{def.comfort} comfort</Chip>
+                    <Chip tone="good" title="Comfort added while fitted"><Icon name="comfort" size={11} title="Comfort added while fitted" /> +{def.comfort} comfort</Chip>
                   ) : null}
                 </div>
               )}

@@ -10,6 +10,8 @@ import { PartIcon } from '../common/ui';
 
 const selectCls = 'rounded-lg border border-white/10 bg-black/30 px-2 py-1 text-xs font-normal text-stone-100 outline-none focus:border-amber-300 focus-visible:ring-2 focus-visible:ring-amber-300/40';
 const toggleCls = (on: boolean) => `rounded-full border px-2.5 py-0.5 text-[10px] font-bold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300/50 ${on ? 'border-amber-300 bg-amber-400 text-stone-900' : 'border-white/10 bg-white/5 text-stone-300 hover:bg-white/10'}`;
+/** One glyph for a town's prosperity band (the number is in the tooltip). */
+const wealthMark = (w: number) => (w >= 75 ? '✨' : w >= 50 ? '🏮' : w >= 25 ? '🪴' : '🌱');
 
 /** Coarse geographic group for the journal: Homeport, then compass quadrant + near/far band. */
 function journalRegion(key: string): string {
@@ -217,7 +219,7 @@ export function TownJournal({ game, town, active, refresh, seenRes, dist, goTown
               <div className="overflow-x-auto">
                 <table className="w-full text-xs">
                   <thead className="text-left uppercase tracking-wider text-stone-500">
-                    <tr><th className="py-1">Town</th><th>Kind</th><th>Biome</th><th>Dist</th><th>Places</th>{seenRes.map((r) => <th key={r} title={RES_INFO[r].name}>{RES_INFO[r].icon}</th>)}<th>Blueprints</th><th>Pin / Hide</th><th></th></tr>
+                    <tr><th className="py-1">Town</th><th>Kind</th><th>Biome</th><th>Dist</th><th>Places</th>{seenRes.map((r) => <th key={r} title={`${RES_INFO[r].name} — price this town pays`}>{RES_INFO[r].icon}</th>)}<th>Blueprints</th><th>Pin / Hide</th><th></th></tr>
                   </thead>
                   <tbody>
                     {groups.map(({ label, rows }) => (
@@ -236,7 +238,7 @@ export function TownJournal({ game, town, active, refresh, seenRes, dist, goTown
                               <td className="text-stone-400">{tier ? `${tier.icon} ${tier.label}` : k === 'home' ? '🏡 village' : '—'}</td>
                               <td className="text-stone-400">{TERRAIN_INFO[kt.biome].name}</td>
                               <td className="text-stone-400">{dist(kt.x, kt.y)}t</td>
-                              <td className="text-stone-400">{kt.pop ?? '—'} · {wealth >= 75 ? '✨' : wealth >= 50 ? '🏮' : wealth >= 25 ? '🪴' : '🌱'}</td>
+                              <td className="text-stone-400"><span title={`Population: ${kt.pop ?? '—'}`}>{kt.pop ?? '—'}</span> · <span title={`Prosperity: ${Math.round(wealth)} / 100`}>{wealthMark(wealth)}</span></td>
                               {seenRes.map((r) => {
                                 const best = game.bestSell(r);
                                 const isBest = best?.key === k && known.length > 1;
@@ -264,7 +266,7 @@ export function TownJournal({ game, town, active, refresh, seenRes, dist, goTown
                                   onClick={() => { game.toggleTownHide(k); refresh(); }}
                                 >{hidden ? '↩' : '🙈'}</button>
                               </td>
-                              <td><button type="button" className="rounded bg-sky-400/20 px-1.5 text-sky-200 hover:bg-sky-400/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300/50" onClick={() => goTown(k, kt.x, kt.y)}>go</button></td>
+                              <td><button type="button" className="rounded bg-sky-400/20 px-1.5 text-sky-200 hover:bg-sky-400/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300/50" title={`Set a waypoint to ${kt.name}`} onClick={() => goTown(k, kt.x, kt.y)}>go</button></td>
                             </tr>
                           );
                         })}

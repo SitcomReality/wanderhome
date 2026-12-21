@@ -28,7 +28,7 @@ export function RunPanel({ report, game, onShow, onClose }: {
         <div className="flex items-center gap-1.5 text-[length:var(--type-sm)] font-black text-[color:var(--fg)]">
           <Icon name="play" size={14} className="text-[color:var(--accent)]" /> Run
         </div>
-        <button type="button" data-run-close title="Discard the run (leaving the Workshop discards it too)"
+        <button type="button" data-run-close title="Discard the run (leaving the Workshop discards it too)" aria-label="Close the run panel"
           className="rounded-[var(--radius-sm)] p-1 text-[color:var(--fg-muted)] hover:text-[color:var(--fg)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--accent)]"
           onClick={onClose}>
           <Icon name="close" size={14} />

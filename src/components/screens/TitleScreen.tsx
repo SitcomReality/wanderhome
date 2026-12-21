@@ -38,7 +38,7 @@ export function TitleScreen({ game, hasSave, recovered, seed, setSeed, onContinu
         {hasSave && (
           <button onClick={() => onContinue()} className="mt-4 w-full rounded-xl bg-gradient-to-r from-amber-400 to-orange-400 py-3 text-lg font-black text-stone-900 shadow-lg transition hover:scale-[1.02] active:scale-95">
             Continue journey →
-            <div className="text-xs font-semibold opacity-70">seed "{game.seedStr}" · 🪙 {fmtNum(Math.floor(game.coins))}</div>
+            <div className="text-xs font-semibold opacity-70">seed "{game.seedStr}" · <span title={`Coins: ${fmtNum(Math.floor(game.coins))}`}>🪙 {fmtNum(Math.floor(game.coins))}</span></div>
           </button>
         )}
         <div className="mt-5 text-left">
@@ -46,7 +46,7 @@ export function TitleScreen({ game, hasSave, recovered, seed, setSeed, onContinu
           <div className="mt-1 flex gap-2">
             <input id="input_seed" value={seed} onChange={(e) => setSeed(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && onNew()}
               className="min-w-0 flex-1 rounded-xl border border-white/15 bg-black/40 px-3 py-2 text-stone-100 outline-none focus:border-amber-300" />
-            <button onClick={() => setSeed(randomSeed())} className="rounded-xl border border-white/15 bg-white/5 px-3 text-lg hover:bg-white/10" title="Random seed">🎲</button>
+            <button onClick={() => setSeed(randomSeed())} className="rounded-xl border border-white/15 bg-white/5 px-3 text-lg hover:bg-white/10" title="Random seed — roll a new world seed" aria-label="Random seed">🎲</button>
           </div>
         </div>
         <button onClick={() => onNew()} className={`mt-3 w-full rounded-xl py-3 font-black transition hover:scale-[1.02] active:scale-95 ${hasSave ? 'border border-white/15 bg-white/5 text-stone-200' : 'bg-gradient-to-r from-amber-400 to-orange-400 text-lg text-stone-900 shadow-lg'}`}>
