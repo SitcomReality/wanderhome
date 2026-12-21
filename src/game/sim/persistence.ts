@@ -12,7 +12,7 @@ import type { JourneyEntry, PanelPrefs } from '../core/types';
 export function save(g: Game) {
   if ((globalThis as any).__wanderhausNoSave) return;
   const data = {
-    v: 15, gen: meta.generation, seedStr: g.seedStr, coins: g.coins, res: g.res, keep: g.keep, collectCap: g.collectCap, project: g.project, seenRes: g.seenRes, gridW: g.gridW, gridH: g.gridH, grid: g.grid, gridRot: g.gridRot ?? {}, edgeLayer: g.edgeLayer ?? [], roofMode: g.roofMode ?? 'auto',
+    v: 16, gen: meta.generation, seedStr: g.seedStr, coins: g.coins, res: g.res, keep: g.keep, collectCap: g.collectCap, project: g.project, seenRes: g.seenRes, gridW: g.gridW, gridH: g.gridH, grid: g.grid, gridRot: g.gridRot ?? {}, edgeLayer: g.edgeLayer ?? [], roofMode: g.roofMode ?? 'auto',
     mediaBuffers: g.mediaBuffers ?? {}, networkSeen: g.networkSeen ?? [], dressing: g.dressing ?? [],
     loco: g.loco, ownedLocos: g.ownedLocos, frame: g.frame, ownedFrames: g.ownedFrames, known: g.known, locker: g.locker, lockerFrom: g.lockerFrom, gridFrom: g.gridFrom, pins: g.pins, rumors: g.rumors,
     vx: g.v.x, vy: g.v.y, angle: g.v.angle, hp: g.v.hp,

@@ -425,16 +425,16 @@ export default async function ({ page, assert, screenshot, log }) {
   await ctrlZ(false);
   assert.equal(await sim('window.__wanderhaus.dressing.length'), 2, 'undo restores the removed prop');
 
-  // ---- 6. v15 free-dressing save round-trip ----
+  // ---- 6. v16 free-dressing save round-trip ----
   const saved = await sim(`(() => {
     const g = window.__wanderhaus;
     globalThis.__wanderhausNoSave = false; g.save(); globalThis.__wanderhausNoSave = true;
     const raw = JSON.parse(localStorage.getItem('wanderhaus-save-v1'));
     return { v: raw.v, dressing: raw.dressing, gridW: raw.gridW, gridH: raw.gridH };
   })()`);
-  assert.equal(saved.v, 15, 'the run save is version 15');
-  assert.equal(saved.dressing.length, 2, 'v15 saves both free props');
-  assert.ok(saved.dressing.every((d) => typeof d.x === 'number' && typeof d.y === 'number' && d.slot === undefined), 'v15 stores free x/y positions and no slot');
+  assert.equal(saved.v, 16, 'the run save is version 16');
+  assert.equal(saved.dressing.length, 2, 'v16 saves both free props');
+  assert.ok(saved.dressing.every((d) => typeof d.x === 'number' && typeof d.y === 'number' && d.slot === undefined), 'v16 stores free x/y positions and no slot');
   await page.reload();
   await page.waitFor('window.__APP_READY__ === true');
   await page.pause(700);
@@ -448,14 +448,14 @@ export default async function ({ page, assert, screenshot, log }) {
       plant: g.grid[g.cellIndex(1, 1)],
     };
   })()`);
-  assert.equal(restored.w, 6, 'v15 keeps the 6-wide deck');
-  assert.equal(restored.h, 4, 'v15 keeps the 4-tall deck');
-  assert.equal(restored.dressing.length, 2, 'v15 reload keeps both free props');
-  assert.ok(restored.dressing.every((d) => typeof d.x === 'number' && typeof d.y === 'number'), 'v15 reload keeps free x/y');
-  assert.equal(restored.walls, 3, 'v15 reload keeps the wall run');
-  assert.equal(restored.bunk, 'bunk', 'v15 reload keeps the moved/rotated bunk');
-  assert.equal(restored.plant, 'plant', 'v15 reload keeps the moved plant');
-  log('v15 free-dressing round-trip: ' + JSON.stringify(restored.dressing));
+  assert.equal(restored.w, 6, 'v16 keeps the 6-wide deck');
+  assert.equal(restored.h, 4, 'v16 keeps the 4-tall deck');
+  assert.equal(restored.dressing.length, 2, 'v16 reload keeps both free props');
+  assert.ok(restored.dressing.every((d) => typeof d.x === 'number' && typeof d.y === 'number'), 'v16 reload keeps free x/y');
+  assert.equal(restored.walls, 3, 'v16 reload keeps the wall run');
+  assert.equal(restored.bunk, 'bunk', 'v16 reload keeps the moved/rotated bunk');
+  assert.equal(restored.plant, 'plant', 'v16 reload keeps the moved plant');
+  log('v16 free-dressing round-trip: ' + JSON.stringify(restored.dressing));
 
   // Continue into the loaded run for the second Workshop session.
   await page.evaluate("[...document.querySelectorAll('button')].find(b => /Continue|Begin/.test(b.textContent))?.click()");

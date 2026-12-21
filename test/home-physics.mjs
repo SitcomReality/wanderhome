@@ -1,6 +1,6 @@
 // M0 physical-vehicle scenario: 2×2/2×1 footprints, rotation, occupancy, hull-edge
 // doors/windows, interior wall blocking + reachability, last-door guard, relocation, the
-// cutaway/closed caravan prototype, and a v15 save round-trip.
+// cutaway/closed caravan prototype, and a v16 save round-trip.
 const SEED = 'mossy-teapot-42';
 const S = 14;
 const c = (x, y) => y * S + x;
@@ -255,7 +255,7 @@ export default async function ({ page, assert, screenshot, log }) {
   await page.press('Escape');
   await page.pause(250);
 
-  // ---- (d) save v15 round-trip ----
+  // ---- (d) save v16 round-trip ----
   await page.evaluate(`(() => {
     const g = window.__wanderhaus;
     g.roofMode = 'cutaway';
@@ -264,7 +264,7 @@ export default async function ({ page, assert, screenshot, log }) {
     globalThis.__wanderhausNoSave = true;
   })()`);
   const rawVersion = await page.evaluate('JSON.parse(localStorage.getItem("wanderhaus-save-v1")).v');
-  assert.equal(rawVersion, 15, 'the run save is version 15');
+  assert.equal(rawVersion, 16, 'the run save is version 16');
   await page.reload();
   await page.waitFor('window.__APP_READY__ === true');
   await page.pause(500);
@@ -284,18 +284,18 @@ export default async function ({ page, assert, screenshot, log }) {
     };
   })()`);
   log('save round-trip: ' + JSON.stringify({ w: round.gridW, h: round.gridH, edge: round.edge, doors: round.doorCount, windows: round.windowCount, access: round.probe.access }));
-  assert.equal(round.gridW, 8, 'save v15 keeps the active deck width');
-  assert.equal(round.gridH, 4, 'save v15 keeps the active deck height');
-  assert.equal(round.hold, 'hold', 'save v15 keeps the 2×2 vault');
-  assert.equal(round.steam, 'steam', 'save v15 keeps the 2×1 boiler');
-  assert.equal(round.bunk, 'bunk', 'save v15 keeps the 1×2 bunk');
-  assert.equal(round.cockpit, 'cockpit', 'save v15 keeps the 2×2 cockpit');
-  assert.deepEqual(round.edge.map((e) => [e.id, e.cell, e.side]), [['door', c(4, 3), 's'], ['window', c(4, 0), 'n'], ['partition', c(3, 1), 'e']], 'save v15 keeps the edge layer (door, window, partition)');
-  assert.equal(round.roofMode, 'cutaway', 'save v15 keeps the roof preference');
-  assert.equal(round.holdCells, 4, 'save v15 rebuilds derived 2×2 footprint coverage');
-  assert.equal(round.doorCount, 1, 'save v15 keeps the single hull door');
-  assert.equal(round.windowCount, 1, 'save v15 keeps the hull window');
-  assert.equal(round.probe.access.ok, true, 'save v15 keeps helm/door access');
+  assert.equal(round.gridW, 8, 'save v16 keeps the active deck width');
+  assert.equal(round.gridH, 4, 'save v16 keeps the active deck height');
+  assert.equal(round.hold, 'hold', 'save v16 keeps the 2×2 vault');
+  assert.equal(round.steam, 'steam', 'save v16 keeps the 2×1 boiler');
+  assert.equal(round.bunk, 'bunk', 'save v16 keeps the 1×2 bunk');
+  assert.equal(round.cockpit, 'cockpit', 'save v16 keeps the 2×2 cockpit');
+  assert.deepEqual(round.edge.map((e) => [e.id, e.cell, e.side]), [['door', c(4, 3), 's'], ['window', c(4, 0), 'n'], ['partition', c(3, 1), 'e']], 'save v16 keeps the edge layer (door, window, partition)');
+  assert.equal(round.roofMode, 'cutaway', 'save v16 keeps the roof preference');
+  assert.equal(round.holdCells, 4, 'save v16 rebuilds derived 2×2 footprint coverage');
+  assert.equal(round.doorCount, 1, 'save v16 keeps the single hull door');
+  assert.equal(round.windowCount, 1, 'save v16 keeps the hull window');
+  assert.equal(round.probe.access.ok, true, 'save v16 keeps helm/door access');
 
   console.log(JSON.stringify({ mechanics, edges, proto, round: { w: round.gridW, h: round.gridH, edge: round.edge, access: round.probe.access } }));
 }

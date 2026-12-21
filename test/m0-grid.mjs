@@ -3,7 +3,7 @@
 //   (b) door/window are hull-edge openings (no floor tile, no floor module), last-door guard
 //   (c) growth keeps a rear door/window on the new hull; alcove adds a rear-hull window
 //   (d) 14×10 is reachable and stays accessible; wicker support stops growth cleanly
-//   (e) current v15 save round-trips; driver exits/enters through the hull door
+//   (e) current v16 save round-trips; driver exits/enters through the hull door
 const SEED = 'mossy-teapot-42';
 
 export default async function ({ page, assert, screenshot, log }) {
@@ -211,14 +211,14 @@ export default async function ({ page, assert, screenshot, log }) {
   assert.equal(env.cockpitAt >= 0, true, 'the cockpit stayed inside the grown deck');
   assert.ok(env.cellsMax >= 4, 'parts remain counted after growth');
 
-  // ---- (e) v15 save round-trip at 14×10 ----
+  // ---- (e) v16 save round-trip at 14×10 ----
   await page.evaluate(`(() => {
     const g = window.__wanderhaus;
     g.v.x = g.homeX; g.v.y = g.homeY; g.v.angle = 0; g.v.speed = 0;
     globalThis.__wanderhausNoSave = false; g.save(); globalThis.__wanderhausNoSave = true;
   })()`);
   const raw = await page.evaluate('JSON.parse(localStorage.getItem("wanderhaus-save-v1"))');
-  assert.equal(raw.v, 15, 'the run save is version 15');
+  assert.equal(raw.v, 16, 'the run save is version 16');
   await page.reload();
   await page.waitFor('window.__APP_READY__ === true');
   await page.pause(500);
@@ -233,12 +233,12 @@ export default async function ({ page, assert, screenshot, log }) {
     };
   })()`);
   log('round: ' + JSON.stringify({ w: round.w, h: round.h, edges: round.edges, cockpit: round.cockpit, access: round.probe.access }));
-  assert.equal(round.w, 14, 'v15 keeps the 14-wide deck');
-  assert.equal(round.h, 10, 'v15 keeps the 10-tall deck');
-  assert.ok(round.cockpit >= 0 && round.bunk >= 0, 'v15 keeps the shifted anchors');
-  assert.ok(round.edges.filter(([id]) => id === 'door').length === 1, 'v15 keeps the door edge');
-  assert.ok(round.edges.some(([id, , side]) => id === 'window' && side === 'w'), 'v15 keeps the rear-hull window');
-  assert.ok(round.probe.access.ok, 'v15 reload keeps helm/door access');
+  assert.equal(round.w, 14, 'v16 keeps the 14-wide deck');
+  assert.equal(round.h, 10, 'v16 keeps the 10-tall deck');
+  assert.ok(round.cockpit >= 0 && round.bunk >= 0, 'v16 keeps the shifted anchors');
+  assert.ok(round.edges.filter(([id]) => id === 'door').length === 1, 'v16 keeps the door edge');
+  assert.ok(round.edges.some(([id, , side]) => id === 'window' && side === 'w'), 'v16 keeps the rear-hull window');
+  assert.ok(round.probe.access.ok, 'v16 reload keeps helm/door access');
 
   // ---- (f) fresh page: wicker frame support stops growth; timber takes over; door exit/enter ----
   await page.evaluate('localStorage.removeItem("wanderhaus-save-v1")');

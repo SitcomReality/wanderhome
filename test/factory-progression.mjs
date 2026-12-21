@@ -1,10 +1,10 @@
-// M6 acceptance: fabrication, expansion as a project, the dressing layer and save v15.
+// M6 acceptance: fabrication, expansion as a project, the dressing layer and save v16.
 // (M0 revision: stride 14 grids, 6×4 starter growing through explicit footprints, growth
 // costs rebased to the 24-tile starter, hull-edge doors/windows; M2: free tile-local
 // dressing positions.)
 // Covers crafting from recipes/fallbacks without learning the blueprint, refined-material
 // growth costs and staging, the stat-free free-position dressing layer, a Workshop UI check,
-// a dressed-caravan capture, and a v15 save round-trip that repairs invalid dressing data.
+// a dressed-caravan capture, and a v16 save round-trip that repairs invalid dressing data.
 export default async function ({ page, assert, screenshot, log }) {
   await page.waitFor("!!document.querySelector('h1')");
   await page.evaluate('globalThis.__wanderhausNoSave = true');
@@ -294,7 +294,7 @@ export default async function ({ page, assert, screenshot, log }) {
   await page.pause(450);
   await screenshot('factory-progression.png');
 
-  // ---------------------------------------------------------------- (d) save v15 round-trip with dressing repair
+  // ---------------------------------------------------------------- (d) save v16 round-trip with dressing repair
   const saved = await page.evaluate(`(() => {
     const g = window.__wanderhaus;
     const c = (x, y) => g.cellIndex(x, y);
@@ -313,7 +313,7 @@ export default async function ({ page, assert, screenshot, log }) {
     return { v: JSON.parse(localStorage.getItem('wanderhaus-save-v1')).v, valid, repairedLamp: c(2, 2), rawDressing: g.dressing.length };
   })()`);
   log('saved: ' + JSON.stringify({ v: saved.v, valid: saved.valid.length, rawDressing: saved.rawDressing }));
-  assert.equal(saved.v, 15, 'the run save is version 15');
+  assert.equal(saved.v, 16, 'the run save is version 16');
   await page.reload();
   await page.waitFor('window.__APP_READY__ === true');
   await page.pause(500);
@@ -328,10 +328,10 @@ export default async function ({ page, assert, screenshot, log }) {
     };
   })()`);
   log('round-trip: ' + JSON.stringify({ gridW: round.gridW, gridH: round.gridH, anchors: round.anchors, edges: round.edges, dressing: round.dressing, networkSeen: round.networkSeen }));
-  assert.equal(round.gridW, 9, 'save v15 keeps the expanded deck width');
-  assert.equal(round.gridH, 4, 'save v15 keeps the deck height');
-  assert.deepEqual(round.anchors, ['cockpit', 'bunk', 'crate', 'claw'], 'save v15 keeps the shifted stride-14 anchors');
-  assert.deepEqual(round.edges.map(([id, , side]) => [id, side]), [['door', 's'], ['window', 'n']], 'save v15 keeps the hull door and window, shifted with the deck');
+  assert.equal(round.gridW, 9, 'save v16 keeps the expanded deck width');
+  assert.equal(round.gridH, 4, 'save v16 keeps the deck height');
+  assert.deepEqual(round.anchors, ['cockpit', 'bunk', 'crate', 'claw'], 'save v16 keeps the shifted stride-14 anchors');
+  assert.deepEqual(round.edges.map(([id, , side]) => [id, side]), [['door', 's'], ['window', 'n']], 'save v16 keeps the hull door and window, shifted with the deck');
   const key = (d) => `${d.id}@${d.cell}:${d.x}:${d.y}`;
   const expect = [...saved.valid.map(key), `lamp@${saved.repairedLamp}:0:0.4`].sort();
   const got = round.dressing.map(key).sort();
@@ -341,7 +341,7 @@ export default async function ({ page, assert, screenshot, log }) {
   assert.ok(round.dressing.some((d) => d.id === 'mug' && d.x === -0.25 && d.y === -0.25), 'the old quarter offsets round-trip as free x/y');
   assert.equal(round.dressing.every((d) => ['mug', 'books', 'lamp', 'pot', 'plant', 'bowl'].includes(d.id)), true, 'every restored dressing prop is a known content id');
   assert.equal(round.dressing.some((d) => d.id === 'not-a-prop'), false, 'unknown dressing ids are repaired away');
-  assert.ok(round.networkSeen.includes('heat:0-2-3-7-8'), 'network completion guards still round-trip at v15');
+  assert.ok(round.networkSeen.includes('heat:0-2-3-7-8'), 'network completion guards still round-trip at v16');
 
   console.log(JSON.stringify({ craft, expansion, ui, round }));
 }

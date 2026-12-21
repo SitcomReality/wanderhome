@@ -3,7 +3,7 @@
 //
 // Covers: the mode-free shell (no Plan/Edge/Dress/Net/Leads/Cutaway controls), the one
 // shared project card in Workshop/Supplies/HUD, catalogue Add/Remove-from-project + Make
-// for locker details, an unaffordable ghost that survives save (v15)/reload/offline and
+// for locker details, an unaffordable ghost that survives save (v16)/reload/offline and
 // completes without double-spending, ghost edits (move/rotate/delete/reorder/remove) with
 // undo/redo before Build, Build clearing undo so completed construction cannot be rolled
 // back, pause/resume/cancel, Run diagnosing a power-starved Claw Arm including ghosts
@@ -194,13 +194,13 @@ export default async function ({ page, assert, screenshot, log }) {
   assert.equal(await sim('window.__wanderhaus.project.armed'), true, 'the project is still armed');
   await screenshot(evidence('m3-ghost-armed.png'));
 
-  // Save (v15), then reload: the ghost and armed state must survive.
+  // Save (v16), then reload: the ghost and armed state must survive.
   const saved = await sim(`(() => {
     const g = window.__wanderhaus;
     globalThis.__wanderhausNoSave = false; g.save(); globalThis.__wanderhausNoSave = true;
     return JSON.parse(localStorage.getItem('wanderhaus-save-v1'));
   })()`);
-  assert.equal(saved.v, 15, 'the run save is version 15');
+  assert.equal(saved.v, 16, 'the run save is version 16');
   assert.equal(saved.project.armed, true, 'the saved project is armed');
   assert.equal(saved.project.items.length, 1, 'the saved project keeps its ghost');
   assert.equal(saved.project.items[0].site, plantSite, 'the saved ghost keeps its site');
@@ -533,13 +533,13 @@ export default async function ({ page, assert, screenshot, log }) {
   assert.equal(expanded.old, null, 'the old unshifted site stays empty');
   await screenshot(evidence('m3-expanded.png'));
 
-  // ---- 11. final v15 save/reload: completed construction is not duplicated ----
+  // ---- 11. final v16 save/reload: completed construction is not duplicated ----
   const finalSave = await sim(`(() => {
     const g = window.__wanderhaus;
     globalThis.__wanderhausNoSave = false; g.save(); globalThis.__wanderhausNoSave = true;
     return JSON.parse(localStorage.getItem('wanderhaus-save-v1'));
   })()`);
-  assert.equal(finalSave.v, 15, 'the final save is version 15');
+  assert.equal(finalSave.v, 16, 'the final save is version 16');
   assert.equal(finalSave.gridW, w0 + 1, 'the saved home keeps the expansion');
   assert.equal(finalSave.project.items.length, 0, 'the saved project is complete');
   assert.equal(finalSave.project.armed, false, 'the saved project is not armed');
@@ -550,7 +550,7 @@ export default async function ({ page, assert, screenshot, log }) {
   await page.evaluate("[...document.querySelectorAll('button')].find(b => b.textContent.includes('Continue'))?.click()");
   await page.pause(400);
   const finalRound = await sim(`(() => { const g = window.__wanderhaus; return { v: JSON.parse(localStorage.getItem('wanderhaus-save-v1')).v, w: g.gridW, parts: g.grid.filter(Boolean).length, items: g.project.items.length, armed: g.project.armed, crate: g.grid[${crateSite + 1}] }; })()`);
-  assert.equal(finalRound.v, 15, 'reload reads the v15 save');
+  assert.equal(finalRound.v, 16, 'reload reads the v16 save');
   assert.equal(finalRound.w, w0 + 1, 'reload keeps the expanded home');
   assert.equal(finalRound.parts, beforeFinalParts, 'reload does not duplicate or lose built parts');
   assert.equal(finalRound.items, 0, 'reload does not resurrect the completed project');
