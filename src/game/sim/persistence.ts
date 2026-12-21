@@ -4,7 +4,7 @@ import { SAVE_KEY, noCaps, zeroRes } from '../core/constants';
 import { BIOME, EDGE, FRAME, GRID_MAX_H, GRID_MAX_W, LOCO, MOD, PART, RESIDENT_ROLES, RESIDENT_TRAITS, RES_LIST, Res, ResidentDef, STARTER_GRID_H, STARTER_GRID_W, STARTER_PARTS, TERRAIN_INFO } from '../../content/index';
 import { meta, saveMeta } from '../family/meta';
 import { applyOfflineProgress } from './offline';
-import { validGoal } from './vehicle/plan';
+import { validateProject } from './vehicle/project';
 import { edgePlacementValid, edgeMountOf, type EdgePlacement } from './vehicle/layout';
 import { normalizeDressing } from './vehicle/dressing';
 import type { JourneyEntry, PanelPrefs } from '../core/types';
@@ -12,7 +12,7 @@ import type { JourneyEntry, PanelPrefs } from '../core/types';
 export function save(g: Game) {
   if ((globalThis as any).__wanderhausNoSave) return;
   const data = {
-    v: 14, gen: meta.generation, seedStr: g.seedStr, coins: g.coins, res: g.res, keep: g.keep, collectCap: g.collectCap, goal: g.goal, seenRes: g.seenRes, gridW: g.gridW, gridH: g.gridH, grid: g.grid, gridRot: g.gridRot ?? {}, edgeLayer: g.edgeLayer ?? [], roofMode: g.roofMode ?? 'auto',
+    v: 15, gen: meta.generation, seedStr: g.seedStr, coins: g.coins, res: g.res, keep: g.keep, collectCap: g.collectCap, project: g.project, seenRes: g.seenRes, gridW: g.gridW, gridH: g.gridH, grid: g.grid, gridRot: g.gridRot ?? {}, edgeLayer: g.edgeLayer ?? [], roofMode: g.roofMode ?? 'auto',
     mediaBuffers: g.mediaBuffers ?? {}, networkSeen: g.networkSeen ?? [], dressing: g.dressing ?? [],
     loco: g.loco, ownedLocos: g.ownedLocos, frame: g.frame, ownedFrames: g.ownedFrames, known: g.known, locker: g.locker, lockerFrom: g.lockerFrom, gridFrom: g.gridFrom, pins: g.pins, rumors: g.rumors,
     vx: g.v.x, vy: g.v.y, angle: g.v.angle, hp: g.v.hp,
@@ -97,7 +97,10 @@ export function applySave(g: Game, s: any) {
   // v13's quarter-slot shapes are not migrated: old saves are discarded (D15).
   g.dressing = normalizeDressing(g, s.dressing);
   if (!g.grid.includes('cockpit')) g.grid[g.cellIndex(g.gridW - 1, 0)] = 'cockpit';
-  g.goal = validGoal(g, s.goal) ? s.goal : null;
+  // v15: the build project — ordered ghost items plus armed/paused. validateProject drops
+  // unknown content ids and malformed items (blocked sites stay); buildFx/buildSerial/
+  // projectBlocked are transient and never saved.
+  g.project = validateProject(g, s.project);
   g.ownedLocos = (s.ownedLocos ?? ['wheels']).filter((l: string) => LOCO[l]);
   g.loco = LOCO[s.loco] ? s.loco : 'wheels';
   g.ownedFrames = (s.ownedFrames ?? ['f_timber']).filter((f: string) => FRAME[f]);

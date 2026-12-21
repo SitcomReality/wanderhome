@@ -19,7 +19,7 @@ import { houseLitParts, houseMeasure, watchBounds } from '../game/art/world/town
 import { nodeFadeBounds } from '../game/render/worldRender';
 import { EDGE_ITEMS, FRAMES, GRID_MAX_H, GRID_MAX_W, MODULES, STARTER_GRID_H, STARTER_GRID_W, STARTER_TILES, frameSupport } from '../content/index';
 import { CELL } from '../game/core/constants';
-import { BENCH_PAD, benchScale } from '../components/workshop/util';
+import { BENCH_PAD, benchScale, ghostAllowance } from '../components/workshop/util';
 import { roofClosedAmount } from '../game/render/vehicleRender';
 import { layerCacheDebug } from '../game/art/vehicle/layerCache';
 
@@ -176,16 +176,17 @@ export function installDebugHooks(gameRef: { current: Game | null }): void {
       return applyOfflineProgress(g, fromMs, { minSeconds });
     },
     /** M1 workshop stage probe: canvas rect, auto-fit scale, hull/roof frame bounds and
-     *  whether the placement grid is showing (quiet by default). */
+     *  whether the placement grid is showing (quiet by default). The frame grows with
+     *  planned growth ghosts (M3), exactly like the workbench's benchScale. */
     workbenchProbe: () => {
       const g = gameRef.current; if (!g) return null;
       const cv = document.querySelector('canvas.cursor-pointer') as HTMLCanvasElement | null;
       if (!cv) return null;
       const r = cv.getBoundingClientRect();
       const S = benchScale(g, r.width, r.height);
-      const extraW = g.goal?.kind === 'alcove' && g.gridW < GRID_MAX_W ? CELL : 0;
+      const extra = ghostAllowance(g);
       const hullW = g.gridW * CELL * S, hullH = g.gridH * CELL * S;
-      const frameW = (g.gridW * CELL + extraW + BENCH_PAD) * S, frameH = (g.gridH * CELL + BENCH_PAD) * S;
+      const frameW = (g.gridW * CELL + extra.w + BENCH_PAD) * S, frameH = (g.gridH * CELL + extra.h + BENCH_PAD) * S;
       const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
       const stage = document.querySelector('[data-workshop-stage]');
       const root = document.querySelector('[data-workshop-root]');
@@ -203,12 +204,14 @@ export function installDebugHooks(gameRef: { current: Game | null }): void {
         net: root?.querySelector('[data-net].is-active')?.getAttribute('data-net') ?? 'off',
       };
     },
-    /** M2 one-hand Workshop probe: the explicit state, history cursor and current target
-     *  answer, read from stable data attributes on the Workshop root + stage. */
+    /** M2/M3 one-hand Workshop probe: the explicit state, history cursor, project fields
+     *  and current target answer, read from stable data attributes on the Workshop root +
+     *  stage and from the live game for transient sim-only state. */
     workshopProbe: () => {
       const root = document.querySelector('[data-workshop-root]');
       const stage = document.querySelector('[data-workshop-stage]');
       if (!root) return null;
+      const g = gameRef.current;
       const num = (name: string) => {
         const raw = root.getAttribute(name);
         return raw === null || raw === '' ? null : Number(raw);
@@ -222,7 +225,7 @@ export function installDebugHooks(gameRef: { current: Game | null }): void {
         selectionIdx: selIdx !== null && Number.isFinite(selIdx) ? selIdx : null,
         overlay: root.getAttribute('data-overlay') ?? 'none',
         roofView: root.getAttribute('data-roof-view') ?? 'auto',
-        roofMode: gameRef.current?.roofMode ?? 'auto',
+        roofMode: g?.roofMode ?? 'auto',
         canUndo: root.getAttribute('data-can-undo') === 'true',
         canRedo: root.getAttribute('data-can-redo') === 'true',
         historyDepth: num('data-history-depth') ?? 0,
@@ -230,6 +233,13 @@ export function installDebugHooks(gameRef: { current: Game | null }): void {
         grid: stage?.getAttribute('data-grid') ?? 'quiet',
         failure: root.getAttribute('data-failure') || null,
         status: document.querySelector('[data-status-line]')?.textContent?.trim() ?? '',
+        // M3 build project (mirror of game.project + transient ceremony state)
+        projectArmed: root.getAttribute('data-project-armed') === 'true' || g?.project.armed === true,
+        projectPaused: root.getAttribute('data-project-paused') === 'true' || g?.project.paused === true,
+        projectItems: g ? g.project.items.map((it) => ({ kind: it.kind, id: it.id, site: it.site ?? null, rot: it.rot ?? null })) : [],
+        projectBlocked: g?.projectBlocked ?? null,
+        buildFx: g ? g.buildFx.length : 0,
+        runOpen: root.getAttribute('data-run-open') === 'true',
       };
     },
     /** Page client coordinates for a grid cell on the Workshop canvas (uses benchScale).

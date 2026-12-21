@@ -4,7 +4,7 @@ import type { Game } from '../../engine';
 import type { PartSource } from '../../core/types';
 import { Cost, EDGE, FRAME, GRID_MAX_H, GRID_MAX_W, LOCO, MOD, alcoveCost, canExpand, expandCost, frameSupport } from '../../../content/index';
 import { sfx } from '../../sfx';
-import { completeGoal } from './plan';
+import { satisfyProjectItem, shiftProjectForExpansion } from './project';
 import { siteFits, validSiteFor } from './workOrder';
 import { cellX, cellY, coveredCells, fpOf, computeLayout, checkAccess, type EdgePlacement, type Layout } from './layout';
 import { ensureDoorEdge, pruneEdges } from './edges';
@@ -193,7 +193,7 @@ export function placeModule(g: Game, idx: number, id: string, rot: number = 0) {
   g.lastPlaceError = null;
   noteRecent(g, id);
   sfx('buy');
-  completeGoal(g, 'module', id);
+  satisfyProjectItem(g, 'module', id, idx);
   return true;
 }
 
@@ -219,8 +219,8 @@ export function installPart(g: Game, idx: number, id: string, rot: number = 0) {
   g.lastPlaceError = null;
   noteRecent(g, id);
   sfx('pick');
-  // Installing a locker copy completes a matching plan exactly like a direct place would.
-  completeGoal(g, 'module', id);
+  // Installing a locker copy satisfies a matching project item exactly like a direct place would.
+  satisfyProjectItem(g, 'module', id, idx);
   return true;
 }
 
@@ -368,11 +368,11 @@ export function rotateModule(g: Game, idx: number, rot: number): boolean {
 
 export function buildLoco(g: Game, id: string) {
   const L = LOCO[id];
-  if (g.ownedLocos.includes(id)) { g.loco = id; g.computeStats(); completeGoal(g, 'loco', id); return true; }
+  if (g.ownedLocos.includes(id)) { g.loco = id; g.computeStats(); satisfyProjectItem(g, 'loco', id); return true; }
   if (!g.known.includes(id) || !g.canAfford(L.cost)) return false;
   g.pay(L.cost); g.ownedLocos.push(id); g.loco = id; g.computeStats();
   sfx('buy'); g.addLog(`New locomotion: ${L.name}!`, '#2ecc71');
-  completeGoal(g, 'loco', id);
+  satisfyProjectItem(g, 'loco', id);
   return true;
 }
 
@@ -385,11 +385,11 @@ export function buildFrame(g: Game, id: string) {
     g.lastPlaceError = `The ${F.name} can only carry ${support} tiles; this home is ${g.gridW * g.gridH}.`;
     return false;
   }
-  if (g.ownedFrames.includes(id)) { g.frame = id; g.computeStats(); completeGoal(g, 'frame', id); return true; }
+  if (g.ownedFrames.includes(id)) { g.frame = id; g.computeStats(); satisfyProjectItem(g, 'frame', id); return true; }
   if (!g.known.includes(id) || !g.canAfford(F.cost)) return false;
   g.pay(F.cost); g.ownedFrames.push(id); g.frame = id; g.computeStats();
   sfx('buy'); g.addLog(`Rebuilt the chassis as a ${F.name}!`, '#2ecc71');
-  completeGoal(g, 'frame', id);
+  satisfyProjectItem(g, 'frame', id);
   return true;
 }
 
@@ -473,9 +473,8 @@ export function expand(g: Game, dir: 'w' | 'h') {
     for (let y = 0; y < GRID_MAX_H; y++) { g.grid[g.cellIndex(0, y)] = null; delete g.gridFrom[g.cellIndex(0, y)]; delete g.gridRot[g.cellIndex(0, y)]; }
     remapEdgesForExpansion(g, 'w');
     shiftDressingForWidth(g);
+    shiftProjectForExpansion(g, dir);
     g.gridW++;
-    // A width expansion builds the same room an alcove would have; either plan completes.
-    completeGoal(g, 'alcove');
   } else {
     remapEdgesForExpansion(g, 'h');
     g.gridH++;
@@ -485,7 +484,7 @@ export function expand(g: Game, dir: 'w' | 'h') {
   stageExpansion(g, dir, false);
   sfx('buy');
   g.addLog(`Chassis expanded to ${g.gridW}×${g.gridH}!`, '#2ecc71');
-  completeGoal(g, 'expand');
+  satisfyProjectItem(g, 'expand', dir);
   return true;
 }
 
@@ -505,6 +504,7 @@ export function expandAlcove(g: Game) {
   for (let y = 0; y < GRID_MAX_H; y++) { g.grid[g.cellIndex(0, y)] = null; delete g.gridFrom[g.cellIndex(0, y)]; delete g.gridRot[g.cellIndex(0, y)]; }
   remapEdgesForExpansion(g, 'w');
   shiftDressingForWidth(g);
+  shiftProjectForExpansion(g, 'w');
   g.gridW++;
   // A second window on the new rear hull; the floor bays stay open (no floor window).
   const windowAdded = addRearWindow(g);
@@ -515,8 +515,6 @@ export function expandAlcove(g: Game) {
   g.addLog(windowAdded
     ? `🪟 The rear wall moves back — a cozy ${g.gridW}×${g.gridH} alcove, and a second window lights the road.`
     : `The rear wall moves back — a cozy ${g.gridW}×${g.gridH} alcove.`, '#ffd166');
-  // The alcove completes both the alcove plan and any generic chassis-expansion plan.
-  completeGoal(g, 'alcove');
-  completeGoal(g, 'expand');
+  satisfyProjectItem(g, 'alcove', 'alcove');
   return true;
 }

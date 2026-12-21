@@ -2,8 +2,10 @@
 // the old tabs/Edge/Dress/Net modes with one explicit state (hand, selection, view,
 // overlay, project): the pointer always holds something or selects something, roof and
 // overlay toggles sit in the canvas corner, and every design edit goes through the
-// session undo stack. The shell owns state, preview decisions, gestures and history; the
-// catalogue, inspectors, home panel and Workbench only present and report.
+// session undo stack. M3 adds the build project: blueprint ghosts in hand and on the deck,
+// the pinned Project card, Build/Pause/Cancel, and the transient Run diagnostic. The shell
+// owns state, preview decisions, gestures and history; the catalogue, inspectors, home
+// panel and Workbench only present and report.
 import { memo, useCallback, useEffect, useRef, useState } from 'react';
 import { DRESSING_DEF, EDGE, FRAME, LOCO, MOD } from '../../content/index';
 import type { EdgeSide } from '../../content/types';
@@ -11,12 +13,13 @@ import type { Game } from '../../game/engine';
 import { CELL, nominalSpeed } from '../../game/engine';
 import { TILE } from '../../game/world/world';
 import { meta } from '../../game/family/meta';
-import type { BuildGoalKind, WorkOrder } from '../../game/core/types';
+import type { ProjectItem, WorkOrder } from '../../game/core/types';
 import {
   anchorAt, applyDesignAction, edgeAt, partAnchorAt, previewDesignAction,
   type DesignAction, type DesignSnapshot,
 } from '../../game/sim/vehicle/design';
 import { dressingOffsetPoint, snapDressingPos } from '../../game/sim/vehicle/dressing';
+import { diagnoseDesign, type RunReport } from '../../game/sim/vehicle/run';
 import type { Stats } from '../../game/vehicleStats';
 import { useDesignHistory } from './useDesignHistory';
 import { Workbench } from './Workbench';
@@ -24,6 +27,7 @@ import { Catalogue } from './Catalogue';
 import { Inspector } from './Inspector';
 import { HomeInspector } from './HomeInspector';
 import { ProjectCard } from './ProjectCard';
+import { RunPanel } from './RunPanel';
 import { SpecSheet } from './SpecSheet';
 import { NetworkPanel } from './NetworkPanel';
 import { CostChip } from '../common/cost';
@@ -48,12 +52,22 @@ type PaintDressingGesture = {
 type MovePartGesture = { kind: 'move-part'; from: number };
 type MoveEdgeGesture = { kind: 'move-edge'; from: { cell: number; side: EdgeSide } };
 type MoveDressingGesture = { kind: 'move-dressing'; index: number };
-type Gesture = PaintEdgeGesture | PaintDressingGesture | MovePartGesture | MoveEdgeGesture | MoveDressingGesture;
+type MoveProjectGesture = { kind: 'move-project'; index: number };
+type Gesture = PaintEdgeGesture | PaintDressingGesture | MovePartGesture | MoveEdgeGesture | MoveDressingGesture | MoveProjectGesture;
 
 const edgeKey = (cell: number, side: EdgeSide) => `${cell}|${side}`;
 
 const targetKey = (t: PointerTarget | null): string =>
-  t ? `${t.cell ?? 'out'}|${Math.round(t.x * 100)}|${Math.round(t.y * 100)}|${t.edge ? `${t.edge.cell}:${t.edge.side}` : '-'}|${t.prop ?? '-'}` : 'none';
+  t ? `${t.cell ?? 'out'}|${Math.round(t.x * 100)}|${Math.round(t.y * 100)}|${t.edge ? `${t.edge.cell}:${t.edge.side}` : '-'}|${t.prop ?? '-'}|${t.ghost ?? '-'}` : 'none';
+
+/** A short human name for one project item (status line, inspector and history labels). */
+const ghostName = (item: ProjectItem): string => {
+  if (item.kind === 'module') return MOD[item.id]?.name ?? 'part';
+  if (item.kind === 'frame') return FRAME[item.id]?.name ?? 'frame';
+  if (item.kind === 'loco') return LOCO[item.id]?.name ?? 'locomotion';
+  if (item.kind === 'alcove') return 'rear alcove';
+  return item.id === 'h' ? 'chassis depth' : 'chassis width';
+};
 
 const sameTarget = (a: PointerTarget | null, b: PointerTarget | null) => targetKey(a) === targetKey(b);
 
@@ -100,11 +114,23 @@ function designActionFor(
         if (cur && cur.cell === t.cell && Math.abs(cur.x - p.x) < 0.02 && Math.abs(cur.y - p.y) < 0.02) return null;
         return { kind: 'moveDressing', index: gesture.index, cell: t.cell, x: p.x, y: p.y };
       }
+      case 'move-project': {
+        if (!t.insideGrid || t.cell === null) return null;
+        const item = game.project.items[gesture.index];
+        if (!item || item.site === undefined || t.cell === item.site) return null;
+        if (t.ghost !== null && t.ghost !== gesture.index) return null;
+        return { kind: 'moveProjectItem', index: gesture.index, site: t.cell };
+      }
     }
   }
   if (hand.kind === 'part') {
     if (!t.insideGrid || t.cell === null) return null;
     return { kind: 'installPart', idx: t.cell, id: hand.id, rot: hand.rot };
+  }
+  if (hand.kind === 'projectPart') {
+    // A known unowned blueprint in hand: a click commits a ghost item to the project.
+    if (!t.insideGrid || t.cell === null) return null;
+    return { kind: 'addProjectItem', item: { kind: 'module', id: hand.id, site: t.cell, rot: hand.rot } };
   }
   if (hand.kind === 'edge') {
     if (!t.edge) return null;
@@ -124,6 +150,14 @@ function designActionFor(
     if (t.edgeNear && t.edge && edgeAt(game, t.edge.cell, t.edge.side)) return null;
     if (anchorAt(game, t.cell) !== null) return null;
     return { kind: 'movePart', from: selection.idx, to: t.cell };
+  }
+  if (selection?.kind === 'project') {
+    // Selected ghost: empty inside-grid cells move it (the ghost rules validate the shape).
+    if (!t.insideGrid || t.cell === null) return null;
+    const item = game.project.items[selection.index];
+    if (!item || item.site === undefined || t.cell === item.site) return null;
+    if (t.ghost !== null) return null; // clicking another ghost selects it instead
+    return { kind: 'moveProjectItem', index: selection.index, site: t.cell };
   }
   if (selection?.kind === 'edge') {
     if (!t.edge) return null;
@@ -150,6 +184,7 @@ const gestureKindOf = (g: Gesture | null): GestureKind | null => {
     case 'move-part': return 'move-part';
     case 'move-edge': return 'move-edge';
     case 'move-dressing': return 'move-dressing';
+    case 'move-project': return 'move-project';
   }
 };
 
@@ -178,7 +213,7 @@ function WorkshopComponent({ game, onClose, preselectPart }: { game: Game; onClo
   const [selection, setSelectionState] = useState<Selection>(null);
   const [overlay, setOverlay] = useState<Overlay>('none');
   const view = roofViewOf(game.roofMode);
-  const state: WorkshopState = { hand, selection, view, overlay, project: game.goal };
+  const state: WorkshopState = { hand, selection, view, overlay, project: game.project };
 
   // ---- transient interaction state ----
   const [hover, setHoverState] = useState<PointerTarget | null>(null);
@@ -188,6 +223,9 @@ function WorkshopComponent({ game, onClose, preselectPart }: { game: Game; onClo
   const gestureRef = useRef<Gesture | null>(null);
   const [failure, setFailure] = useState<WorkshopFailure | null>(null);
   const [fx, setFx] = useState<WorkshopFx | null>(null);
+  // Transient Run diagnostic (M3): one side-effect-free report per open; leaving the
+  // Workshop discards it and nothing is written to the save.
+  const [run, setRun] = useState<RunReport | null>(null);
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [catalogueKey, setCatalogueKey] = useState(0);
   const preselectRef = useRef<string | null>(null);
@@ -367,6 +405,13 @@ function WorkshopComponent({ game, onClose, preselectPart }: { game: Game; onClo
         return true;
       }
     }
+    // A project ghost under the pointer: select it and arm a drag of it. Ghosts never
+    // share a cell with a real part, so this never shadows the part check above.
+    if (target.ghost !== null && game.project.items[target.ghost]) {
+      setSelectionState({ kind: 'project', index: target.ghost });
+      setGesture({ kind: 'move-project', index: target.ghost });
+      return true;
+    }
     return false;
   };
 
@@ -438,16 +483,42 @@ function WorkshopComponent({ game, onClose, preselectPart }: { game: Game; onClo
       setGesture(null);
       return;
     }
+    if (g.kind === 'move-project') {
+      if (!info.moved) { setGesture(null); return; }
+      // Anything but a valid inside-grid release cancels: the ghost stays where it was.
+      if (!target || target.cell === null || !target.insideGrid) { setGesture(null); return; }
+      const item = game.project.items[g.index];
+      if (!item || item.site === undefined || target.cell === item.site) { setGesture(null); return; }
+      if (target.ghost !== null && target.ghost !== g.index) { setGesture(null); return; }
+      if (commit({ kind: 'moveProjectItem', index: g.index, site: target.cell }, 'Move ghost', target)) {
+        setSelectionState({ kind: 'project', index: g.index });
+        pulse('settle', { x: target.lx, y: target.ly });
+      }
+      setGesture(null);
+      return;
+    }
   };
 
   // ---- click-only path (also the click after a non-gesture mousedown) ----
   const onClick = (target: PointerTarget | null) => {
+    // A click can also dismiss the build ceremony early; its result is already applied.
+    if (game.buildFx.length > 0) game.skipBuildFx();
     if (hand.kind === 'part') {
       const action = designActionFor(game, hand, selection, target, null);
       if (!action) { fail('Place it on the home.', target); return; }
       if (commit(action, `Place ${MOD[hand.id]?.name ?? 'part'}`, target)) {
         pulse('settle', target ? { x: target.lx, y: target.ly } : null);
         if ((game.locker[hand.id] ?? 0) <= 0) setHandState({ kind: 'empty' });
+      }
+      return;
+    }
+    if (hand.kind === 'projectPart') {
+      const action = designActionFor(game, hand, selection, target, null);
+      if (!action) { fail('Point at a fitting site on the deck for that ghost.', target); return; }
+      if (commit(action, `Add ${MOD[hand.id]?.name ?? 'part'} to project`, target)) {
+        pulse('settle', target ? { x: target.lx, y: target.ly } : null);
+        // One ghost per pick: another copy goes through the catalogue details.
+        setHandState({ kind: 'empty' });
       }
       return;
     }
@@ -481,6 +552,9 @@ function WorkshopComponent({ game, onClose, preselectPart }: { game: Game; onClo
         const a = partAnchorAt(game, target.cell);
         if (a) { setSelectionState({ kind: 'part', idx: a.anchor }); setFailure(null); return; }
       }
+      if (target.ghost !== null && game.project.items[target.ghost]) {
+        setSelectionState({ kind: 'project', index: target.ghost }); setFailure(null); return;
+      }
     }
 
     if (selection?.kind === 'part') {
@@ -488,6 +562,17 @@ function WorkshopComponent({ game, onClose, preselectPart }: { game: Game; onClo
       if (target.cell === selection.idx) return;
       if (commit({ kind: 'movePart', from: selection.idx, to: target.cell }, 'Move part', target)) {
         setSelectionState({ kind: 'part', idx: target.cell });
+        pulse('settle', { x: target.lx, y: target.ly });
+      }
+      return;
+    }
+    if (selection?.kind === 'project') {
+      if (!target || target.cell === null || !target.insideGrid) { setSelectionState(null); setFailure(null); return; }
+      const item = game.project.items[selection.index];
+      if (!item || item.site === undefined) { setSelectionState(null); setFailure(null); return; }
+      if (target.cell === item.site) return;
+      if (commit({ kind: 'moveProjectItem', index: selection.index, site: target.cell }, 'Move ghost', target)) {
+        setSelectionState({ kind: 'project', index: selection.index });
         pulse('settle', { x: target.lx, y: target.ly });
       }
       return;
@@ -579,9 +664,104 @@ function WorkshopComponent({ game, onClose, preselectPart }: { game: Game; onClo
     setFailure(null);
     return true;
   };
-  const planGoal = (kind: BuildGoalKind, id: string, site?: number) => {
-    game.planGoal(kind, id, site);
+  // ---- project ghosts + build (M3) ----
+  const takeProjectPart = (id: string) => {
+    if (!MOD[id]) return;
+    takeHand({ kind: 'projectPart', id, rot: 0 });
+  };
+  const addProjectItem = (item: ProjectItem): boolean => {
+    const res = history.commit({ kind: 'addProjectItem', item }, `Add ${ghostName(item)} to project`);
+    if (!res.ok) { fail(res.reason ?? 'That cannot join the project.', null); return false; }
+    setFailure(null);
+    return true;
+  };
+  const moveProjectItem = (index: number, site: number, rot?: number): boolean => {
+    const res = history.commit({ kind: 'moveProjectItem', index, site, rot }, 'Move ghost');
+    if (!res.ok) { fail(res.reason ?? 'That ghost cannot move there.', null); return false; }
+    return true;
+  };
+  const rotateProjectItem = (index: number, rot: number): boolean => {
+    const res = history.commit({ kind: 'rotateProjectItem', index, rot }, 'Rotate ghost');
+    if (!res.ok) { fail(res.reason ?? 'That ghost cannot rotate there.', null); return false; }
+    return true;
+  };
+  const removeProjectItem = (index: number): boolean => {
+    const item = game.project.items[index];
+    const res = history.commit({ kind: 'removeProjectItem', index }, item ? `Remove ${ghostName(item)} from project` : 'Remove from project');
+    if (!res.ok) { fail(res.reason ?? 'That cannot be removed from the project now.', null); return false; }
+    setFailure(null);
+    // Keep the selection honest: the removed index is gone and later items shift down.
+    if (selection?.kind === 'project') {
+      if (selection.index === index || selection.index >= game.project.items.length) setSelectionState(null);
+      else if (selection.index > index) setSelectionState({ kind: 'project', index: selection.index - 1 });
+    }
+    return true;
+  };
+  const reorderProjectItem = (index: number, to: number): boolean => {
+    const res = history.commit({ kind: 'reorderProjectItem', index, to }, 'Reorder project');
+    if (!res.ok) { fail(res.reason ?? 'That project item cannot be reordered.', null); return false; }
+    setFailure(null);
+    return true;
+  };
+  const armProject = (): boolean => {
+    // Build commits construction: the session undo stack goes first, always (D6).
+    history.clear();
+    const r = game.armProject();
+    if (!r.ok) { fail(r.reason ?? 'The project cannot be built yet.', null); refresh(); return false; }
+    setHandState({ kind: 'empty' });
+    setSelectionState(null);
+    setFailure(null);
     refresh();
+    pulse('settle', null);
+    return true;
+  };
+  const pauseProject = (): boolean => {
+    const ok = game.pauseProject();
+    if (!ok) fail('Nothing is being built right now.', null);
+    refresh();
+    return ok;
+  };
+  const resumeProject = (): boolean => {
+    const ok = game.resumeProject();
+    if (!ok) fail('The project is not paused.', null);
+    refresh();
+    return ok;
+  };
+  const cancelProject = (): boolean => {
+    history.clear();
+    const ok = game.cancelProject();
+    setHandState({ kind: 'empty' });
+    setSelectionState(null);
+    setFailure(null);
+    refresh();
+    return ok;
+  };
+  const buyProjectMissing = (index: number): { ok: boolean; reason?: string } => {
+    const item = game.project.items[index];
+    const before = game.project.items.length;
+    let result: { ok: boolean; reason?: string } = { ok: false, reason: 'That part cannot be bought here.' };
+    history.commitMutation(() => {
+      result = game.buyMissingHere(index);
+      if (!result.ok) game.lastPlaceError = result.reason ?? 'Buy refused.';
+      return result.ok;
+    }, item ? `Buy materials for ${MOD[item.id]?.name ?? 'part'}` : 'Buy materials here');
+    refresh();
+    if (result.ok) {
+      setFailure(null);
+      // The fit satisfied its ghost; keep the selection honest when items shifted.
+      const removed = before - game.project.items.length;
+      if (removed > 0 && selection?.kind === 'project') {
+        if (selection.index === index || selection.index >= game.project.items.length) setSelectionState(null);
+        else if (selection.index > index) setSelectionState({ kind: 'project', index: selection.index - removed });
+      }
+    } else {
+      fail(result.reason ?? game.lastPlaceError ?? 'Buy refused.', null);
+    }
+    return result;
+  };
+  const toggleRun = () => {
+    if (run) { setRun(null); return; }
+    setRun(diagnoseDesign(game));
   };
   const fitWorkOrder = (order: WorkOrder): { ok: boolean; reason?: string } => {
     let result: { ok: boolean; reason?: string } = { ok: false, reason: 'Fit refused.' };
@@ -645,6 +825,7 @@ function WorkshopComponent({ game, onClose, preselectPart }: { game: Game; onClo
     if (selection?.kind === 'part') storePart(selection.idx);
     else if (selection?.kind === 'edge') removeEdge(selection.cell, selection.side);
     else if (selection?.kind === 'dressing') removeDressing(selection.index);
+    else if (selection?.kind === 'project') removeProjectItem(selection.index);
   };
 
   // ---- keyboard: capture-phase so Esc cancels before the global modal-close hotkey ----
@@ -656,7 +837,10 @@ function WorkshopComponent({ game, onClose, preselectPart }: { game: Game; onClo
       const k = e.key.toLowerCase();
       const mod = e.ctrlKey || e.metaKey;
       if (k === 'escape') {
-        if (gestureRef.current || hand.kind !== 'empty' || selection) {
+        // The build ceremony is transient: skip it first (its result is already applied),
+        // then the usual cancel grammar.
+        const skippedFx = game.skipBuildFx();
+        if (skippedFx || gestureRef.current || hand.kind !== 'empty' || selection) {
           e.preventDefault(); e.stopPropagation(); e.stopImmediatePropagation();
           cancelAll(true);
         }
@@ -673,13 +857,19 @@ function WorkshopComponent({ game, onClose, preselectPart }: { game: Game; onClo
         return;
       }
       if (k === 'r') {
-        if (hand.kind === 'part') {
+        if (hand.kind === 'part' || hand.kind === 'projectPart') {
           e.preventDefault(); e.stopPropagation(); e.stopImmediatePropagation();
           setHandState({ ...hand, rot: (hand.rot + 1) & 3 });
           setFailure(null);
         } else if (selection?.kind === 'part') {
           e.preventDefault(); e.stopPropagation(); e.stopImmediatePropagation();
           rotatePart(selection.idx);
+        } else if (selection?.kind === 'project') {
+          const item = game.project.items[selection.index];
+          if (item?.kind === 'module' && item.site !== undefined) {
+            e.preventDefault(); e.stopPropagation(); e.stopImmediatePropagation();
+            rotateProjectItem(selection.index, ((item.rot ?? 0) + 1) & 3);
+          }
         }
         return;
       }
@@ -703,7 +893,20 @@ function WorkshopComponent({ game, onClose, preselectPart }: { game: Game; onClo
     else if (selection.kind === 'edge' && !edgeAt(game, selection.cell, selection.side)) setSelectionState(null);
     else if (selection.kind === 'dressing' && !game.dressing[selection.index]) setSelectionState(null);
     else if (selection.kind === 'site' && !activeCell(game, selection.idx)) setSelectionState(null);
+    else if (selection.kind === 'project' && !game.project.items[selection.index]) setSelectionState(null);
   }, [game, selection, refresh, rev]);
+
+  // A completed crew build clears the undo stack (Build and Cancel do the same), so undo
+  // can never roll back construction that already happened. Runs every render; the App
+  // tick re-renders the Workshop as the simulation advances.
+  const buildSerialRef = useRef(game.buildSerial);
+  useEffect(() => {
+    if (game.buildSerial === buildSerialRef.current) return;
+    buildSerialRef.current = game.buildSerial;
+    history.clear();
+    if (selection?.kind === 'project' && !game.project.items[selection.index]) setSelectionState(null);
+    refresh();
+  });
 
   // The old driver-blocked warning still surfaces as a soft refusal.
   const navWarnRef = useRef(game.navWarnSeq);
@@ -743,9 +946,11 @@ function WorkshopComponent({ game, onClose, preselectPart }: { game: Game; onClo
     canRedo: history.canRedo,
     failure: failure?.message ?? null,
     refresh,
-    takePart, takeEdge, takeDressing, cancelHand,
+    takePart, takeProjectPart, takeEdge, takeDressing, cancelHand,
     selectHome, selectPart, selectSite, clearSelection,
-    craft, salvageLocker, planGoal, fitWorkOrder,
+    craft, salvageLocker, fitWorkOrder,
+    addProjectItem, moveProjectItem, rotateProjectItem, removeProjectItem, reorderProjectItem,
+    armProject, pauseProject, resumeProject, cancelProject, buyProjectMissing,
     rotatePart, storePart, salvagePart, removeEdge, removeDressing,
     expand: expandPart, expandAlcove, buildFrame, buildLoco,
     undo, redo,
@@ -767,24 +972,28 @@ function WorkshopComponent({ game, onClose, preselectPart }: { game: Game; onClo
   const frameName = FRAME[game.frame]?.name ?? game.frame;
   const locoName = LOCO[game.loco]?.name ?? game.loco;
   const homeName = `The ${meta.family}s' home`;
-  const handName = hand.kind === 'part' ? MOD[hand.id]?.name : hand.kind === 'edge' ? EDGE[hand.id]?.name : hand.kind === 'dressing' ? DRESSING_DEF[hand.id]?.name : '';
-  const selName = selection?.kind === 'part' && game.grid[selection.idx] ? MOD[game.grid[selection.idx]!]?.name : selection?.kind === 'edge' ? EDGE[game.edgeLayer.find((e) => e.cell === selection.cell && e.side === selection.side)?.id ?? '']?.name : selection?.kind === 'dressing' ? DRESSING_DEF[game.dressing[selection.index]?.id ?? '']?.name : '';
+  const handName = hand.kind === 'part' || hand.kind === 'projectPart' ? MOD[hand.id]?.name : hand.kind === 'edge' ? EDGE[hand.id]?.name : hand.kind === 'dressing' ? DRESSING_DEF[hand.id]?.name : '';
+  const selProjectItem = selection?.kind === 'project' ? game.project.items[selection.index] : undefined;
+  const selName = selection?.kind === 'part' && game.grid[selection.idx] ? MOD[game.grid[selection.idx]!]?.name : selection?.kind === 'edge' ? EDGE[game.edgeLayer.find((e) => e.cell === selection.cell && e.side === selection.side)?.id ?? '']?.name : selection?.kind === 'dressing' ? DRESSING_DEF[game.dressing[selection.index]?.id ?? '']?.name : selProjectItem ? ghostName(selProjectItem) : '';
   const statusText = failure?.message
     ?? (preview && !preview.ok ? preview.reason : null)
-    ?? (hand.kind !== 'empty' ? `Placing ${handName ?? 'item'}`
+    ?? (hand.kind !== 'empty'
+      ? hand.kind === 'projectPart' ? `Adding ${handName ?? 'blueprint'} to the project` : `Placing ${handName ?? 'item'}`
       : selection?.kind === 'part' ? `Selected ${selName ?? 'part'}`
         : selection?.kind === 'edge' ? `Selected ${selName ?? 'fitting'}`
           : selection?.kind === 'dressing' ? `Selected ${selName ?? 'decor'}`
-            : selection?.kind === 'site' ? `Fitting at ${game.siteName(selection.idx)}`
-              : selection?.kind === 'home' ? 'Home' : '');
+            : selection?.kind === 'project' ? `Selected ${selName ?? 'ghost'} — in the project`
+              : selection?.kind === 'site' ? `Fitting at ${game.siteName(selection.idx)}`
+                : selection?.kind === 'home' ? 'Home' : '');
   const statusBad = !!(failure || (preview && !preview.ok));
 
   const selAttr = selection?.kind === 'part' ? selection.idx
     : selection?.kind === 'site' ? selection.idx
       : selection?.kind === 'dressing' ? selection.index
-        : selection?.kind === 'edge' ? selection.cell : '';
+        : selection?.kind === 'project' ? selection.index
+          : selection?.kind === 'edge' ? selection.cell : '';
   const handId = hand.kind === 'empty' ? '' : hand.id;
-  const handRot = hand.kind === 'part' ? hand.rot : 0;
+  const handRot = hand.kind === 'part' || hand.kind === 'projectPart' ? hand.rot : 0;
   const netMedia = overlay === 'none' ? 'off' : overlay;
 
   return (
@@ -794,6 +1003,10 @@ function WorkshopComponent({ game, onClose, preselectPart }: { game: Game; onClo
       data-hand={hand.kind} data-hand-id={handId} data-hand-rot={handRot}
       data-selection={selection?.kind ?? 'none'} data-selection-idx={selAttr}
       data-overlay={overlay} data-roof-view={view}
+      data-project-armed={game.project.armed ? 'true' : 'false'}
+      data-project-paused={game.project.paused ? 'true' : 'false'}
+      data-project-items={game.project.items.length}
+      data-run-open={run ? 'true' : 'false'}
       data-can-undo={history.canUndo} data-can-redo={history.canRedo}
       data-history-depth={history.depth} data-history-index={history.index}
       data-failure={siteReason ?? ''}
@@ -825,6 +1038,10 @@ function WorkshopComponent({ game, onClose, preselectPart }: { game: Game; onClo
             className="border border-[color:var(--line)] bg-[var(--card)] disabled:opacity-35">
             <Icon name="redo" size={17} />
           </IconButton>
+          <Button size="sm" variant={run ? 'secondary' : 'ghost'} active={!!run} data-run
+            onClick={toggleRun} title="Dry-run the design, ghosts included — nothing is spent or saved">
+            <Icon name="play" size={14} /> Run
+          </Button>
           <Button variant="primary" data-workshop-close onClick={onClose} title="Close the Workshop (Esc when nothing is in hand)">
             <Icon name="check" size={16} /> Done
           </Button>
@@ -907,10 +1124,26 @@ function WorkshopComponent({ game, onClose, preselectPart }: { game: Game; onClo
           </div>
         </main>
 
-        {/* right panel: project, contextual inspector/home/catalogue, overlay summary */}
+        {/* right panel: run diagnostic, project, contextual inspector/home/catalogue, overlay summary */}
         <aside className="flex min-h-0 flex-col border-t border-[color:var(--line)] bg-[color:var(--bg-2)] lg:border-l lg:border-t-0">
           <div className="min-h-0 flex-1 space-y-2.5 overflow-y-auto p-3">
-            <ProjectCard game={game} />
+            {run && (
+              <RunPanel
+                game={game}
+                report={run}
+                onClose={() => setRun(null)}
+                onShow={(m) => setOverlay(m)}
+              />
+            )}
+            <ProjectCard
+              game={game}
+              variant="workshop"
+              actions={{
+                arm: armProject, pause: pauseProject, resume: resumeProject, cancel: cancelProject,
+                removeItem: removeProjectItem, reorderItem: reorderProjectItem,
+                buyMissing: buyProjectMissing, openSupplies: undefined,
+              }}
+            />
             {showInspector && <Inspector controller={controller} />}
             {showHome && <HomeInspector controller={controller} />}
             {showNetwork && (

@@ -1,8 +1,10 @@
 // Session-only design history for the Workshop (M2 "One hand"). Every committed step
 // stores a full design snapshot (see design.ts) before and after; undo/redo restore
 // those snapshots and recompute stats/layout. The stack lives only for the open
-// Workshop session — it is never saved — and plan/goal state sits outside the snapshot,
-// so undo/redo never resurrects or re-completes a plan.
+// Workshop session — it is never saved. Project ghost items ARE part of the snapshots
+// (ghost edits are undoable before Build), while the project's armed/paused state is
+// preserved on restore: Build and any completed crew build clear the whole stack, so
+// undo/redo can never roll back construction that already happened.
 import { useCallback, useRef, useState } from 'react';
 import type { Game } from '../../game/engine';
 import {
@@ -44,9 +46,13 @@ export interface DesignHistory {
   endGroup(before: DesignSnapshot, label: string, changed: boolean): void;
   /** Abandon a run: restore the captured state, push nothing. */
   cancelGroup(before: DesignSnapshot): void;
-  /** Commit an arbitrary mutation (e.g. a town work-order fit) as one entry when it
-   *  changed the design; a refusal result simply changes nothing and pushes nothing. */
+  /** Commit an arbitrary mutation (e.g. a town work-order fit or a "buy missing here")
+   *  as one entry when it changed the design; a refusal result simply changes nothing
+   *  and pushes nothing. */
   commitMutation<T>(fn: () => T, label: string): { ok: true; value: T };
+  /** Drop the whole history (Build, Cancel, and any completed crew build): past and
+   *  future are reset so undo can never roll back committed construction. */
+  clear(): void;
   undo(): void;
   redo(): void;
 }
@@ -113,6 +119,10 @@ export function useDesignHistory(game: Game, refresh: () => void): DesignHistory
     return { ok: true, value };
   }, [game, push, refresh]);
 
+  const clear = useCallback(() => {
+    setStacks({ past: [], future: [] });
+  }, [setStacks]);
+
   const undo = useCallback(() => {
     const cur = stackRef.current;
     const entry = cur.past[cur.past.length - 1];
@@ -138,6 +148,6 @@ export function useDesignHistory(game: Game, refresh: () => void): DesignHistory
     index: stack.past.length,
     undoLabel: stack.past.length ? stack.past[stack.past.length - 1].label : null,
     redoLabel: stack.future.length ? stack.future[stack.future.length - 1].label : null,
-    commit, beginGroup, endGroup, cancelGroup, commitMutation, undo, redo,
+    commit, beginGroup, endGroup, cancelGroup, commitMutation, clear, undo, redo,
   };
 }

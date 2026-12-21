@@ -6,6 +6,7 @@ import { RES_LIST, Res } from '../../content/index';
 import { DAY } from '../core/constants';
 import { noteAway, offlineCapSec, offlineMult } from '../family/bonuses';
 import { collectionRoom } from './vehicle/plan';
+import { projectLabel, updateProject } from './vehicle/project';
 import { componentBufferTotals, fillComponent, sanitizeBuffers } from './vehicle/network';
 
 export interface OfflineReport { id: number; seconds: number; gains: Partial<Record<Res | 'coins', number>>; events: string[] }
@@ -63,6 +64,10 @@ export function applyOfflineProgress(g: Game, fromMs: number, opts: { advanceWor
       }
     }
   }
+  // An armed project finishes through the one build path, exactly like a normal tick:
+  // every affordable item builds in order, and each one becomes a report event.
+  const project = updateProject(g);
+  const builtEvents = project.built.map((item) => `🔨 The crew built ${projectLabel(g, item)}.`);
   // Offline gains must not count as "income" for the rate estimator (that would compound next time).
   g.rateSnap = g.snapshotTotals();
   g.rateT = 0;
@@ -73,9 +78,10 @@ export function applyOfflineProgress(g: Game, fromMs: number, opts: { advanceWor
   if (r && !g.offlineSeen) {
     r.seconds += secs;
     for (const k in gains) r.gains[k] = (r.gains[k] ?? 0) + (gains[k] ?? 0);
+    r.events.push(...builtEvents);
     return r;
   }
-  g.offlineReport = { id: ++reportSeq, seconds: secs, gains, events: [] };
+  g.offlineReport = { id: ++reportSeq, seconds: secs, gains, events: builtEvents };
   g.offlineSeen = false;
   return g.offlineReport;
 }

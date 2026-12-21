@@ -1,10 +1,11 @@
 // Small helpers shared by the Workshop components.
-import { GRID_MAX_W } from '../../content/index';
+import { GRID_MAX_H, GRID_MAX_W } from '../../content/index';
 import type { EdgeSide } from '../../content/types';
 import type { Game } from '../../game/engine';
 import { CELL } from '../../game/engine';
 import { dressingHitIndex } from '../../game/sim/vehicle/dressing';
-import { cellX, cellY } from '../../game/sim/vehicle/layout';
+import { cellX, cellY, fpOf } from '../../game/sim/vehicle/layout';
+import { MOD } from '../../content/index';
 import type { PointerTarget } from './types';
 
 /** Is this grid cell inside the current chassis? */
@@ -14,13 +15,26 @@ export const activeCell = (game: Game, idx: number) => idx % GRID_MAX_W < game.g
  *  the stage. Shared by benchScale and the debug workbench probes. */
 export const BENCH_PAD = 11;
 
+/** Extra world-px room the home needs while growth ghosts are planned, so the dashed
+ *  ghost column/row stays inside the stage: rear alcove and expand 'w' add a column,
+ *  expand 'h' adds a row. Only while the home can still grow that way. */
+export function ghostAllowance(game: Game): { w: number; h: number } {
+  let w = 0;
+  let h = 0;
+  for (const it of game.project.items) {
+    if ((it.kind === 'alcove' || (it.kind === 'expand' && it.id === 'w')) && game.gridW < GRID_MAX_W) w = CELL;
+    else if (it.kind === 'expand' && it.id === 'h' && game.gridH < GRID_MAX_H) h = CELL;
+  }
+  return { w, h };
+}
+
 /** Pixels per world unit for the workbench drawing at a given canvas size. The home is the
- *  hero: fit the hull plus roof overhang (and the planned rear-alcove column, when present)
+ *  hero: fit the hull plus roof overhang (and any planned growth ghost, when present)
  *  into the stage with a small margin. Auto-fits as the grid grows (6×4 → 14×10). */
 export const benchScale = (game: Game, W: number, H: number) => {
-  const extraW = game.goal?.kind === 'alcove' && game.gridW < GRID_MAX_W ? CELL : 0;
-  const worldW = game.gridW * CELL + extraW + BENCH_PAD;
-  const worldH = game.gridH * CELL + BENCH_PAD;
+  const extra = ghostAllowance(game);
+  const worldW = game.gridW * CELL + extra.w + BENCH_PAD;
+  const worldH = game.gridH * CELL + extra.h + BENCH_PAD;
   return Math.min(16, Math.max(0.5, Math.min((W - 40) / worldW, (H - 40) / worldH)));
 };
 
@@ -50,6 +64,30 @@ export function canonicalBoundary(cell: number, x: number, y: number): { cell: n
 }
 
 /**
+ * The project ghost covering `cell`, if any: the last (topmost) module ghost whose
+ * footprint contains it. Ghosts refuse other ghosts, so at most one footprint covers a
+ * cell; a real part never shares a cell with a ghost. Null for growth ghosts (they have
+ * no site) and when the pointer is off the deck.
+ */
+export function ghostAtCell(game: Game, cell: number): number | null {
+  let hit: number | null = null;
+  const items = game.project.items;
+  for (let i = 0; i < items.length; i++) {
+    const it = items[i];
+    if (it.kind !== 'module' || it.site === undefined) continue;
+    const def = MOD[it.id];
+    if (!def) continue;
+    const fp = fpOf(def, it.rot ?? 0);
+    const gx = cellX(it.site);
+    const gy = cellY(it.site);
+    const cx = cellX(cell);
+    const cy = cellY(cell);
+    if (cx >= gx && cx < gx + fp.w && cy >= gy && cy < gy + fp.h) hit = i;
+  }
+  return hit;
+}
+
+/**
  * Everything the hand can ask about one pointer position, in stage-local CSS pixels
  * (`px`/`py` relative to the stage's top-left; the Workbench subtracts the canvas rect).
  * `x`/`y` are tile-local offsets from the cell centre in CELL units; `lx`/`ly` are
@@ -70,6 +108,7 @@ export function pointerTarget(game: Game, W: number, H: number, px: number, py: 
   let edge: PointerTarget['edge'] = null;
   let edgeNear = false;
   let prop: number | null = null;
+  let ghost: number | null = null;
   if (cell !== null) {
     const p = game.cellLocal(cell);
     x = (lx - p.x) / CELL;
@@ -79,6 +118,7 @@ export function pointerTarget(game: Game, W: number, H: number, px: number, py: 
     edge = canonicalBoundary(cell, x, y);
     const hit = dressingHitIndex(game, cell, x, y);
     prop = hit >= 0 ? hit : null;
+    ghost = ghostAtCell(game, cell);
   }
   return {
     cell,
@@ -91,6 +131,7 @@ export function pointerTarget(game: Game, W: number, H: number, px: number, py: 
     edge,
     edgeNear,
     prop,
+    ghost,
     px: Math.max(14, Math.min(W - 14, px)),
     py: Math.max(48, Math.min(H - 14, py)),
   };

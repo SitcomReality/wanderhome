@@ -80,15 +80,21 @@ export interface PanelPrefs {
 
 export interface Rumor { id: number; text: string; partId: string; where: string; t: number }
 
-/** What the house is currently gathering for. Costs are derived from content, never saved. */
-export type BuildGoalKind = 'module' | 'frame' | 'loco' | 'expand' | 'alcove';
+/** The one build project (M3): ordered ghost additions the crew builds once armed.
+ *  Costs are always derived from content, never stored. */
+export type ProjectItemKind = 'module' | 'frame' | 'loco' | 'expand' | 'alcove';
 /**
- * A build goal. `site` is only set for module goals: it reserves a fitting site
- * on the house (a grid index) so a work order can leave a ghost at the place the
- * part is meant to go. A goal without a site is the existing "gather these
- * materials" plan.
+ * One planned addition. `id` is the module/frame/loco content id, `'w'`/`'h'` for a
+ * chassis expansion and `'alcove'` for the rear alcove. `site` (module ghosts only)
+ * reserves a fitting site on the house — a padded grid index with stride GRID_MAX_W —
+ * so a work order can target the place the part is meant to go. `rot` is a module
+ * ghost's quarter-turn (0..3).
  */
-export interface BuildGoal { kind: BuildGoalKind; id: string; site?: number }
+export interface ProjectItem { kind: ProjectItemKind; id: string; site?: number; rot?: number }
+/** The project lives on Game, is saved with the run, and is the single build list. */
+export interface Project { items: ProjectItem[]; /** Build was pressed. */ armed: boolean; /** Armed but paused. */ paused: boolean }
+/** Transient build ceremony for one crew-built item: decays in Game.update, never saved. */
+export interface BuildFx { kind: ProjectItemKind; id: string; site?: number; rot?: number; t: number; life: number }
 
 /** A work order quoted in a town: fit `part` at `site`, buying `buyHere` now and
  * gathering the rest. `price` is the total coin quote at current town prices. */

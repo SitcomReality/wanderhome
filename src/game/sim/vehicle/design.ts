@@ -1,34 +1,38 @@
-// M2 design command layer: the one explicit surface between the Workshop UI and the
-// mutating primitives in workshop.ts / edges.ts / dressing.ts.
+// M2/M3 design command layer: the one explicit surface between the Workshop UI and the
+// mutating primitives in workshop.ts / edges.ts / dressing.ts / project.ts.
 //
 // - `DesignSnapshot` + `captureDesign`/`restoreDesign` implement the undo snapshot
-//   (session-only, never saved). Goal/plan state is deliberately excluded: plan
-//   completion is not rolled back, so undo/redo never resurrects a completed plan.
+//   (session-only, never saved). Project ghost items are part of the snapshot (ghost
+//   edits are undoable before Build); `armed`/`paused` are NOT restored — build
+//   completion is never rolled back, so undo/redo cannot resurrect or cancel a crew
+//   build that already happened.
 // - `DesignAction` is the single union of player-editable design operations.
 // - `applyDesignAction` wraps the existing primitives and adds site-readable prechecks
 //   where a primitive would otherwise return false with no (or a shy) reason.
-// - `previewDesignAction` runs an action on a side-effect-free clone and reports
-//   `{ ok, reason, state, stats, cost, refund, lockerDelta }` without touching the real
-//   game — no sound, no logs, no goal/discovery side effects, no `lastPlaceError`.
+// - `previewDesignAction` runs an action on a side-effect-free clone (cloneForPreview)
+//   and reports `{ ok, reason, state, stats, cost, refund, lockerDelta }` without
+//   touching the real game — no sound, no logs, no discovery side effects, no
+//   `lastPlaceError`. Run diagnostics reuse the same silent clone factory.
 import type { Game } from '../../engine';
 import type { Cost, Res } from '../../../content/index';
 import { DRESSING_DEF, EDGE, FRAME, LOCO, MOD, RES_LIST, alcoveCost, canExpand, expandCost } from '../../../content/index';
 import type { EdgeSide } from '../../../content/types';
-import type { BuildGoal, DressingPlacement, PartSource } from '../../core/types';
+import type { DressingPlacement, PartSource, ProjectItem } from '../../core/types';
 import type { Stats } from '../../vehicleStats';
 import type { EdgePlacement } from './layout';
 import { withoutSfx } from '../../sfx';
 import * as Workshop from './workshop';
+import * as Project from './project';
 import * as Edges from './edges';
 import * as Dressing from './dressing';
 
 // ---------------------------------------------------------------- snapshot
 
 /**
- * The design-domain state one undo entry restores. Excludes `goal` (plans are not rolled
- * back), logs, `seenRes`/`networkSeen` (one-shot discovery guards), `mediaBuffers`
- * (rebuilt/clamped against the restored layout), `keep`/`collectCap` (gathering policy),
- * `recentParts` and UI prefs.
+ * The design-domain state one undo entry restores, including the project's ghost items
+ * (armed/paused are preserved, not restored). Excludes logs, `seenRes`/`networkSeen`
+ * (one-shot discovery guards), `mediaBuffers` (rebuilt/clamped against the restored
+ * layout), `keep`/`collectCap` (gathering policy), `recentParts` and UI prefs.
  */
 export interface DesignSnapshot {
   grid: (string | null)[];
@@ -46,6 +50,7 @@ export interface DesignSnapshot {
   ownedLocos: string[];
   frame: string;
   loco: string;
+  projectItems: ProjectItem[];
 }
 
 /** Deep copy of the design state, safe to keep on the undo stack. */
@@ -66,11 +71,14 @@ export function captureDesign(g: Game): DesignSnapshot {
     ownedLocos: g.ownedLocos.slice(),
     frame: g.frame,
     loco: g.loco,
+    projectItems: g.project.items.map((x) => ({ ...x })),
   };
 }
 
 /** Restore a snapshot (copies it, so the entry stays reusable for redo) and recompute the
- *  derived stats/layout; the driver relocates if their tile is gone. */
+ *  derived stats/layout; the driver relocates if their tile is gone. The project's ghost
+ *  items are restored, while the current armed/paused state is preserved: undo covers
+ *  ghost edits before Build, never completed construction. */
 export function restoreDesign(g: Game, s: DesignSnapshot): void {
   g.grid = s.grid.slice();
   g.gridRot = { ...s.gridRot };
@@ -87,6 +95,7 @@ export function restoreDesign(g: Game, s: DesignSnapshot): void {
   g.ownedLocos = s.ownedLocos.slice();
   g.frame = s.frame;
   g.loco = s.loco;
+  g.project.items = s.projectItems.map((x) => ({ ...x }));
   g.computeStats();
   g.relocateDriver();
 }
@@ -111,7 +120,13 @@ export type DesignAction =
   | { kind: 'expand'; dir: 'w' | 'h' }
   | { kind: 'expandAlcove' }
   | { kind: 'buildFrame'; id: string }
-  | { kind: 'buildLoco'; id: string };
+  | { kind: 'buildLoco'; id: string }
+  // Project ghost edits — allowed before Build only (the helpers refuse while armed).
+  | { kind: 'addProjectItem'; item: ProjectItem }
+  | { kind: 'removeProjectItem'; index: number }
+  | { kind: 'moveProjectItem'; index: number; site: number; rot?: number }
+  | { kind: 'rotateProjectItem'; index: number; rot: number }
+  | { kind: 'reorderProjectItem'; index: number; to: number };
 
 export interface DesignResult { ok: boolean; reason: string | null }
 
@@ -144,10 +159,11 @@ const fromPrimitive = (g: Game, fallback: string): DesignResult =>
   ({ ok: false, reason: g.lastPlaceError ?? fallback });
 
 /**
- * Apply one design action through the existing game/workshop/edge/dressing primitives.
- * Site-readable prechecks cover the false-returns that carry no (or a shy) reason;
- * `lastPlaceError` is always cleared on success. The plan goal is completed by the
- * primitives themselves and is deliberately not part of the undo snapshot.
+ * Apply one design action through the existing game/workshop/edge/dressing/project
+ * primitives. Site-readable prechecks cover the false-returns that carry no (or a shy)
+ * reason; `lastPlaceError` is always cleared on success. A successful build satisfies
+ * its matching project item via the primitives themselves (satisfyProjectItem), and the
+ * armed/paused state is deliberately not part of the undo snapshot.
  */
 export function applyDesignAction(g: Game, action: DesignAction): DesignResult {
   switch (action.kind) {
@@ -259,6 +275,26 @@ export function applyDesignAction(g: Game, action: DesignAction): DesignResult {
       if (!Workshop.buildLoco(g, action.id)) return fromPrimitive(g, 'That locomotion cannot be built right now.');
       return OK;
     }
+    case 'addProjectItem': {
+      const r = Project.addProjectItem(g, action.item);
+      return r.ok ? OK : refuse(r.reason);
+    }
+    case 'removeProjectItem': {
+      if (!Project.removeProjectItem(g, action.index)) return fromPrimitive(g, 'That project item is gone.');
+      return OK;
+    }
+    case 'moveProjectItem': {
+      if (!Project.moveProjectItem(g, action.index, action.site, action.rot)) return fromPrimitive(g, 'That ghost cannot move there.');
+      return OK;
+    }
+    case 'rotateProjectItem': {
+      if (!Project.rotateProjectItem(g, action.index, action.rot)) return fromPrimitive(g, 'That ghost cannot rotate there.');
+      return OK;
+    }
+    case 'reorderProjectItem': {
+      if (!Project.reorderProjectItem(g, action.index, action.to)) return fromPrimitive(g, 'That project item cannot be reordered.');
+      return OK;
+    }
   }
 }
 
@@ -281,12 +317,14 @@ export interface DesignPreview {
 }
 
 /**
- * A preview Game: inherits methods and read-only state from the real game through the
- * prototype, but owns copies of everything a design action may read-and-mutate. Effect
- * methods (log/burst/popup/shake) are overridden as no-ops and `addRes` never touches
- * discovery guards, so nothing outside the clone can change.
+ * A silent preview Game: inherits methods and read-only state from the real game through
+ * the prototype, but owns copies of everything a design action (or the Run diagnostic's
+ * build/solve) may read-and-mutate — including the project. Effect methods
+ * (log/burst/popup/shake) are overridden as no-ops and `addRes` never touches discovery
+ * guards, so nothing outside the clone can change. Shared with run.ts on purpose: both
+ * must be side-effect-free.
  */
-function previewClone(g: Game): Game {
+export function cloneForPreview(g: Game): Game {
   const p = Object.create(g) as Game;
   p.grid = g.grid.slice();
   p.gridRot = { ...g.gridRot };
@@ -303,7 +341,10 @@ function previewClone(g: Game): Game {
   p.ownedLocos = g.ownedLocos.slice();
   p.known = g.known.slice();
   p.seenRes = g.seenRes.slice();
-  p.goal = (g.goal ? { ...g.goal } : null) as BuildGoal | null;
+  p.project = { items: g.project.items.map((x) => ({ ...x })), armed: g.project.armed, paused: g.project.paused };
+  p.mediaBuffers = { ...g.mediaBuffers };
+  p.networkSeen = g.networkSeen.slice();
+  p.buildFx = [];
   p.recentParts = g.recentParts.slice();
   p.av = { ...g.av };
   p.v = { ...g.v };
@@ -327,12 +368,12 @@ function previewClone(g: Game): Game {
 
 /**
  * Run one design action against a silent, side-effect-free clone of the game and report
- * what it would do. The real game is never mutated: no sound, no logs, no goal changes,
- * no discovery side effects, no `lastPlaceError`, no layout/nav cache churn.
+ * what it would do. The real game is never mutated: no sound, no logs, no project
+ * changes, no discovery side effects, no `lastPlaceError`, no layout/nav cache churn.
  */
 export function previewDesignAction(g: Game, action: DesignAction): DesignPreview {
   const before = captureDesign(g);
-  const p = previewClone(g);
+  const p = cloneForPreview(g);
   let result: DesignResult = { ok: false, reason: 'The action could not run.' };
   withoutSfx(() => { result = applyDesignAction(p, action); });
   if (!result.ok) {

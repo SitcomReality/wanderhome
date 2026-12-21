@@ -7,11 +7,11 @@ import { RES_INFO, RES_LIST, TIER_COLOR } from '../../content/index';
 import { fmtNum } from '../../game/engine';
 import { coffeeReady, drinkCoffee, retireProgress } from '../../game/family/index';
 import { meta } from '../../game/family/meta';
-import { goalCoins, goalEntries, goalLabel, goalReady } from '../../game/sim/vehicle/plan';
 import { Button, Card, IconButton, KeyCap, ProgressBar } from '../common/ui-kit';
 import { Icon } from '../common/icons';
 import { CoinIcon, ResourceIcon } from '../common/resourceIcons';
 import { PinCard } from '../workshop/PinCard';
+import { ProjectCard, type ProjectCardActions } from '../workshop/ProjectCard';
 import { Minimap } from './Minimap';
 import { VehiclePanel } from './VehiclePanel';
 
@@ -24,6 +24,19 @@ export function HUD({ game, tick, open, onHide }: { game: Game; tick: number; op
   const cpm = (game.rates.coins ?? 0) * 60;
 
   const logs = game.log.filter((l) => game.time - l.t < 14).slice(-6);
+
+  // The HUD's own actions for the shared project card: game methods plus a local
+  // refresh (the HUD has no Workshop undo history).
+  const projectActions: ProjectCardActions = {
+    arm: () => { if (game.armProject().ok) force((n) => n + 1); },
+    pause: () => { game.pauseProject(); force((n) => n + 1); },
+    resume: () => { game.resumeProject(); force((n) => n + 1); },
+    cancel: () => { game.cancelProject(); force((n) => n + 1); },
+    removeItem: (index: number) => { game.removeProjectItem(index); force((n) => n + 1); },
+    reorderItem: (index: number, to: number) => { game.reorderProjectItem(index, to); force((n) => n + 1); },
+    buyMissing: (index: number) => { game.buyMissingHere(index); force((n) => n + 1); },
+    openSupplies: () => open('stores'),
+  };
   const resShown = RES_LIST.filter((r) => game.res[r] >= 1 || (game.keep[r] > 0 && game.seenRes.includes(r) && game.res[r] > 0));
 
   return (
@@ -34,6 +47,9 @@ export function HUD({ game, tick, open, onHide }: { game: Game; tick: number; op
     >
       {/* top-left */}
       <div className="absolute left-2 top-2 flex max-w-[calc(100%-210px)] flex-col gap-1.5 sm:left-3 sm:top-3">
+        <div className="pointer-events-auto">
+          <ProjectCard game={game} variant="hud" actions={projectActions} />
+        </div>
         <Card className="pointer-events-auto flex w-fit items-end gap-3 px-3 py-2 backdrop-blur" data-hud="wallet">
           <div>
             <div className="coin-pop flex items-center gap-1.5 text-[length:var(--type-xl)] font-black leading-none tracking-tight text-[color:var(--accent)] drop-shadow" key={Math.floor(game.coins)}>
@@ -46,7 +62,7 @@ export function HUD({ game, tick, open, onHide }: { game: Game; tick: number; op
         </Card>
         <button
           onClick={() => open('stores')}
-          title="Supplies: locks, collection limits & build plans (I)"
+          title="Supplies: locks, collection limits & project (I)"
           data-hud="cargo"
           className="pointer-events-auto max-w-md rounded-[var(--radius-lg)] border border-[color:var(--line)] bg-[var(--card)] px-2.5 py-1.5 text-left shadow-[var(--shadow-1)] backdrop-blur transition-colors hover:border-[color:var(--line-strong)]"
         >
@@ -68,7 +84,7 @@ export function HUD({ game, tick, open, onHide }: { game: Game; tick: number; op
             <Icon name="cargo" size={14} />
             <ProgressBar value={used} max={game.cargoCap} tone={used >= game.cargoCap ? 'bad' : used > game.cargoCap * 0.8 ? 'hot' : 'cold'} className="min-w-8 flex-1" />
             <span className="whitespace-nowrap tabular-nums text-[color:var(--fg)]">{Math.floor(used)}/{game.cargoCap}</span>
-            <span className="inline-flex items-center gap-1 whitespace-nowrap text-[color:var(--fg-muted)]"><Icon name="target" size={12} /> plan &amp; locks</span>
+            <span className="inline-flex items-center gap-1 whitespace-nowrap text-[color:var(--fg-muted)]"><Icon name="target" size={12} /> project &amp; locks</span>
           </div>
         </button>
         {game.moveOffer && (
@@ -93,41 +109,12 @@ export function HUD({ game, tick, open, onHide }: { game: Game; tick: number; op
             <span className="text-[color:var(--fg-muted)]"> riding to {game.movers.map((m) => m.toName).join(', ')}</span>
           </button>
         )}
-        {game.goal && (
-          <button
-            onClick={() => open('stores')}
-            title="Open Supplies & Plans (I)"
-            data-hud="goal"
-            className={`pointer-events-auto w-fit max-w-md rounded-[var(--radius-md)] border px-2 py-1.5 text-left backdrop-blur transition-colors ${
-              goalReady(game)
-                ? 'border-[color:color-mix(in_srgb,var(--good)_55%,transparent)] bg-[color:color-mix(in_srgb,var(--good)_14%,var(--card))]'
-                : 'border-[color:color-mix(in_srgb,var(--accent)_40%,transparent)] bg-[color:color-mix(in_srgb,var(--accent)_9%,var(--card))]'
-            }`}
-          >
-            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[length:var(--type-xs)]">
-              <span className="inline-flex items-center gap-1 font-black text-[color:var(--accent)]"><Icon name="target" size={13} /> {goalLabel(game)}</span>
-              <span className={goalReady(game) ? 'font-bold text-[color:var(--good)]' : 'text-[color:var(--fg-muted)]'}>{goalReady(game) ? 'Ready to build!' : 'Gathering…'}</span>
-            </div>
-            <div className="mt-0.5 flex flex-wrap gap-x-2 gap-y-0.5 text-[length:var(--type-xs)] tabular-nums">
-              {goalEntries(game).map(({ r, need, have }) => (
-                <span key={r} className={`inline-flex items-center gap-1 ${have >= need ? 'text-[color:var(--good)]' : 'text-[color:var(--fg)]'}`}>
-                  <ResourceIcon id={r} size={12} /> {fmtNum(Math.min(have, need))}/{fmtNum(need)}
-                </span>
-              ))}
-              {goalCoins(game) > 0 && (
-                <span className={`inline-flex items-center gap-1 ${game.coins >= goalCoins(game) ? 'text-[color:var(--good)]' : 'text-[color:var(--fg)]'}`}>
-                  <CoinIcon size={12} /> {fmtNum(Math.floor(game.coins))}/{fmtNum(goalCoins(game))}
-                </span>
-              )}
-            </div>
-          </button>
-        )}
         {game.pins.length > 0 && (
           <div className="pointer-events-auto flex max-w-xs flex-col gap-1">
             {game.pins.slice(0, 2).map((id) => <PinCard key={id} game={game} id={id} small onChange={() => force((n) => n + 1)} />)}
             {game.pins.length > 2 && (
               <button onClick={() => open('garage')} className="inline-flex w-fit items-center gap-1 text-[length:var(--type-xs)] text-[color:var(--cold)] hover:underline">
-                +{game.pins.length - 2} more in Workshop → Leads <Icon name="chevron-right" size={12} />
+                +{game.pins.length - 2} more in Workshop → Wishlist <Icon name="chevron-right" size={12} />
               </button>
             )}
           </div>
@@ -162,7 +149,7 @@ export function HUD({ game, tick, open, onHide }: { game: Game; tick: number; op
               <Icon name="coffee" size={18} />
             </IconButton>
           )}
-          <IconButton label="Supplies, collection limits & build plans (I)" data-hud="plan" onClick={() => open('stores')} className={`border border-[color:var(--line)] bg-[var(--card)] backdrop-blur ${game.goal ? '!text-[color:var(--accent)]' : ''}`}>
+          <IconButton label="Supplies, collection limits & project (I)" data-hud="supplies" onClick={() => open('stores')} className={`border border-[color:var(--line)] bg-[var(--card)] backdrop-blur ${game.project.items.length > 0 ? '!text-[color:var(--accent)]' : ''}`}>
             <Icon name="target" size={18} />
           </IconButton>
           <IconButton label="Scrapbook, postcards & milestones (J)" data-hud="memories" onClick={() => open('memories')} className="border border-[color:var(--line)] bg-[var(--card)] backdrop-blur">
@@ -194,7 +181,7 @@ export function HUD({ game, tick, open, onHide }: { game: Game; tick: number; op
             Do nothing: your home drives, harvests, fights &amp; trades by itself.<br />
             <b>WASD</b> walk inside · walk off the edge (or <b>E</b>) to go outside<br />
             <b>Right-click</b> world (or click minimap): waypoint · <b>Wheel</b>: zoom · <b>T</b>: drive · <b>P</b>: park<br />
-            <b>G</b> workshop · <b>B</b> town · <b>I</b> supplies &amp; plans · <b>J</b> memories · <b>L</b> family · <b>H</b> hide UI · <b>K</b> command palette
+            <b>G</b> workshop · <b>B</b> town · <b>I</b> supplies &amp; project · <b>J</b> memories · <b>L</b> family · <b>H</b> hide UI · <b>K</b> command palette
           </Card>
         ) : (
           <IconButton label="Help: how to (not) play" data-hud="help-open" onClick={() => setHelp(true)} className="border border-[color:var(--line)] bg-[var(--card)] backdrop-blur">

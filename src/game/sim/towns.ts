@@ -9,7 +9,7 @@ import { hash2 } from '../world/noise';
 import { sfx } from '../sfx';
 import { TILE, Town } from '../world/world';
 import { settlementRadius } from '../world/settlement';
-import { goalProtect } from './vehicle/plan';
+import { planProtect } from './vehicle/plan';
 
 /** Base safe ring; larger settlements push their watch farther out. */
 export const TOWN_SAFE_RADIUS = 160;
@@ -440,7 +440,7 @@ export function toggleTownHide(g: Game, key: string) {
   g.townHidden = g.townHidden.includes(key) ? g.townHidden.filter((k) => k !== key) : [...g.townHidden, key];
 }
 
-export function sellable(g: Game, r: Res) { return Math.max(0, Math.floor(g.res[r] - Math.max(g.keep[r], goalProtect(g, r)))); }
+export function sellable(g: Game, r: Res) { return Math.max(0, Math.floor(g.res[r] - Math.max(g.keep[r], planProtect(g, r)))); }
 
 export function autoSellNow(g: Game, t: Town) {
   let total = 0;

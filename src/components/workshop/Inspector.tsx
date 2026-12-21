@@ -6,6 +6,7 @@
 import { useState } from 'react';
 import { CAT_INFO, DRESSING_DEF, EDGE, MOD, type Cost } from '../../content/index';
 import type { NetMedia, NetSeverity, NetworkPartStatus } from '../../game/sim/vehicle/network';
+import { projectItemCosts, projectLabel } from '../../game/sim/vehicle/project';
 import { PartPorts, PartTraits, dressingTeachingLine, edgeTeachingLine, teachingLine } from '../common/PartInfo';
 import { Button, Card, Chip, KeyCap } from '../common/ui-kit';
 import { CostChip } from '../common/cost';
@@ -74,6 +75,28 @@ function PropGlyph({ color }: { color: string }) {
         ctx.beginPath();
         ctx.ellipse(w / 2 + w * 0.05, h * 0.38, w * 0.15, h * 0.14, -0.3, 0, Math.PI * 2);
         ctx.fill();
+      }}
+    />
+  );
+}
+
+/** Drawn stand-in for the PartIcon box: a dashed ghost footprint with a plus. */
+function GhostGlyph({ color = '#B8792A' }: { color?: string }) {
+  return (
+    <CanvasArt
+      w={38} h={38} k={color}
+      draw={(ctx, w, h) => {
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 2;
+        ctx.setLineDash([3.4, 2.6]);
+        ctx.strokeRect(8, 10, w - 16, h - 20);
+        ctx.setLineDash([]);
+        ctx.beginPath();
+        ctx.moveTo(w / 2, h / 2 - 4.5);
+        ctx.lineTo(w / 2, h / 2 + 4.5);
+        ctx.moveTo(w / 2 - 4.5, h / 2);
+        ctx.lineTo(w / 2 + 4.5, h / 2);
+        ctx.stroke();
       }}
     />
   );
@@ -313,6 +336,58 @@ export function Inspector({ controller }: { controller: WorkshopController }) {
               <div className="mt-2 flex flex-wrap items-center gap-1.5">
                 <Button size="sm" variant="danger" onClick={() => controller.removeDressing(selPropIndex!)}>
                   <Icon name="trash" size={13} /> Remove
+                </Button>
+              </div>
+            </div>
+          );
+        })()
+      ) : sel && sel.kind === 'project' ? (
+        // ---- selected project ghost (a ghost addition awaiting Build) -------------------
+        (() => {
+          const item = game.project.items[sel.index];
+          if (!item) return null;
+          const def = item.kind === 'module' ? MOD[item.id] : null;
+          // Sequential cost (earlier growth items are priced first) with a fallback to the
+          // content cost; an uncostable ghost does not fit the home at its current size.
+          const entry = projectItemCosts(game).find((e) => e.item === item);
+          const name = def?.name ?? projectLabel(game, item);
+          return (
+            <div data-project-inspector>
+              <div className="flex items-start gap-2">
+                <span className="shrink-0 rounded-[var(--radius-md)] border border-[color:var(--line)] bg-[var(--bg-2)] p-0.5">
+                  {def ? <PartIcon id={def.id} size={38} /> : <GhostGlyph />}
+                </span>
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-baseline gap-1.5">
+                    <span className="font-black text-[color:var(--fg)]">{name}</span>
+                    <span className="text-[length:var(--type-xs)] font-semibold text-[color:var(--fg-muted)]">· in the project</span>
+                  </div>
+                  <div className="text-[length:var(--type-xs)] leading-snug text-[color:var(--fg-muted)]">
+                    {def?.desc ?? 'A ghost addition the crew builds in order.'}
+                  </div>
+                </div>
+              </div>
+              {entry ? (
+                <div className="mt-1.5"><CostChip cost={entry.cost} game={game} /></div>
+              ) : (
+                <p className="mt-1.5 text-[length:var(--type-xs)] leading-snug text-[color:var(--bad)]">
+                  This addition does not fit the home at its current size — check the frame and the envelope.
+                </p>
+              )}
+              {game.project.armed && (
+                <p className="mt-1.5 text-[length:var(--type-xs)] leading-snug text-[color:var(--fg-muted)]">
+                  Build is armed — pause or cancel it to move or rotate this ghost.
+                </p>
+              )}
+              <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                {item.kind === 'module' && item.site !== undefined && (
+                  <Button size="sm" variant="secondary" title="Turn the ghost a quarter turn"
+                    onClick={() => controller.rotateProjectItem(sel.index, ((item.rot ?? 0) + 1) & 3)}>
+                    <Icon name="rotate" size={13} /> Rotate <KeyCap>R</KeyCap>
+                  </Button>
+                )}
+                <Button size="sm" variant="danger" onClick={() => controller.removeProjectItem(sel.index)}>
+                  <Icon name="trash" size={13} /> Remove from project
                 </Button>
               </div>
             </div>

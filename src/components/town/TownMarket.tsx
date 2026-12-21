@@ -20,7 +20,7 @@ export function TownMarket({ game, town, active, refresh, seenRes, dist, goTown 
 
   return (
     <>
-      <p className="mb-2 text-[11px] text-stone-500">Selling lots floods the local market, and prices recover over time. Every sale also fills this town's budget, which slowly improves its market, watch and streets. Locked amounts are never auto-sold. Press <b className="text-stone-300">I</b> anywhere to edit locks, collection limits, and build plans in Supplies.</p>
+      <p className="mb-2 text-[11px] text-stone-500">Selling lots floods the local market, and prices recover over time. Every sale also fills this town's budget, which slowly improves its market, watch and streets. Locked amounts are never auto-sold. Press <b className="text-stone-300">I</b> anywhere to edit locks, collection limits, and the build project in Supplies.</p>
       <div className="overflow-x-auto">
         <table className="w-full text-sm">
           <thead className="text-left text-[10px] uppercase tracking-wider text-stone-500">

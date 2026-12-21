@@ -64,7 +64,7 @@ function buildSections(game: Game, q: string): { title: string; items: Hit[] }[]
   const panels: Hit[] = [
     { scope: 'panel', id: 'garage', label: 'Workshop', sub: 'Fit parts, build the caravan', hint: '(G)', panel: 'garage' },
     { scope: 'panel', id: 'trade', label: 'Town & Journal', sub: game.docked ? 'Open this town' : 'Travel journal', hint: '(B)', panel: 'trade' },
-    { scope: 'panel', id: 'stores', label: 'Supplies & Plans', sub: 'Locks, collection limits & build plans', hint: '(I)', panel: 'stores' },
+    { scope: 'panel', id: 'stores', label: 'Supplies', sub: 'Locks, collection limits & build project', hint: '(I)', panel: 'stores' },
     { scope: 'panel', id: 'memories', label: 'Memories', sub: 'Scrapbook, postcards & milestones', hint: '(J)', panel: 'memories' },
     { scope: 'panel', id: 'legacy', label: 'Family & Legacy', sub: 'Generations, perks & inheritance', hint: '(L)', panel: 'legacy' },
     { scope: 'panel', id: 'settings', label: 'Settings', sub: 'Sound, particles & save', panel: 'settings' },

@@ -4,8 +4,9 @@
 // It owns no game state, history or actions: everything it shows is derived from the props
 // the shell passes (hand, selection, hover, preview, siteReason, failure, fx, gestureKind).
 import { useEffect, useRef, type MouseEvent as ReactMouseEvent } from 'react';
-import { DRESSING_DEF, EDGE, GRID_MAX_W, MOD } from '../../content/index';
+import { Cost, DRESSING_DEF, EDGE, GRID_MAX_H, GRID_MAX_W, MOD, RES_INFO, RES_LIST } from '../../content/index';
 import type { EdgeSide } from '../../content/types';
+import type { BuildFx } from '../../game/core/types';
 import { drawDressing } from '../../game/art/vehicle/dressingArt';
 import { drawMultiPart, drawPart, partSeed } from '../../game/art/vehicle/moduleArt';
 import { setSpriteDeviceScale } from '../../game/art/spriteCache';
@@ -14,6 +15,7 @@ import type { Game } from '../../game/engine';
 import { CELL } from '../../game/engine';
 import { dressingOffsetPoint, dressingPoint, snapDressingPos } from '../../game/sim/vehicle/dressing';
 import { cellX, cellY, fpOf, stationCells, type Layout } from '../../game/sim/vehicle/layout';
+import { projectItemCosts } from '../../game/sim/vehicle/project';
 import type { Stats } from '../../game/vehicleStats';
 import { Icon } from '../common/icons';
 import { Button } from '../common/ui-kit';
@@ -62,6 +64,7 @@ const OVERLAY_OPTIONS: { id: Overlay; net: string; label: string; hint: string }
 function gridIsFull(state: WorkshopState, gestureKind: GestureKind | null): boolean {
   return state.hand.kind !== 'empty'
     || state.selection?.kind === 'part'
+    || state.selection?.kind === 'project'
     || state.selection?.kind === 'site'
     || gestureKind !== null;
 }
@@ -150,6 +153,85 @@ function drawGhostPart(
   } else {
     drawPart(ctx, id, CELL - 0.6, t);
     if (def.weapon) drawTurret(ctx, def.weapon.kind, 0, 0, CELL - 0.6, t);
+  }
+  ctx.restore();
+}
+
+/**
+ * Transient crew-build ceremony for one built project item: a brief scaffold hatch, a
+ * hammer puff and a settle flash — at the module's site, at the rear column/row for
+ * growth, or at the home centre for a frame/loco. Decays with fx.t/fx.life; the build
+ * result is already applied, so skipping (emptying the list) loses nothing.
+ */
+function drawBuildFx(ctx: CanvasRenderingContext2D, game: Game, fx: BuildFx): void {
+  if (fx.life <= 0) return;
+  const p = 1 - fx.t / fx.life; // 0 → 1 across the ceremony
+  if (p < 0 || p > 1) return;
+  const a = Math.max(0, Math.min(1, fx.t / fx.life));
+  let rect: { x: number; y: number; w: number; h: number } | null = null;
+  let cx = 0;
+  let cy = 0;
+  if (fx.kind === 'module' && fx.site !== undefined && MOD[fx.id]) {
+    const fp = fpOf(MOD[fx.id], fx.rot ?? 0);
+    rect = footprintRect(game, cellX(fx.site), cellY(fx.site), fp.w, fp.h);
+    cx = rect.x + rect.w / 2;
+    cy = rect.y + rect.h / 2;
+  } else if (fx.kind === 'expand' && fx.id === 'h') {
+    rect = { x: -game.hw + 0.4, y: game.hh + 0.4, w: game.gridW * CELL - 0.8, h: CELL - 0.8 };
+    cy = game.hh + CELL / 2;
+  } else if (fx.kind === 'expand' || fx.kind === 'alcove') {
+    rect = { x: (-(game.gridW / 2 + 1)) * CELL + 0.4, y: -game.hh + 0.4, w: CELL - 0.8, h: game.gridH * CELL - 0.8 };
+    cx = -(game.gridW / 2 + 1) * CELL + CELL / 2;
+  } else {
+    // frame/loco: the whole home pulses quietly at its centre
+    rect = { x: -game.hw, y: -game.hh, w: game.hw * 2, h: game.hh * 2 };
+  }
+  const big = fx.kind === 'frame' || fx.kind === 'loco';
+  ctx.save();
+  // Scaffold hatch while the crew works (first ~60%), then a settle wash.
+  if (rect) {
+    if (p < 0.62) {
+      ctx.globalAlpha = a * (big ? 0.4 : 0.85);
+      ctx.strokeStyle = AMBER;
+      ctx.lineWidth = 0.6;
+      ctx.setLineDash([3, 2.4]);
+      ctx.strokeRect(rect.x + 0.4, rect.y + 0.4, rect.w - 0.8, rect.h - 0.8);
+      ctx.setLineDash([]);
+      ctx.globalAlpha = a * (big ? 0.12 : 0.3);
+      ctx.lineWidth = 0.45;
+      ctx.beginPath();
+      const step = big ? CELL * 2 : CELL;
+      for (let d = step; d < rect.w + rect.h; d += step) {
+        const x1 = rect.x + Math.max(0, d - rect.h);
+        const y1 = rect.y + Math.min(d, rect.h);
+        const x2 = rect.x + Math.min(d, rect.w);
+        const y2 = rect.y + Math.max(0, d - rect.w);
+        ctx.moveTo(x1, y1);
+        ctx.lineTo(x2, y2);
+      }
+      ctx.stroke();
+    }
+    if (p > 0.7) {
+      const q = (p - 0.7) / 0.3;
+      ctx.globalAlpha = (1 - q) * (big ? 0.16 : 0.3);
+      ctx.fillStyle = `rgba(${SAGE_RGB},1)`;
+      ctx.fillRect(rect.x + 0.4, rect.y + 0.4, rect.w - 0.8, rect.h - 0.8);
+    }
+  }
+  // Hammer puff: one expanding warm ring mid-ceremony.
+  if (p > 0.2 && p < 0.8) {
+    const q = (p - 0.2) / 0.6;
+    ctx.globalAlpha = (1 - q) * 0.8;
+    ctx.strokeStyle = '#fff3b0';
+    ctx.lineWidth = 0.8;
+    ctx.beginPath();
+    ctx.arc(cx, cy, 1.6 + q * 9, 0, TAU);
+    ctx.stroke();
+    ctx.strokeStyle = GOLD;
+    ctx.lineWidth = 0.55;
+    ctx.beginPath();
+    ctx.arc(cx, cy, 1.0 + q * 5.5, 0, TAU);
+    ctx.stroke();
   }
   ctx.restore();
 }
@@ -367,7 +449,7 @@ export function Workbench(props: WorkbenchProps) {
     const W = rect ? rect.width : 0;
     const H = rect ? rect.height : 0;
     const t = pointerTarget(propsRef.current.game, W, H, clientX - (rect?.left ?? 0), clientY - (rect?.top ?? 0));
-    if (!t.insideStage) return { ...t, cell: null, insideGrid: false, edge: null, edgeNear: false, prop: null };
+    if (!t.insideStage) return { ...t, cell: null, insideGrid: false, edge: null, edgeNear: false, prop: null, ghost: null };
     return t;
   };
 
@@ -474,7 +556,8 @@ export function Workbench(props: WorkbenchProps) {
 
       // What is currently in hand or being moved? The ghost only exists for one of these.
       let active: ActiveTarget | null = null;
-      if (hand.kind === 'part') active = { mode: 'part', id: hand.id, rot: hand.rot & 3, anchor: null };
+      // A projectPart hand (a known unowned blueprint ghost) draws exactly like a part.
+      if (hand.kind === 'part' || hand.kind === 'projectPart') active = { mode: 'part', id: hand.id, rot: hand.rot & 3, anchor: null };
       else if (hand.kind === 'edge') active = { mode: 'edge', id: hand.id, rot: 0, anchor: null };
       else if (hand.kind === 'dressing') active = { mode: 'dressing', id: hand.id, rot: 0, anchor: null };
       else if (sel?.kind === 'part' && (gk === 'move-part' || preview !== null)) {
@@ -516,49 +599,142 @@ export function Workbench(props: WorkbenchProps) {
         drawPortNubs(ctx, game, st, anchor);
       }
 
-      // ---- planned goal ghost (work order) + planned rear alcove ----
-      const goal = ws.project;
-      if (goal && goal.kind === 'module' && typeof goal.site === 'number' && goal.site !== hoverCell && game.validSiteFor(goal.site, goal.id)) {
-        const gp = game.cellLocal(goal.site);
-        const gdef = MOD[goal.id];
-        const gfp = gdef ? fpOf(gdef, 0) : { w: 1, h: 1 };
-        const offX = ((gfp.w - 1) / 2) * CELL;
-        const offY = ((gfp.h - 1) / 2) * CELL;
-        ctx.save();
-        ctx.globalAlpha = 0.5 + 0.2 * Math.sin(t * 4);
-        ctx.fillStyle = '#8a5a20';
-        ctx.font = '700 2.6px ui-rounded, system-ui';
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillText('planned', gp.x + offX, gp.y + offY - (gfp.h * CELL) / 2 - 2.6);
-        ctx.setLineDash([6, 6]);
-        ctx.strokeStyle = AMBER;
-        ctx.lineWidth = 0.55;
-        ctx.strokeRect(gp.x - CELL / 2 + 0.3, gp.y - CELL / 2 + 0.3, gfp.w * CELL - 0.6, gfp.h * CELL - 0.6);
-        ctx.setLineDash([]);
-        ctx.globalAlpha = 0.5;
-        drawGhostPart(ctx, goal.id, 0, gp.x + offX, gp.y + offY, gfp.w, gfp.h, t, goal.site);
-        ctx.fillStyle = AMBER;
-        ctx.beginPath();
-        ctx.arc(gp.x + offX, gp.y + offY, 2.5, 0, TAU);
-        ctx.fill();
-        ctx.restore();
+      // ---- project ghosts (the one build project, drawn every frame) ----
+      const projectItems = game.project.items;
+      const selProjectIdx = sel?.kind === 'project' ? sel.index : -1;
+      if (projectItems.length > 0) {
+        const costs = projectItemCosts(game); // small ordered list; one call per frame
+        const costText = (cost: Cost): string => {
+          const parts: string[] = [];
+          for (const r of RES_LIST) {
+            const n = Math.ceil(cost[r] ?? 0);
+            if (n > 0) parts.push(`${n} ${RES_INFO[r].name.toLowerCase()}`);
+          }
+          if ((cost.coins ?? 0) > 0) parts.push(`${Math.ceil(cost.coins ?? 0)} coins`);
+          return parts.join(' · ');
+        };
+        let selectedCost: Cost | null = null;
+
+        // Module ghosts: dashed amber footprint, quiet name label, the part art at low
+        // alpha. The selected ghost gets a stronger dashed selection box on top.
+        for (let i = 0; i < projectItems.length; i++) {
+          const item = projectItems[i];
+          if (item.kind !== 'module' || item.site === undefined) continue;
+          const def = MOD[item.id];
+          if (!def) continue;
+          if (i === selProjectIdx) selectedCost = costs.find((e) => e.item === item)?.cost ?? null;
+          const rot = (item.rot ?? 0) & 3;
+          const fp = fpOf(def, rot);
+          const r = footprintRect(game, cellX(item.site), cellY(item.site), fp.w, fp.h);
+          // A held projectPart hand draws over its own target; skip the committed ghost there.
+          if (hand.kind === 'projectPart' && hv && hv.cell !== null
+            && hv.lx >= r.x && hv.lx <= r.x + r.w && hv.ly >= r.y && hv.ly <= r.y + r.h) continue;
+          ctx.save();
+          ctx.globalAlpha = 0.5 + 0.18 * Math.sin(t * 3.6);
+          ctx.fillStyle = '#8a5a20';
+          ctx.font = '700 2.6px ui-rounded, system-ui';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(def.name, r.x + r.w / 2, r.y - 2.8);
+          ctx.setLineDash([6, 6]);
+          ctx.strokeStyle = AMBER;
+          ctx.lineWidth = 0.55;
+          ctx.strokeRect(r.x + 0.3, r.y + 0.3, r.w - 0.6, r.h - 0.6);
+          ctx.setLineDash([]);
+          ctx.globalAlpha = 0.5;
+          drawGhostPart(ctx, item.id, rot, r.x + r.w / 2, r.y + r.h / 2, fp.w, fp.h, t, item.site);
+          ctx.restore();
+          if (i === selProjectIdx) {
+            ctx.save();
+            ctx.fillStyle = 'rgba(232,163,61,0.08)';
+            ctx.fillRect(r.x + 0.35, r.y + 0.35, r.w - 0.7, r.h - 0.7);
+            ctx.strokeStyle = GOLD;
+            ctx.lineWidth = 0.85;
+            ctx.setLineDash([2.6, 2.0]);
+            ctx.strokeRect(r.x + 0.15, r.y + 0.15, r.w - 0.3, r.h - 0.3);
+            ctx.setLineDash([]);
+            ctx.restore();
+          }
+        }
+
+        // Growth ghosts: a dashed column on the rear rim (alcove / expand 'w') or a dashed
+        // row off the bottom (expand 'h') — only while the home can still grow that way.
+        for (let i = 0; i < projectItems.length; i++) {
+          const item = projectItems[i];
+          let rect: { x: number; y: number; w: number; h: number } | null = null;
+          let label = '';
+          if (item.kind === 'alcove' && game.gridW < GRID_MAX_W) {
+            rect = { x: (-(game.gridW / 2 + 1)) * CELL + 0.4, y: -game.hh + 0.4, w: CELL - 0.8, h: game.gridH * CELL - 0.8 };
+            label = 'rear alcove';
+          } else if (item.kind === 'expand' && item.id === 'w' && game.gridW < GRID_MAX_W) {
+            rect = { x: (-(game.gridW / 2 + 1)) * CELL + 0.4, y: -game.hh + 0.4, w: CELL - 0.8, h: game.gridH * CELL - 0.8 };
+            label = 'one bay wider';
+          } else if (item.kind === 'expand' && item.id === 'h' && game.gridH < GRID_MAX_H) {
+            rect = { x: -game.hw + 0.4, y: game.hh + 0.4, w: game.gridW * CELL - 0.8, h: CELL - 0.8 };
+            label = 'one bay deeper';
+          }
+          if (!rect) continue;
+          const isSelected = i === selProjectIdx;
+          ctx.save();
+          ctx.globalAlpha = 0.55 + 0.2 * Math.sin(t * 4);
+          ctx.setLineDash([3, 3]);
+          ctx.strokeStyle = isSelected ? GOLD : AMBER;
+          ctx.lineWidth = isSelected ? 0.85 : 0.6;
+          ctx.strokeRect(rect.x, rect.y, rect.w, rect.h);
+          ctx.setLineDash([]);
+          ctx.fillStyle = '#8a5a20';
+          ctx.font = '700 4px ui-rounded, system-ui';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(label, rect.x + rect.w / 2, rect.y > 0 ? rect.y + rect.h + 4.5 : -game.hh - 4.5);
+          ctx.restore();
+        }
+
+        // One quiet cost line: the selected ghost's cost, else the whole project's total.
+        if (costs.length > 0) {
+          const text = selectedCost
+            ? `Selected: ${costText(selectedCost)}`
+            : `Project: ${costText(costs.reduce<Cost>((acc, e) => {
+                for (const r of RES_LIST) {
+                  const v = e.cost[r] ?? 0;
+                  if (v > 0) acc[r] = (acc[r] ?? 0) + v;
+                }
+                if ((e.cost.coins ?? 0) > 0) acc.coins = (acc.coins ?? 0) + (e.cost.coins ?? 0);
+                return acc;
+              }, {}))}`;
+          if (text) {
+            ctx.save();
+            ctx.globalAlpha = 0.8;
+            ctx.fillStyle = '#8a5a20';
+            ctx.font = '600 3px ui-rounded, system-ui';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(text, 0, -game.hh - 9.5);
+            ctx.restore();
+          }
+        }
       }
-      if (goal && goal.kind === 'alcove' && game.gridW < GRID_MAX_W) {
-        const left = (-(game.gridW / 2 + 1)) * CELL + 0.4;
-        ctx.save();
-        ctx.globalAlpha = 0.55 + 0.2 * Math.sin(t * 4);
-        ctx.setLineDash([3, 3]);
-        ctx.strokeStyle = AMBER;
-        ctx.lineWidth = 0.6;
-        ctx.strokeRect(left, -game.hh + 0.4, CELL - 0.8, game.gridH * CELL - 0.8);
-        ctx.setLineDash([]);
-        ctx.fillStyle = '#8a5a20';
-        ctx.font = '700 4px ui-rounded, system-ui';
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillText('rear alcove', left + CELL / 2, -game.hh - 4);
-        ctx.restore();
+
+      // ---- crew build ceremony: scaffold hatch, puff and settle where each item was built ----
+      for (const fx of game.buildFx) drawBuildFx(ctx, game, fx);
+
+      // ---- moving a project ghost: dashed target box at the pointer cell ----
+      if (gk === 'move-project' && sel?.kind === 'project' && hv && hoverCell !== null) {
+        const item = game.project.items[sel.index];
+        const def = item?.kind === 'module' ? MOD[item.id] : null;
+        if (def) {
+          const fp = fpOf(def, (item.rot ?? 0) & 3);
+          const r = footprintRect(game, cellX(hoverCell), cellY(hoverCell), fp.w, fp.h);
+          ctx.save();
+          ctx.fillStyle = valid ? `rgba(${SAGE_RGB},0.12)` : refused ? `rgba(${CLAY_RGB},0.12)` : `rgba(${INK_RGB},0.05)`;
+          ctx.strokeStyle = valid ? `rgba(${SAGE_RGB},0.8)` : refused ? `rgba(${CLAY_RGB},0.7)` : `rgba(${INK_RGB},0.35)`;
+          ctx.fillRect(r.x + 0.35, r.y + 0.35, r.w - 0.7, r.h - 0.7);
+          ctx.lineWidth = 0.7;
+          ctx.setLineDash([2.4, 2.0]);
+          ctx.strokeRect(r.x + 0.35, r.y + 0.35, r.w - 0.7, r.h - 0.7);
+          ctx.setLineDash([]);
+          ctx.restore();
+        }
       }
 
       // ---- previewed synergy changes: the same sage/clay cell wash M1 used, without labels
@@ -580,8 +756,8 @@ export function Workbench(props: WorkbenchProps) {
 
       // ---- placement grid (only while relevant) ----
       if (showGrid) {
-        const handPartId = hand.kind === 'part' ? hand.id : null;
-        const handPartRot = hand.kind === 'part' ? hand.rot & 3 : 0;
+        const handPartId = hand.kind === 'part' || hand.kind === 'projectPart' ? hand.id : null;
+        const handPartRot = hand.kind === 'part' || hand.kind === 'projectPart' ? hand.rot & 3 : 0;
         const handDef = handPartId ? MOD[handPartId] : null;
         const handFp = handDef ? fpOf(handDef, handPartRot) : null;
         for (let gy = 0; gy < game.gridH; gy++) {
@@ -623,6 +799,22 @@ export function Workbench(props: WorkbenchProps) {
         ctx.strokeRect(x + 0.45, y + 0.45, CELL - 0.9, CELL - 0.9);
         ctx.setLineDash([]);
         ctx.restore();
+        // A project ghost under the pointer reads as pickable: quiet amber dashes on it.
+        if (hv.ghost !== null && !(sel?.kind === 'project' && sel.index === hv.ghost)) {
+          const gitem = game.project.items[hv.ghost];
+          const gdef = gitem?.kind === 'module' ? MOD[gitem.id] : null;
+          if (gitem?.kind === 'module' && gitem.site !== undefined && gdef) {
+            const gfp = fpOf(gdef, gitem.rot ?? 0);
+            const gr = footprintRect(game, cellX(gitem.site), cellY(gitem.site), gfp.w, gfp.h);
+            ctx.save();
+            ctx.strokeStyle = 'rgba(184,121,42,0.65)';
+            ctx.lineWidth = 0.55;
+            ctx.setLineDash([2.2, 1.8]);
+            ctx.strokeRect(gr.x + 0.45, gr.y + 0.45, gr.w - 0.9, gr.h - 0.9);
+            ctx.setLineDash([]);
+            ctx.restore();
+          }
+        }
         // Near an existing fitting's boundary: a quiet pick cue (paper backing + ink dashes).
         if (hv.edgeNear && hv.edge) {
           const existing = game.edgeLayer.some((e) => e.cell === hv.edge!.cell && e.side === hv.edge!.side);

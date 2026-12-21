@@ -5,7 +5,7 @@
  */
 import type { OfflineReport } from './sim/offline';
 import { CELL, DAY, SAVE_KEY, TAU, nominalSpeed, noCaps, zeroRes } from './core/constants';
-import type { ActiveBuff, Beam, Bolt, BuildGoal, Cloud, DayPhase, DressingPlacement, DriveMode, HarvState, JourneyEntry, KnownTown, LogMsg, Mob, MoveOffer, Mover, Particle, Pickup, Popup, ProcState, Projectile, Resident, ResidentBond, ResidentMemory, Rumor, Settings, Spoils, TownCat, TownIntel, TownMemory, VisitedMark, WeaponState, WorkOrder, PartSource, PanelPrefs } from './core/types';
+import type { ActiveBuff, Beam, Bolt, BuildFx, Cloud, DayPhase, DressingPlacement, DriveMode, HarvState, JourneyEntry, KnownTown, LogMsg, Mob, MoveOffer, Mover, Particle, Pickup, Popup, ProcState, Projectile, Project, ProjectItem, Resident, ResidentBond, ResidentMemory, Rumor, Settings, Spoils, TownCat, TownIntel, TownMemory, VisitedMark, WeaponState, WorkOrder, PartSource, PanelPrefs } from './core/types';
 import { BIOME, BuffDef, BuffStat, Cost, GRID_MAX_H, GRID_MAX_W, MobDef, RES_INFO, RES_LIST, Res, ResidentDef, STARTER_GRID_H, STARTER_GRID_W, STARTER_PARTS, Terrain, locoSpeed } from '../content/index';
 import type { EdgeSide } from '../content/types';
 import { ActiveVisitor, Crew, Toast, applyNewRunPerks, extraCargo, extraComfort, legacyTick, meta, onDiscover, permMul, syncBook } from './family/index';
@@ -28,7 +28,8 @@ import * as Input from './sim/vehicle/input';
 import * as Workshop from './sim/vehicle/workshop';
 import * as Dressing from './sim/vehicle/dressing';
 import * as Plan from './sim/vehicle/plan';
-import { fitWorkOrder, workOrderFor, validSite, siteFits, siteName, validSiteFor } from './sim/vehicle/workOrder';
+import * as ProjectSim from './sim/vehicle/project';
+import { buyMissingHere, fitWorkOrder, workOrderFor, validSite, siteFits, siteName, validSiteFor } from './sim/vehicle/workOrder';
 import { placeEdge as placeEdgeItem, removeEdge as removeEdgeItem, moveEdge as moveEdgeItem } from './sim/vehicle/edges';
 import { computeLayout, cellIndex, walkableCell, nearestWalkable, localToCell, type Layout } from './sim/vehicle/layout';
 import type { EdgePlacement } from './sim/vehicle/layout';
@@ -49,7 +50,9 @@ import { emptyNetworkSummary, type BufferTable, type NetworkSummary } from './si
 export { CELL, SAVE_KEY, nominalSpeed } from './core/constants';
 export { angDiff } from './core/math';
 export { fmtNum } from './core/format';
-export type { Settings, ActiveBuff, VisitedMark, DriveMode, LogMsg, KnownTown, Rumor } from './core/types';
+export type { Settings, ActiveBuff, VisitedMark, DriveMode, LogMsg, KnownTown, Rumor, Project, ProjectItem } from './core/types';
+export type { ProjectCostEntry, ProjectEntry, ProjectNeeds } from './sim/vehicle/project';
+export type { RunReport, RunProblem, RunMedia, RunMedium } from './sim/vehicle/run';
 
 export class Game {
   world: World;
@@ -59,8 +62,14 @@ export class Game {
   keep: Record<Res, number> = { ...zeroRes(), wood: 20, stone: 15, fiber: 10, fuel: 15, iron: 10, ice: 10, sulfur: 5, rope: 5 };
   /** Voluntary collection limit per resource. -1 = no limit. */
   collectCap: Record<Res, number> = noCaps();
-  /** The build the autopilot is gathering for, if any. */
-  goal: BuildGoal | null = null;
+  /** The one build project: ordered ghost additions the crew builds once armed (M3). */
+  project: Project = { items: [], armed: false, paused: false };
+  /** Incremented for each crew-built item, so the Workshop can clear its undo history. */
+  buildSerial = 0;
+  /** Transient build ceremony entries (decay each update, never saved). */
+  buildFx: BuildFx[] = [];
+  /** Transient: readable reason the armed project cannot build its next item right now. */
+  projectBlocked: string | null = null;
   autoSellRes: Record<Res, boolean> = Object.fromEntries(RES_LIST.map((r) => [r, RES_INFO[r].tier === 'common' || RES_INFO[r].tier === 'uncommon'])) as Record<Res, boolean>;
   seenRes: Res[] = ['wood', 'stone', 'fiber', 'scrap'];
   gridW = STARTER_GRID_W; gridH = STARTER_GRID_H;
@@ -439,6 +448,11 @@ export class Game {
       if (this.flourishT === 0) this.flourishCells = [];
     }
     if (this.expandFxT > 0) this.expandFxT = Math.max(0, this.expandFxT - dt);
+    for (let i = this.buildFx.length - 1; i >= 0; i--) {
+      const fx = this.buildFx[i];
+      fx.t -= dt;
+      if (fx.t <= 0) this.buildFx.splice(i, 1);
+    }
     sfxState.enabled = this.settings.sound; sfxState.volume = this.settings.volume;
     this.secT += dt;
     if (this.secT >= 1) {
@@ -476,6 +490,8 @@ export class Game {
     Harvest.updateProcess(this, dt);
     Exploration.updateLandmarks(this, dt);
     Towns.updateDock(this, dt);
+    // The armed project builds through the real primitives as supplies arrive — no timer.
+    ProjectSim.updateProject(this);
     Effects.updateFx(this, dt);
     Effects.updateCamera(this, dt);
     Inhabitants.updateInhabitants(this, dt);
@@ -605,6 +621,8 @@ export class Game {
   expandAlcove() { return Workshop.expandAlcove(this); }
   fitWorkOrder(order: WorkOrder) { const t = this.docked; return t ? fitWorkOrder(this, t, order) : { ok: false, reason: 'You must be docked at a town to buy and fit.' }; }
   quoteWorkOrder(part: string, site: number) { const t = this.docked; return t ? workOrderFor(this, t, part, site) : null; }
+  /** Atomic "buy missing here" for the project item at `index` (module ghosts only). */
+  buyMissingHere(index: number) { return buyMissingHere(this, index); }
   validSite(idx: number) { return validSite(this, idx); }
   siteFits(idx: number, id: string, rot = 0) { return siteFits(this, idx, id, rot); }
   validSiteFor(idx: number, id: string, rot = 0) { return validSiteFor(this, idx, id, rot); }
@@ -613,13 +631,20 @@ export class Game {
   removeEdge(idOrCell: string | number, side?: EdgeSide) { return removeEdgeItem(this, idOrCell, side); }
   moveEdge(from: { cell: number; side: EdgeSide }, to: { cell: number; side: EdgeSide }) { return moveEdgeItem(this, from, to); }
 
-  // ---- sim/plan ----
-  planGoal(kind: BuildGoal['kind'], id: string, site?: number) { return Plan.setGoal(this, kind, id, site); }
-  clearGoal() { return Plan.clearGoal(this); }
-  goalLabel() { return Plan.goalLabel(this); }
-  goalCost() { return Plan.goalCost(this); }
-  goalEntries() { return Plan.goalEntries(this); }
-  goalReady() { return Plan.goalReady(this); }
+  // ---- sim/vehicle/project ----
+  addProjectItem(item: ProjectItem) { return ProjectSim.addProjectItem(this, item); }
+  removeProjectItem(index: number) { return ProjectSim.removeProjectItem(this, index); }
+  moveProjectItem(index: number, site: number, rot?: number) { return ProjectSim.moveProjectItem(this, index, site, rot); }
+  rotateProjectItem(index: number, rot: number) { return ProjectSim.rotateProjectItem(this, index, rot); }
+  reorderProjectItem(from: number, to: number) { return ProjectSim.reorderProjectItem(this, from, to); }
+  armProject() { return ProjectSim.armProject(this); }
+  pauseProject() { return ProjectSim.pauseProject(this); }
+  resumeProject() { return ProjectSim.resumeProject(this); }
+  cancelProject() { return ProjectSim.cancelProject(this); }
+  /** Clear the transient build ceremony (the build result is already applied). */
+  skipBuildFx() { const had = this.buildFx.length > 0; this.buildFx.length = 0; return had; }
+
+  // ---- sim/plan (active-gated gathering view over the project) ----
   planNeeds() { return Plan.planNeeds(this); }
   wantsResource(r: Res) { return Plan.wantsResource(this, r); }
 

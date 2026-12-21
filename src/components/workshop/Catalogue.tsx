@@ -15,6 +15,7 @@ import { PartIcon } from '../common/ui';
 import { PinCard } from './PinCard';
 import { WorkOrderPanel } from './WorkOrder';
 import type { WorkshopController } from './types';
+import { projectModuleItems } from '../../game/sim/vehicle/project';
 
 type ShelfView = 'locker' | 'buildable' | 'all' | 'wishlist';
 type CatFilter = ModCat | 'all' | 'structure' | 'decor';
@@ -186,10 +187,6 @@ export function Catalogue({ controller }: { controller: WorkshopController }) {
   };
   const pickEdge = (id: string) => { setCraftMsg(null); controller.takeEdge(id); };
   const pickDressing = (id: string) => { setCraftMsg(null); controller.takeDressing(id); };
-  const plan = (kind: 'module' | 'expand' | 'alcove' | 'frame' | 'loco', id: string) => {
-    controller.planGoal(kind, id);
-    controller.refresh();
-  };
   const toggleDetails = (id: string) => setDetailsId((cur) => (cur === id ? null : id));
 
   if (fitPart && docked) {
@@ -212,6 +209,17 @@ export function Catalogue({ controller }: { controller: WorkshopController }) {
     );
   }
 
+  /** Remove every project ghost for one module id (indices descending so earlier
+   *  removals do not shift the ones still to remove). */
+  const removeProjectPart = (id: string) => {
+    const idxs: number[] = [];
+    game.project.items.forEach((it, i) => { if (it.kind === 'module' && it.id === id) idxs.push(i); });
+    for (let k = idxs.length - 1; k >= 0; k--) {
+      if (!controller.removeProjectItem(idxs[k])) break;
+    }
+    controller.refresh();
+  };
+
   const primaryForModule = (id: string) => {
     const owned = (game.locker[id] ?? 0) > 0;
     const known = game.known.includes(id);
@@ -224,10 +232,29 @@ export function Catalogue({ controller }: { controller: WorkshopController }) {
         </Button>
       );
     }
-    if (known || craftCost) {
+    if (known) {
+      const inProject = projectModuleItems(game, id).length > 0;
+      if (inProject) {
+        return (
+          <Button size="sm" variant="primary" data-primary={`part:${id}`} data-remove-project={id}
+            title="Remove this part's project ghosts"
+            onClick={(e) => { e.stopPropagation(); removeProjectPart(id); }}>
+            <Icon name="trash" size={13} /> Remove from project
+          </Button>
+        );
+      }
       return (
-        <Button size="sm" variant="primary" data-primary={`part:${id}`} data-craft={id}
-          title={known ? 'Make one finished part into the locker' : 'Make one with the improvised fallback recipe'}
+        <Button size="sm" variant="primary" data-primary={`part:${id}`} data-add-project={id}
+          title="Add this blueprint as a project ghost (click a fitting site to place it)"
+          onClick={(e) => { e.stopPropagation(); controller.takeProjectPart(id); }}>
+          <Icon name="plus" size={13} /> Add to project
+        </Button>
+      );
+    }
+    if (craftCost) {
+      return (
+        <Button size="sm" variant="primary" data-primary={`part:${id}`}
+          title="Make one with the improvised fallback recipe"
           onClick={(e) => { e.stopPropagation(); craft(id); }}>
           <Icon name="repair" size={13} /> Make for locker
         </Button>
@@ -243,17 +270,17 @@ export function Catalogue({ controller }: { controller: WorkshopController }) {
     const installed = counts[id] ?? 0;
     const craftCost = game.craftCost(id);
     const inHand = controller.state.hand.kind === 'part' && controller.state.hand.id === id;
-    const planned = game.goal?.kind === 'module' && game.goal.id === id;
+    const inProject = projectModuleItems(game, id).length > 0;
     const details = detailsId === id;
     const fallback = !known && !!craftCost;
-    const choose = () => { if (owned) takePart(id); else if (known || craftCost) craft(id); };
+    const choose = () => { if (owned) takePart(id); else if (known) controller.takeProjectPart(id); else if (craftCost) craft(id); };
     return (
       <div key={id} data-part={id} role="button" tabIndex={0}
         onMouseEnter={() => setHover({ kind: 'part', id })} onMouseLeave={() => setHover(null)}
         onFocus={() => setHover({ kind: 'part', id })} onBlur={() => setHover(null)}
         onClick={choose}
         onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); choose(); } }}
-        className={`flex flex-col gap-1.5 rounded-[var(--radius-md)] border p-2 text-left transition ${inHand ? ROW_ON : ROW_IDLE} ${planned ? 'border-[color:var(--warn)]' : ''}`}
+        className={`flex flex-col gap-1.5 rounded-[var(--radius-md)] border p-2 text-left transition ${inHand ? ROW_ON : ROW_IDLE}`}
       >
         <div className="flex items-start gap-2">
           <span className="shrink-0 rounded-[var(--radius-md)] border border-[color:var(--line)] bg-[var(--bg-2)] p-0.5">
@@ -267,7 +294,7 @@ export function Catalogue({ controller }: { controller: WorkshopController }) {
             </div>
             <div className="text-[10px] font-bold uppercase tracking-wider text-[color:var(--fg-muted)]">{CAT_INFO[m.cat].name}</div>
             <div className="mt-0.5 flex flex-wrap items-center gap-1">
-              {planned && <span className="inline-flex items-center gap-0.5 text-[10px] font-bold text-[color:var(--warn)]"><Icon name="target" size={11} /> planned</span>}
+              {inProject && <span className="inline-flex items-center gap-0.5 text-[10px] font-bold text-[color:var(--good)]"><Icon name="check" size={11} /> in project</span>}
               {siteFocus !== null && (fitsHere(id)
                 ? <span className="inline-flex items-center gap-0.5 text-[10px] font-bold text-[color:var(--good)]"><Icon name="check" size={11} /> fits here</span>
                 : <span className="inline-flex items-center gap-0.5 text-[10px] font-bold text-[color:var(--bad)]"><Icon name="warn" size={11} /> needs a rail</span>)}
@@ -280,12 +307,6 @@ export function Catalogue({ controller }: { controller: WorkshopController }) {
           <CostChip cost={m.cost} game={game} />
           <div className="flex items-center gap-1">
             {primaryForModule(id)}
-            {!owned && known && (
-              <Button size="sm" variant="ghost" data-plan={`module:${id}`} active={planned} aria-label={planned ? 'Planned' : 'Plan'} aria-pressed={planned}
-                onClick={(e) => { e.stopPropagation(); plan('module', id); }} title="Gather the missing materials for this part (legacy plan)">
-                <Icon name="target" size={13} />
-              </Button>
-            )}
             <Button size="sm" variant="ghost" aria-label={`Details for ${m.name}`} aria-expanded={details}
               onClick={(e) => { e.stopPropagation(); toggleDetails(id); }} title="Details">
               <Icon name="details" size={13} />
@@ -302,7 +323,9 @@ export function Catalogue({ controller }: { controller: WorkshopController }) {
             <PartPorts id={id} />
             {craftCost && (
               <div className="flex flex-wrap items-center gap-1.5">
-                <span className="text-[10px] font-semibold text-[color:var(--fg-muted)]">Make for locker:</span>
+                <Button size="sm" variant="ghost" onClick={(e) => { e.stopPropagation(); craft(id); controller.refresh(); }} title="Make one finished part into the locker">
+                  <Icon name="repair" size={13} /> Make for locker
+                </Button>
                 <CostChip cost={craftCost.cost} game={game} />
                 {craftCost.improvised && <Chip tone="info">fallback recipe — no blueprint</Chip>}
               </div>
@@ -313,8 +336,14 @@ export function Catalogue({ controller }: { controller: WorkshopController }) {
                   <Icon name="trash" size={13} /> Salvage locker copy
                 </Button>
               )}
+              {known && !owned && (
+                <Button size="sm" variant="ghost" data-add-project={`detail:${id}`} title="Add another copy of this blueprint as a project ghost"
+                  onClick={(e) => { e.stopPropagation(); controller.takeProjectPart(id); }}>
+                  <Icon name="plus" size={13} /> Add another to project
+                </Button>
+              )}
               {docked && known && (
-                <Button size="sm" variant="ghost" data-fit={id} onClick={(e) => { e.stopPropagation(); setFitPart(id); setFitSite((game.goal?.kind === 'module' && game.goal.id === id && typeof game.goal.site === 'number') ? game.goal.site : null); controller.refresh(); }}>
+                <Button size="sm" variant="ghost" data-fit={id} onClick={(e) => { e.stopPropagation(); setFitPart(id); setFitSite(game.project.items.find((it) => it.kind === 'module' && it.id === id && typeof it.site === 'number')?.site ?? null); controller.refresh(); }}>
                   <Icon name="repair" size={13} /> Fit to my caravan
                 </Button>
               )}
@@ -402,7 +431,7 @@ export function Catalogue({ controller }: { controller: WorkshopController }) {
         <div>
           <div className="mb-1 flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-[0.14em] text-[color:var(--fg-muted)]"><Icon name="pin" size={12} /> Pinned blueprints</div>
           {pinned.length === 0 ? (
-            <p className="text-[length:var(--type-xs)] leading-snug text-[color:var(--fg-muted)]">Pin blueprints you spot in town workshops to track them here. The Wishlist is a lens on the catalogue, not a separate plan.</p>
+            <p className="text-[length:var(--type-xs)] leading-snug text-[color:var(--fg-muted)]">Pin blueprints you spot in town workshops to track them here. The Wishlist is a lens on the catalogue, not a separate list.</p>
           ) : (
             <div className="space-y-1.5">{pinned.map((id) => <PinCard key={id} game={game} id={id} onChange={controller.refresh} />)}</div>
           )}

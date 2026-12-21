@@ -1,7 +1,8 @@
 // Work orders: fit a known part at a chosen site, buying any missing materials
 // from the town in one atomic transaction (see docs/gameplay.md).
-// A work order is quoted in a town and is not saved on its own; a goal with a
-// `site` (see plan.ts) is the persisted form of "gather the rest at this site".
+// A work order is quoted in a town and is not saved on its own; a module project
+// item with a `site` (see project.ts) is the persisted form of "gather the rest
+// at this site", and fitting satisfies that ghost.
 import type { Game } from '../../engine';
 import type { WorkOrder } from '../../core/types';
 import { GRID_MAX_H, GRID_MAX_W, MOD, RES_LIST, Res, partSite } from '../../../content/index';
@@ -9,7 +10,7 @@ import { footprintSiteFits, partFitsAt, computeLayout, checkAccess } from './lay
 import type { Town } from '../../world/world';
 import { buyPrice, purchaseTownMaterials } from '../towns';
 import { sfx } from '../../sfx';
-import { completeGoal } from './plan';
+import { satisfyProjectItem } from './project';
 
 /** Is this grid index an active, empty fitting site? (Generic: no part-specific rules.) */
 export function validSite(g: Game, idx: number): boolean {
@@ -118,16 +119,36 @@ export function fitWorkOrder(g: Game, town: Town, order: WorkOrder): { ok: true;
 
   // Commit: consume exactly what was aboard. Bought materials never touch the
   // hold, so auto-sell can never take them. Lock / auto-sell settings are not
-  // touched. Fitting the same part clears the plan via completeGoal; a
-  // confirmed replacement of a different plan is cleared by the caller.
+  // touched. Fitting satisfies a matching project item (kind+id+site) via
+  // satisfyProjectItem; a ghost for a different part stays and is blocked at
+  // build time instead.
   for (const [r, n] of Object.entries(holdUse)) g.res[r] -= (n ?? 0);
   g.grid[order.site] = order.part;
   g.gridRot[order.site] = 0;
   g.recentParts = [order.part, ...g.recentParts.filter((x) => x !== order.part)].slice(0, 8);
   g.computeStats();
   g.relocateDriver();
-  completeGoal(g, 'module', order.part);
+  satisfyProjectItem(g, 'module', order.part, order.site);
   sfx('buy');
   g.addLog(`🔧 Fitted ${d.name} at the ${siteName(g, order.site)}.`, '#7fd1e8');
   return { ok: true, part: order.part, site: order.site, spent: paid.spent, bought };
+}
+
+/**
+ * "Buy missing here" for one project item (D6/locked decision 2): an atomic quote and
+ * fit for the module ghost at `index`, paying this town's prices for whatever the hold
+ * cannot cover. Satisfies the ghost like any other fit; the rest of the project keeps
+ * gathering through the normal path. Returns { ok } or a readable reason.
+ */
+export function buyMissingHere(g: Game, index: number): { ok: boolean; reason?: string } {
+  const town = g.docked;
+  if (!town) return { ok: false, reason: 'Dock at a town to buy materials.' };
+  const item = g.project.items[index];
+  if (!item || item.kind !== 'module' || typeof item.site !== 'number') {
+    return { ok: false, reason: 'That project item has no fitting site here.' };
+  }
+  const order = workOrderFor(g, town, item.id, item.site);
+  if (!order) return { ok: false, reason: 'That fitting site is no longer free.' };
+  const res = fitWorkOrder(g, town, order);
+  return res.ok ? { ok: true } : { ok: false, reason: res.reason };
 }

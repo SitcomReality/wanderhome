@@ -9,6 +9,7 @@ import { PartIcon } from '../common/ui';
 import { Button, IconButton } from '../common/ui-kit';
 import { Icon } from '../common/icons';
 import { CostChip } from '../common/cost';
+import { projectHas } from '../../game/sim/vehicle/project';
 import { CoinIcon } from '../common/resourceIcons';
 
 export function PinCard({ game, id, onChange, small = false }: { game: Game; id: string; onChange?: () => void; small?: boolean }) {
@@ -18,7 +19,7 @@ export function PinCard({ game, id, onChange, small = false }: { game: Game; id:
   // whereSold() scans every town; cache it until the town roster or known set changes.
   const where = useMemo(() => game.whereSold(id), [game.known.join(','), Object.keys(game.towns).join(',')]);
   const owned = (p.kind === 'loco' && game.ownedLocos.includes(id)) || (p.kind === 'frame' && game.ownedFrames.includes(id));
-  const planned = game.goal?.kind === p.kind && game.goal.id === id;
+  const inProject = projectHas(game, p.kind, id);
   return (
     <div className={`flex items-start gap-2 rounded-[var(--radius-md)] border border-[color:var(--line)] bg-[var(--card)] ${small ? 'p-1.5' : 'p-2'}`}>
       <PartIcon id={id} size={small ? 28 : 36} />
@@ -35,11 +36,23 @@ export function PinCard({ game, id, onChange, small = false }: { game: Game; id:
           <>
             <div className="text-[color:var(--good)]">Blueprint known · build cost:</div>
             <CostChip cost={p.cost} game={game} className="mt-0.5" />
-            <div className="mt-1 flex gap-1">
-              <Button size="sm" variant="ghost" active={planned} data-plan={`pin:${id}`} onClick={() => { game.planGoal(p.kind, id); onChange?.(); }} title="Gather the missing resources and keep them safe from auto-sell">
-                <Icon name="target" size={13} /> {planned ? 'Planned' : 'Plan'}
-              </Button>
-            </div>
+            {p.kind !== 'module' && (
+              <div className="mt-1 flex gap-1">
+                {inProject ? (
+                  <Button size="sm" variant="ghost" data-remove-project={`pin:${id}`} onClick={() => {
+                    const idxs: number[] = [];
+                    game.project.items.forEach((it, i) => { if (it.kind === p.kind && it.id === id) idxs.push(i); });
+                    for (let k = idxs.length - 1; k >= 0; k--) game.removeProjectItem(idxs[k]);
+                    onChange?.();
+                  }}>Remove from project</Button>
+                ) : (
+                  <Button size="sm" variant="ghost" data-add-project={`pin:${id}`} onClick={() => {
+                    const r = game.addProjectItem({ kind: p.kind, id });
+                    if (r.ok) onChange?.();
+                  }}>Add to project</Button>
+                )}
+              </div>
+            )}
           </>
         ) : (
           <>

@@ -3,15 +3,16 @@
 import { Game, SAVE_KEY } from './engine';
 import { meta, normalizeMeta, saveMeta, META_KEY } from './family/meta';
 
-export const SAVE_VERSION = 14;
+export const SAVE_VERSION = 15;
 const BACKUP_KEY = 'wanderhaus-backup-before-import';
 
 /**
  * Home-rework save policy (D15): pre-rework run saves are disposable. The tile stride
- * changed (7 -> 14), doors/windows moved to the edge layer, and v14 stores free
- * tile-local dressing positions, so an old deck must not be reinterpreted. Current
- * v14 saves pass through; older ones fail cleanly so bootGame backs them up and starts
- * a fresh starter instead of silently mis-mapping cells.
+ * changed (7 -> 14), doors/windows moved to the edge layer, v14 stores free tile-local
+ * dressing positions, and v15 replaces the single build goal with the ordered build
+ * project, so an old save must not be reinterpreted. Current v15 saves pass through;
+ * older ones fail cleanly so bootGame backs them up and starts a fresh starter instead
+ * of silently mis-mapping cells.
  */
 export function migrateRunSave(s: any): any {
   if (!s || typeof s !== 'object') return null;

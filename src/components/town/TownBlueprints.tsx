@@ -2,6 +2,7 @@ import { useState } from 'react';
 import type { Game } from '../../game/engine';
 import { fmtNum } from '../../game/engine';
 import { PART } from '../../content/index';
+import { projectModuleItems } from '../../game/sim/vehicle/project';
 import type { Town } from '../../game/world/world';
 import { Btn, CostView, PartIcon } from '../common/ui';
 import { PartTraits, LocoTerrain } from '../common/PartInfo';
@@ -81,7 +82,7 @@ export function TownBlueprints({ game, town, active, refresh }: { game: Game; to
               const k = game.known.includes(id);
               const price = game.blueprintPrice(town, id);
               const pinned = game.pins.includes(id);
-              const planned = game.goal?.kind === 'module' && game.goal.id === id;
+              const inProject = projectModuleItems(game, id).length > 0;
               return (
                 <div key={id} className={`flex gap-3 rounded-xl border p-2.5 ${k ? 'border-emerald-300/20 bg-emerald-400/5' : 'border-white/10 bg-white/[0.03]'}`}>
                   <div className="shrink-0 rounded-lg bg-black/30 p-1"><PartIcon id={id} size={52} animate /></div>
@@ -96,7 +97,7 @@ export function TownBlueprints({ game, town, active, refresh }: { game: Game; to
                         <>
                           <span className="text-xs font-bold text-emerald-300">✓ Blueprint known</span>
                           {p.kind === 'module' && (
-                            <Btn active={planned} onClick={() => { setFitPart(id); setFitSite((game.goal?.kind === 'module' && game.goal.id === id && typeof game.goal.site === 'number') ? game.goal.site : null); refresh(); }} title="Choose a fitting site on your caravan and fit this part here">🔧 Fit to my caravan</Btn>
+                            <Btn active={inProject} onClick={() => { setFitPart(id); setFitSite(game.project.items.find((it) => it.kind === 'module' && it.id === id && typeof it.site === 'number')?.site ?? null); refresh(); }} title="Choose a fitting site on your caravan and fit this part here">🔧 Fit to my caravan</Btn>
                           )}
                           <Btn active={pinned} onClick={() => { game.togglePin(id); refresh(); }} title="Add to wishlist">📌 {pinned ? 'Pinned' : 'Pin'}</Btn>
                         </>

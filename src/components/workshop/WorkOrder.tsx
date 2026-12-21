@@ -1,10 +1,15 @@
-// Work order UI: fit a known part at a chosen site in one town visit.
+// Work order UI: quote a known part at a chosen site. Two actions, both acting on
+// the project model (M3): "Buy missing here" atomically buys the shortfall at this
+// town and fits the part (satisfying the matching project ghost); "Add to project"
+// leaves a project ghost at the chosen site (the project gathers the rest once
+// Build is armed). There is no partial buy flow.
 // Used from the town panel (Blueprints tab) and, where practical, the home workshop.
 // M1 restyle: semantic paper/ink tokens, drawn resource/coin glyphs and icons.
 import { useEffect, useMemo, useState } from 'react';
 import { PART, RES_INFO, Res } from '../../content/index';
 import type { Game } from '../../game/engine';
 import type { Town } from '../../game/world/world';
+import type { ProjectItem } from '../../game/core/types';
 import { fmtNum } from '../../game/engine';
 import { PartIcon } from '../common/ui';
 import { Button } from '../common/ui-kit';
@@ -33,21 +38,11 @@ export function WorkOrderPanel({ game, town, part, site, setSite, refresh, onAct
   const p = PART[part];
   const docked = !!town;
   const order = docked ? game.quoteWorkOrder(part, site) : null;
-  const goal = game.goal;
-  const activePlanned = goal && goal.kind === 'module' && goal.id === part;
-  // Replacing a different active plan needs an explicit confirmation.
-  const wouldReplace = Boolean(goal && !activePlanned);
-  const [confirmed, setConfirmed] = useState(!wouldReplace);
   const [error, setError] = useState<string | null>(null);
-  const [planNote, setPlanNote] = useState<string | null>(null);
-  const needsConfirm = wouldReplace && !confirmed;
+  const [note, setNote] = useState<string | null>(null);
   const affordable = Boolean(order && game.coins >= order.price);
-
-  // Reset the confirmation whenever the active goal changes: a new plan (or a new
-  // site on it) is a fresh decision, and confirming for one goal must not silently
-  // authorize replacing another.
-  const goalKey = useMemo(() => (!goal ? '' : `${goal.kind}:${goal.id}:${goal.site ?? '-'}`), [goal]);
-  useEffect(() => { setConfirmed(!wouldReplace); }, [goalKey]);
+  // A module ghost for this part already waiting at the chosen site.
+  const ghostAtSite = game.project.items.some((it) => it.kind === 'module' && it.id === part && it.site === site);
 
   const sites = useMemo(() => {
     const out: number[] = [];
@@ -78,60 +73,36 @@ export function WorkOrderPanel({ game, town, part, site, setSite, refresh, onAct
   }
   const buyHereAffordable = buyHereQty === 0 || (game.coins >= buyHereCost && game.cargoFree() >= buyHereQty);
 
-  const fitNow = () => {
-    if (!order || needsConfirm) return;
-    // In the Workshop the fit is a design edit: route it through the controller so the
-    // shell can keep it undoable. The town panel still fits straight through the game.
+  // "Buy missing here": one atomic quote/fit for the order.
+  const buyMissingHere = () => {
+    if (!order || !affordable) return;
     const r = controller ? controller.fitWorkOrder(order) : game.fitWorkOrder(order);
     if (!r.ok) { setError(r.reason ?? null); return; }
-    // A confirmed replacement drops the old goal so the house is not silently
-    // redirected to a new plan; fitting the same part clears via completeGoal.
-    if (wouldReplace) game.clearGoal();
     setError(null);
+    setNote(null);
     refresh();
     onAction();
   };
 
-  // Reserve the chosen site first, then buy what coins and cargo allow straight
-  // into the hold (protected by the plan). Never buys fewer units silently — the
-  // result is reported in the log and a note below the buttons.
-  const buyHereAndPlan = () => {
-    if (!town || !order || needsConfirm) return;
-    game.planGoal('module', part, current);
-
-    const coinsBefore = game.coins;
-    let remaining = game.coins;
-    let cargoFree = game.cargoFree();
-    let boughtTotal = 0, shortTotal = 0;
-    const lines: string[] = [];
-    for (const [r, short] of Object.entries(order.buyHere ?? {})) {
-      const s = Math.ceil(short ?? 0);
-      if (s <= 0) continue;
-      shortTotal += s;
-      const price = Math.ceil(game.buyPrice(town, r as Res));
-      const qty = Math.min(s, Math.floor(remaining / price), cargoFree);
-      if (qty <= 0) {
-        lines.push(`none for ${RES_INFO[r as Res].name}`);
-        continue;
-      }
-      const bought = game.buy(town, r as Res, qty);
-      remaining = game.coins;
-      cargoFree = game.cargoFree();
-      boughtTotal += bought;
-      lines.push(bought < s ? `bought ${bought}/${s}x ${RES_INFO[r as Res].name}` : `bought ${bought}x ${RES_INFO[r as Res].name}`);
+  // "Add to project": leave a project ghost at the chosen site (no arm).
+  const addToProject = () => {
+    if (ghostAtSite) {
+      // The ghost is already waiting at this site — nothing to add.
+      refresh();
+      onAction();
+      return;
     }
-    const spent = coinsBefore - game.coins;
-    setPlanNote(shortTotal > 0
-      ? `Bought ${boughtTotal}/${shortTotal} units for ${fmtNum(spent)} coins at the ${game.siteName(current)} — ${lines.join('; ')}. The ghost stays until the rest is aboard.`
-      : `Nothing to buy; the ghost waits at the ${game.siteName(current)}.`);
-    game.addLog(`🛒 ${p.name}: bought ${boughtTotal}/${shortTotal} materials for 🪙${fmtNum(spent)} at ${game.siteName(current)}; ghost left for the rest.`, '#7fd1e8');
-    refresh();
-  };
-
-  const gatherInstead = () => {
-    // Reserve the chosen site even when the player can't afford anything yet,
-    // so the ghost waits at the fitted site while they save.
-    game.planGoal('module', part, current);
+    const item: ProjectItem = { kind: 'module', id: part, site: current };
+    let r: { ok: boolean; reason?: string | null };
+    if (controller) {
+      const ok = controller.addProjectItem(item);
+      r = ok ? { ok: true, reason: null } : { ok: false, reason: 'That part cannot be added to the project.' };
+    } else {
+      r = game.addProjectItem(item);
+    }
+    if (!r.ok) { setError(r.reason ?? null); return; }
+    setError(null);
+    setNote('The ghost joins the project — Build starts gathering.');
     refresh();
   };
 
@@ -197,10 +168,9 @@ export function WorkOrderPanel({ game, town, part, site, setSite, refresh, onAct
               {affordable ? 'You can afford this now.' : 'Not enough coins.'}
             </span>
           </div>
-          {buyHereQty > 0 && (
+          {(buyHereQty > 0 || buyHereAffordable) && (
             <div className="mt-1 flex items-baseline justify-between gap-2 text-[10px]">
-              <span className="text-[color:var(--fg)]">Buy what’s here now</span>
-              <span className="inline-flex items-center gap-1 text-[color:var(--fg)]"><CoinIcon size={11} /> {fmtNum(buyHereCost)}</span>
+              <span className="text-[color:var(--fg)]">Buy here: {fmtNum(buyHereQty)} unit{buyHereQty === 1 ? '' : 's'} · <CoinIcon size={11} />{fmtNum(buyHereCost)}</span>
               <span className="text-[color:var(--fg-muted)]">{buyHereAffordable ? 'affordable' : 'buys what coins and cargo allow'}</span>
             </div>
           )}
@@ -211,40 +181,29 @@ export function WorkOrderPanel({ game, town, part, site, setSite, refresh, onAct
         </div>
       )}
 
-      {needsConfirm && (
-        <div className="mb-2 rounded-[var(--radius-md)] border border-[color:color-mix(in_srgb,var(--accent)_45%,transparent)] bg-[color:color-mix(in_srgb,var(--accent)_10%,var(--card))] p-2 text-[length:var(--type-xs)]">
-          <div className="mb-1 text-[color:var(--fg)]">You already have a plan: <b className="text-[color:var(--warn)]">{game.goalLabel()}</b>.</div>
-          <div className="text-[color:var(--fg-muted)]">Planning or buying-for-a-plan below replaces it. That’s deliberate — only one plan is active at a time.</div>
-          <div className="mt-1.5">
-            <Button size="sm" variant="secondary" active onClick={() => setConfirmed(true)}>Yes, replace plan</Button>
-          </div>
-        </div>
-      )}
-
       {error && <p className="mb-2 text-[length:var(--type-xs)] text-[color:var(--bad)]">{error}</p>}
-      {planNote && <p className="mb-2 text-[length:var(--type-xs)] text-[color:var(--fg)]">{planNote}</p>}
+      {note && <p className="mb-2 text-[length:var(--type-xs)] text-[color:var(--fg)]">{note}</p>}
 
       <div className="mt-2 flex flex-wrap items-center gap-1.5">
         {docked && order ? (
           <>
-            <Button variant="secondary" active disabled={needsConfirm || !affordable} onClick={fitNow}>
+            <Button variant="secondary" disabled={!affordable} onClick={buyMissingHere}
+              title={affordable ? 'Buy missing and fit atomically' : 'Not enough coins for the full quote.'}>
               {affordable ? <>Buy missing &amp; fit · <CoinIcon size={13} />{fmtNum(order.price)}</> : 'Buy missing & fit'}
             </Button>
-            <Button variant="ghost" disabled={needsConfirm} onClick={buyHereAndPlan}>
-            Buy what’s here · <CoinIcon size={13} />{fmtNum(buyHereCost)}
+            <Button variant="ghost" onClick={addToProject}
+              title={ghostAtSite ? 'A project ghost is already waiting at this site.' : 'Add a project ghost at this site; the project gathers it after Build.'}>
+              Add to project
             </Button>
-            <Button variant="ghost" disabled={needsConfirm} onClick={gatherInstead}>Gather instead</Button>
           </>
         ) : (
-          <Button variant="ghost" disabled={needsConfirm} onClick={gatherInstead}>Gather instead</Button>
+          <span className="text-[10px] text-[color:var(--fg-muted)]">Dock at a town to buy and fit here.</span>
         )}
-        {!docked && <span className="text-[10px] text-[color:var(--fg-muted)]">Dock at a town to buy and fit here.</span>}
       </div>
 
       {docked && order && !affordable && (
         <p className="mt-1 text-[10px] leading-snug text-[color:var(--fg-muted)]">
-          Pick a site and “Gather instead” to leave a ghost here while you save up; the ghost waits at the
-          {game.siteName(current)} until the materials are aboard.
+          Not enough coins for the full quote — add a project ghost at this site to gather the rest later.
         </p>
       )}
     </div>
