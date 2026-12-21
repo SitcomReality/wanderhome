@@ -70,7 +70,10 @@ export class Game {
   buildFx: BuildFx[] = [];
   /** Transient: readable reason the armed project cannot build its next item right now. */
   projectBlocked: string | null = null;
-  autoSellRes: Record<Res, boolean> = Object.fromEntries(RES_LIST.map((r) => [r, RES_INFO[r].tier === 'common' || RES_INFO[r].tier === 'uncommon'])) as Record<Res, boolean>;
+  // Auto-sell is on for every resource by default (rare and refined goods included): a full
+  // hold should never deadlock the autopilot on goods it cannot sell. Locking a resource,
+  // or having it reserved by the armed project, is the deliberate way to hold it back.
+  autoSellRes: Record<Res, boolean> = Object.fromEntries(RES_LIST.map((r) => [r, true])) as Record<Res, boolean>;
   seenRes: Res[] = ['wood', 'stone', 'fiber', 'scrap'];
   gridW = STARTER_GRID_W; gridH = STARTER_GRID_H;
   grid: (string | null)[] = new Array(GRID_MAX_W * GRID_MAX_H).fill(null);
