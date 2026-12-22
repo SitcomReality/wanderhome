@@ -201,14 +201,14 @@ sun spot by the window", "napping by the warm boiler" — rather than unrelated 
 
 ### Machines that talk to each other
 
-From M5, parts have **ports** on their footprint edges: copper wires carry **power**, tin
+Parts have **ports** on their footprint edges: copper wires carry **power**, tin
 ducts carry **heat**, and copper pipes carry **liquid fuel**. A port covers one logical
 connection per footprint side by default (an explicit `cell` adds more), so ports never
 multiply as a footprint grows. Compatible ports facing each other
 across a cell boundary couple automatically; wire, pipe and duct parts bridge longer runs.
 The Workshop's **Overlay** toggle shows one medium at a time — None / Power / Heat / Fuel
 (port nubs, animated connectors,
-buffer bars and status lamps; the Space and Comfort lenses wait for M5) — and the network
+buffer bars and status lamps; the Space and Comfort lenses wait for the home rework's M5) — and the network
 panel names supply, demand, storage, throttle
 and the bottleneck part. Ports stay hidden otherwise: they appear with an overlay or when a
 connected part is selected. In the world, each part carries a small green/amber/red status lamp,
@@ -259,7 +259,7 @@ when a site is selected, so the question is “what fits here?” rather than �
 
 ### Making it yourself
 
-From M6, blueprints are not just shopping lists. **Make for locker** in the Workshop consumes
+Blueprints are not just shopping lists. **Make for locker** in the Workshop consumes
 a part's recipe — advanced machines want refined goods such as metal, gears, rope or glass —
 and places one finished part straight into the locker without spending blueprint knowledge or
 fitting it. Known blueprints use the efficient recipe; the handful of critical progression
@@ -390,7 +390,8 @@ is no separate plan transaction and no replacement dialog. The project card show
 costs, status and blocked reasons; **Run** opens a transient, side-effect-free diagnostic of
 the current design including ghosts, using the real power/heat/fuel solve, and reports the
 first thing worth fixing with a button to show that overlay. Run spends nothing, writes no
-save and is discarded when closed. The full pin/offered-fix diagnostics arrive in M5.
+save and is discarded when closed. The full pin/offered-fix diagnostics arrive in the home
+rework's M5.
 
 While docked, **Buy missing here** on the shared project card covers every costed project
 item, not only modules:

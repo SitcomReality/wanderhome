@@ -8,7 +8,8 @@ test run: the automated evidence is in place, and what matters now is whether th
 feels like a home you want to keep.
 
 - Gate and pass criteria: [roadmap.md](roadmap.md#vertical-slice-gate)
-- Status and evidence: [README.md](README.md)
+- Current status: [roadmap.md](roadmap.md#at-a-glance); what already landed and why:
+  [history.md](history.md)
 - If something feels wrong, note what you did, what you expected, what happened, and a
   screenshot or seed. That is more useful than a pass/fail alone.
 
@@ -233,28 +234,17 @@ If something fails, stop and fix the underlying issue before starting M4–M7.
 
 ## Review evidence
 
-- [test/m3-review.mjs](../../test/m3-review.mjs) — the first-pass review regression: stable
-  hover geometry, a denser right panel, driver/cat draw order, closed-roof interaction
-  gating, and outside-grid edge clicks. Captures go under `.artifacts/m3/review/`.
-- Second-pass regressions: [test/vehicle-depth.mjs](../../test/vehicle-depth.mjs) (home over
-  a tree/town building), [test/edge-parts.mjs](../../test/edge-parts.mjs) (claw overhang,
-  hull-wall growth remap for parts/ghosts, edge-only refusal copy),
-  [test/minimap-fog.mjs](../../test/minimap-fog.mjs) (charted-only map, fog markers,
-  right-click/click waypoints, v16 round-trip, corrupt load, cap),
-  [test/trade-full.mjs](../../test/trade-full.mjs) (auto-sell defaults, blocked-hold
-  statuses/notice, UI recovery, arrival no-bounce, lock/project/trade-off),
-  [test/project-shopping.mjs](../../test/project-shopping.mjs) (Buy missing here for
-  growth/frame/loco, ordering, Build here, refusals, card tooltips) and
-  [test/icon-tooltips.mjs](../../test/icon-tooltips.mjs) (icon tooltip convention and
-  cross-UI audit). Captures live under `.artifacts/m3/review/` (`vehicle-*`,
-  `minimap-fog-*`), `.artifacts/m3/edge-parts/`, `.artifacts/m3/trade/` and
-  `.artifacts/m3/evidence/` (`project-shopping-*`, `icon-tooltips-*`).
-- [test/m3-project.mjs](../../test/m3-project.mjs) — the full M3 project/Build/Run path.
-- [test/m2-hand.mjs](../../test/m2-hand.mjs) and the rest of the 34-scenario suite cover the
-  M2 hand grammar and earlier milestones; the existing scenarios now assert v16.
-- Latest full-suite and visual evidence is recorded in [README.md](README.md) and
-  [roadmap.md](roadmap.md). The independent full-suite verification and the human
-  re-review are pending; M4–M7 have not started.
+- **Acceptance:** [m0-grid](../../test/m0-grid.mjs), [m0-scale](../../test/m0-scale.mjs),
+  [m1-visual](../../test/m1-visual.mjs), [m2-hand](../../test/m2-hand.mjs) and
+  [m3-project](../../test/m3-project.mjs).
+- **Review regressions:** [m3-review](../../test/m3-review.mjs) from the first pass, plus
+  `vehicle-depth`, `edge-parts`, `minimap-fog`, `trade-full`, `project-shopping` and
+  `icon-tooltips` from the second pass. [test-scenarios.md](../test-scenarios.md) describes
+  what each protects; [history.md](history.md#review-passes) records the findings.
+- The current suite is 34 scenarios, all asserting v16 where they touch saves. Captures land
+  under `.artifacts/` (local, gitignored).
+- Independent verification has run green; the human re-review is the remaining gate. M4–M7
+  have not started.
 
 ## What to send back
 

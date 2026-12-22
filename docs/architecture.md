@@ -1,18 +1,11 @@
 # Architecture
 
-> **Current state vs. planned rework.** This file describes the code as it exists today,
-> including the implemented M0 scale foundation (the person-scale world, the 6×4 starter
-> growing to a 14×10 envelope, explicit footprints, and hull-edge doors and windows), M1
-> (the paper Workshop, warm-ink HUD, drawn icon/token system, the final shell and roof, and
-> the rebalanced night), M2 (the one-hand, mode-free Workshop with session undo and
-> free prop positions), and M3 (one saved build project, ghost planning, Build/crew
-> builds, offline completion and the side-effect-free Run diagnostic, plus the second
-> playtest pass's fixes: the charted minimap fog and right-click waypoint, home-over-world
-> depth, hull-following edge parts with edge-only refusal wording, full-hold trade recovery
-> and default auto-sell, buy-missing for every project item, and icon tooltips). The
-> remaining home rework (M4–M7: hull shapes, rooms/routes, living home, one language
-> everywhere) is planned in [home-rework/README.md](home-rework/README.md). Where they
-> differ, this file is the current behavior, not the target.
+> **Current behavior: the M0–M3 home-rework slice (save v16).** M4–M7 (hull shapes,
+> rooms/routes, living home, one language everywhere) are planned in
+> [home-rework/README.md](home-rework/README.md); where they differ, this file is behavior,
+> not target. Past milestone detail and review history are in
+> [home-rework/history.md](home-rework/history.md). For file locations, use
+> [file-map.md](file-map.md).
 
 Wanderhome is a React shell around a mutable simulation. `Game` owns all run state; focused
 modules mutate it once per tick; React reads it and draws HUD/modals over a single Canvas 2D
@@ -153,7 +146,7 @@ preview. The old `hot`/`cold`/`noisy` adjacency tags are now also spatial fields
 decay in `computeStats` (adjacent anchors still weigh 1, so the familiar Workshop notes and
 values remain the baseline while a distant boiler or saw is felt more softly).
 
-M6 progression adds **fabrication** and a **dressing** layer. `craftPart` in
+Fabrication and dressing (the pre-rework crafting workstream) add `craftPart` in
 `sim/vehicle/workshop.ts` consumes a content `recipe` (default: the part's normal cost) into
 the locker when the blueprint is known, or an always-available `fallbackRecipe` for critical
 machines when the blueprint is missing; it never teaches a blueprint and never fits the part.
@@ -201,231 +194,18 @@ world roof fade state with the lighting pass. DPR 2 falls back to shorter beams,
 light pools (`poolScale` 0.72), fewer shadow casters, and drops the ground cloud stamps.
 Gameplay `daylight()`/`dayPhase()` are intentionally untouched.
 
-## File map
+## Where things live
 
-Root files: `index.html`, `package.json`, `tsconfig.json`, `vite.config.ts`,
-`webgame.config.json`, plus `AGENTS.md`, `README.md`, and `docs/`.
+The annotated source tree (and the deliberate exceptions to splitting) is in
+[file-map.md](file-map.md). In brief:
 
-```
-src/
-  main.tsx                  React root
-  App.tsx                   owns the live Game, title state, open modal; composes screens
-  index.css                 Tailwind import, keyframes + M1 tokens/surfaces/.ui-* utilities
-  app/                      session plumbing
-    bootGame.ts               load/migrate save or create a preview world; debug seed pin
-    useGameLoop.ts            rAF loop, canvas resize, __APP_READY__ hook
-    useSessionKeeper.ts       200 ms UI tick, autosave, visibility/offline handling
-    useHotkeys.ts             menu keys + movement/action forwarding
-    debugHooks.ts             ?debug=1 probes: frame pacing, sprite cache, lighting layers, chunk bakes, sky state, M1 workbench/layer probes, M2 workshop state/point probes, M3 project/edge/explore probes
-    exploreDebug.ts           debug-only minimap-fog probes: exploreProbe, minimapProbe, exploreRevealAt
-  content/                  ALL game data; plain typed lists (see content/MODDING.md)
-    types.ts                  content interfaces
-    registry.ts               lookup tables, validation, registerContent()
-    queries.ts                queries: biome matching, prices, cost expansion
-    world/                    world-facing data
-      resources.ts            carryable/tradeable resources
-      grounds.ts              ground types
-      biomes.ts               biomes, bands, climate/patch rules, tags
-      nodes.ts                harvestable world objects
-      mobs.ts                 critters
-      landmarks.ts            points of interest and rewards
-    vehicle/                  vehicle data
-      edges.ts                boundary edge items: interior walls/partitions/doorways/railings
-                              and hull-mounted doors/windows
-      locomotion.ts           wheels/legs/fins per-ground speed
-      frames.ts               chassis floors
-      parts/                  vehicle modules, one file per category
-                              (cargo, comfort, defense, harvest, power, processing, weapons)
-    family/                   persistent family data
-      residents.ts            Homeport's hand-written people + procedural name/line vocab
-      legacy.ts               Legacy upgrades, inheritance, cosmetics, retire requirement
-      milestones.ts           achievement definitions
-      visitors.ts             visitor events
-      flavor.ts               scrapbook/postcard/letter text
-    index.ts                  barrel re-export
-    MODDING.md                content recipes
-  game/
-    engine.ts                 Game class: run state, update order, thin delegators
-    core/                     shared types, constants, math, formatting
-      constants.ts              SAVE_KEY, DAY, CELL, zeroRes, nominalSpeed
-      types.ts                  simulation types (Mob, Town, Settings, …)
-      math.ts                   angle helpers
-      format.ts                 number formatting
-    sim/                      behaviour modules, grouped by capability
-      vehicle/                  driving, navigation, planning, parking, input and workshop
-        driving.ts              engine power, throttle, autopilot, stuck recovery
-        navigation.ts           pathing, reachability, trade runs
-        project.ts              the one build project: ghosts, derived costs, arm/build/pause, one-shot completion
-        plan.ts                 active-gated project needs, collection limits, sell-floor protection, hold sellability and blocked-trade status
-        run.ts                  side-effect-free Run diagnostic over a silent clone + real network solve
-        rest.ts                 timed parking, waypoint arrival stops, park countdowns
-        input.ts                keys, clicks, waypoints, zoom
-        layout.ts               footprints, rotations, coverage/occupancy, hull-contact art overhang and growth anchors, walk/reachability and edge blocking
-        edges.ts                boundary edge placement/removal and access checks
-        nav.ts                  derived fine navigation grid, cached A*, circle collision/sliding
-        stations.ts             station spots derived from part content + driver goal shape
-        network/                machine-network package
-          topology.ts           pure machine-port topology (auto-coupling, components, buffers)
-          partState.ts          shared demand/status/processor helpers and constants
-          power.ts              power supply and priority allocation
-          fuel.ts               fuel summary and part statuses
-          heat.ts               heat allocation and part statuses
-          flourish.ts           one-shot completion celebration
-          solve.ts              per-tick orchestration
-          index.ts              topology barrel for the historical './network' import
-        machines.ts             public machine-network facade (solve + helpers)
-        workshop.ts             place/move/rotate/unfit/salvage parts, craft-to-locker, edge checks/refusals, growth remap, relocation
-        design.ts               M2 design command layer: DesignAction union, site-readable
-                                refusals, side-effect-free previews, undo snapshots
-        dressing.ts             stat-free free-position dressing layer (tile-local x/y,
-                                snapping/spacing, placement/repairs, growth shift)
-        workOrder.ts            town work orders + project shopping: quote/buy-and-fit modules; buy-and-build the next frame/loco/expand/alcove item; buy refusals
-      explored.ts               charted minimap cells: 4-tile cells, 28-tile reveal, 32k/28k cap, defensive load
-      cat.ts                    the deck cat agent: walking, jumps, perch scoring, rest modes
-      inhabitants.ts            occasional journal lines drawn from real driver/cat state
-      residents/                settlement life, split by capability
-        roster.ts               town rosters, spawning and resident creation
-        routines.ts             daily schedules, errands and trait reactions
-        movement.ts             walking, routing, loot and flee movement
-        cats.ts                 town cats and startle behaviour
-        movers.ts               ride offers, goals, pickup and drop-off
-        interactions.ts         visit, honk, watch-fire and town-kill events
-        update.ts               per-tick resident state machine and spoils
-        memory.ts               day phase, town memory and bonds
-        constants.ts            speeds, ranges, role patterns and activity lines
-        index.ts                public resident API
-      avatar.ts                 driver agent: collision walking, A* errands, stations, helm, door enter/exit
-      harvest.ts                hitting nodes, pickups, processing
-      weapons.ts                firing, damage, explosions
-      critters.ts               mob spawning and AI
-      towns.ts                  docking, prices, stock, blueprints, rumours, best-known intel, reputation
-      exploration.ts            landmark visits and buffs
-      effects.ts                particles, popups, camera shake
-      persistence.ts            save/applySave (v16; writes/parses the explored map)
-      offline.ts                the single away-time credit path
-    render/                   per-frame drawing
-      worldRender.ts            world, nodes, towns, residents, effects; house drawn after world bodies, outside player sorted against it
-      vehicleRender.ts          the house and parts; hull-contact art overhang for exterior parts
-      lighting.ts               reusable lightmap/beam canvases and budget rules
-      shadows.ts                sun/moon ground shadow pass (masks + simple footprints)
-      headlights.ts             corner emitters, cone masks, occluder wedges, beam composite
-      minimap.ts                charted-only minimap bitmap: terrain where explored, deep ink elsewhere
-    art/                      procedural drawings, no assets
-      primitives.ts             low-level shapes
-      palette.ts                scale calibration, material tokens, visual sky model
-      spriteCache.ts            bounded LRU code-drawn sprites and silhouette masks
-      world/                    nodeArt.ts, nodeBodies.ts (shared cached bodies/masks), landmarkArt.ts, mobArt.ts, townArt.ts, residentArt.ts, catArt.ts
-      vehicle/                  shellArt.ts (shell, roof, trim, openings, roof anchors), layerCache.ts (static shell layers), houseArt.ts, locoArt.ts, frameArt.ts (continuous deck/cutaway walls), turretArt.ts, avatarArt.ts, moduleArt.ts (footprint multi-cell/shell part art)
-      ui/                       partIcon.ts, postcardArt.ts
-      parts/<category>.ts       per-part artwork, keyed by part id (cargo, comfort, core,
-                                defense, harvest, power, processing, weapons) + types.ts
-    world/                    procedural world
-      world.ts                  World: chunks, terrain, tiered towns, country roads, landmarks, spawning and settlement clearings
-      settlement/               deterministic layouts: types, style, paths and tier templates behind an index barrel
-      noise.ts                  seeded hash/noise helpers
-      textures.ts               ground texture painting
-    family/                   persistent family systems
-      meta.ts                   meta singleton, save/load/normalize, perks
-      bonuses.ts                derived permanent multipliers and rewards
-      scrapbook.ts              discovery book + rewards
-      milestones.ts             stat values and achievement checks
-      retirement.ts             retire, fold, inheritance, new-run perks
-      familyTick.ts             once-a-second family bookkeeping
-      visitors.ts               spawn/resolve visitor events
-      coffee.ts                 morning coffee gift
-      toasts.ts                 toast queue
-      util.ts                   family helpers
-      index.ts                  barrel
-    vehicleStats.ts           grid placement synergies → derived Stats
-    saveTransfer.ts           export/import + run-save version bump (optional default steps)
-    sfx.ts                    WebAudio blips
-  components/               React UI (Tailwind classes, no CSS modules)
-    common/                   ui-kit.tsx (M1 primitives), icons.tsx (drawn family; SVG <title>
-                              tooltips from title/tooltip), resourceIcons.tsx (26 resources +
-                              coin, always titled), cost.tsx (CostChip), ui.tsx (legacy kit
-                              for M7 screens), PartInfo.tsx (part traits)
-    hud/                      HUD.tsx, Minimap.tsx (charted-only terrain + known markers;
-                              left/right-click waypoint), Toggle.tsx, VehiclePanel.tsx
-                              (blocked-hold status/notice, Forage/Wander; warm-ink
-                              `.surface-ink`, data-hud hooks)
-    workshop/                 M2/M3 shell: Workshop.tsx, Workbench.tsx (pointer target,
-                              hand/project-ghost rendering, buildFx ceremony, ghost/reason
-                              feedback), types.ts (WorkshopState/controller),
-                              useDesignHistory.ts (session undo), Catalogue.tsx (locker/
-                              buildable/all/wishlist with Structure+Decor and project
-                              ghosts), Inspector.tsx, HomeInspector.tsx (frame/loco/growth
-                              project items), ProjectCard.tsx (shared Workshop/Supplies/
-                              HUD), RunPanel.tsx, WorkOrder.tsx, PinCard.tsx,
-                              NetworkPanel.tsx, SpecSheet.tsx, StatRow.tsx,
-                              networkOverlay.ts, util.ts (full-window `.surface-paper`
-                              stage; auto-fit benchScale including growth ghosts)
-    town/                     TownPanel.tsx (modal shell + tabs), TownBlueprints.tsx,
-                              TownMarket.tsx, TownJournal.tsx, Stores.tsx (Supplies/project)
-    family/                   FamilyPanel.tsx, FamilyShelf.tsx, FamilyUpgrades.tsx,
-                              HouseStyle.tsx, InheritancePick.tsx, Memories.tsx,
-                              RunSummary.tsx, Toasts.tsx, VisitorCard.tsx
-    settings/                 Settings.tsx, SaveTransfer.tsx, ResetSave.tsx
-    screens/                  TitleScreen.tsx, OfflineReport.tsx
-  utils/cn.ts               className merge helper
-test/                       browser scenarios; see docs/testing.md
-  m0-grid.mjs               M0 acceptance: 6×4 starter, 14×10 envelope, footprints, hull
-                            edges, last-door guard, frame support, v16 round-trip, door exit
-  m0-scale.mjs              M0 acceptance: SCALE contract, measured houses/watch/trees,
-                            6×4 and 14×10 captures
-  m1-visual.mjs             M1 acceptance: tokens/icons, day/night closed+open home captures,
-                            night home fill/calm lamps, HUD ink surface/hooks, paper Workshop,
-                            auto-fit camera 6×4→14×10, stats/Details/Project, interactions
-  m2-hand.mjs               M2 acceptance: one-hand shell (no modes/tabs), hand grammar with
-                            undo/redo and history-neutral refusals, structure runs, free
-                            decor + v16 round-trip, catalogue/Wishlist, home inspector
-  m3-project.mjs            M3 acceptance: project ghosts + shared card, offline/reload build,
-                            Build clears undo, Run diagnostic, buy missing here, expansion
-  m3-review.mjs             first review regression: hover stability, panel density, draw order,
-                            roof gating, outside-rim edge clicks
-  vehicle-depth.mjs         second playtest: home drawn over a tall tree canopy and a town house
-  edge-parts.mjs            second playtest: hull-contact overhang, growth wall-follow (parts +
-                            ghosts + alcove), edge-only refusal wording
-  minimap-fog.mjs           second playtest: charted-only minimap, fog pixels, known markers,
-                            right-click waypoint, reveal/travel, v16 round-trip, corrupt load, cap
-  trade-full.mjs            second playtest: default auto-sell, full-hold blocked status/notice,
-                            UI wake, trade-run recovery, arrival no-bounce, lock/project/trade-off
-  project-shopping.mjs      second playtest: Buy missing here for growth/frame/loco, ordering,
-                            Build here, refusals in the card, atomic rollback, card tooltips,
-                            D7 non-undoability after a successful buy (undo/prosperity-pump regression)
-  icon-tooltips.mjs         second playtest: icon <title> convention across the Project/Workshop
-                            and the rest of the UI
-  firsts.mjs                first-postcard toast
-  planner.mjs               project card in Workshop/HUD/Supplies, collection limits
-  park.mjs                  manual waypoint and park/resume
-  settlements.mjs           residents, moving day, town growth and tiers
-  settlement-save.mjs       v16 settlement round-trip; pre-v16 (v12) save backed up, fresh starter
-  settlements-visual.mjs    settlement visual captures
-  workorder.mjs             docked work orders: stale fit, Add to project, Buy missing here
-  palette.mjs               command palette
-  locker.mjs                locker, finished parts and save round-trip
-  journal.mjs               journal filters/sort/group/pin-hide, intel and panel prefs (v16)
-  home.mjs                  6×4 starter, site kinds, alcove/expansion via the project
-  home-life.mjs             cutaway driver vignettes
-  home-physics.mjs          footprints, walls/door, driver path, cat perch/jump, v16 save
-  inhabitants.mjs           M4 driver collision/helm/door, cat walk+jump/perch loss, narrative
-  factory-network.mjs       M5 auto-coupling/conduits, power priority, heat/fuel chains, offline, v16 save
-  factory-progression.mjs   M6 crafting/fallbacks, refined growth, free-position dressing, Workshop UI, v16 save
-  parts.mjs                 workshop catalogue search and site-aware fitting
-  world-life.mjs            town variety, celebration/reputation and journey strip (v16)
-  world-health.mjs          terrain/town/road/errand/mover regressions
-  visual-baselines.mjs      fixed-seed day/town/close/sunset/night captures + pacing/cache budgets
-  visual-lighting.mjs       pre-rework lighting/night regression: mood luma, light counters, DPR2 pacing
-  visual-shadows.mjs        pre-rework shadows regression: sunset shadow length, vehicle/town depth, headlights
-```
-
-Generated or local-only: `dist/` (single-file build), `.artifacts/` (browser runs),
-`node_modules/`. All are gitignored.
-
-Deliberate shapes, not cleanup targets without a concrete reason: `engine.ts` owns the
-`Game` state and its thin delegators; `world.ts` is one cohesive procedural generator;
-`townArt.ts` is one drawing routine; and `family/` stays flat as one persistent domain
-(11 files, just over the usual directory budget). Splitting these further would scatter
-shared state or create cycles.
+- `src/game/` — simulation: `engine.ts` owns `Game`; systems in `sim/`, drawing in
+  `render/` and `art/`, worldgen in `world/`, persistent meta in `family/`.
+- `src/content/` — all game data as typed lists; add content here, not in the engine.
+- `src/components/` — React UI (M1 paper/ink primitives in `common/`; legacy `ui.tsx`
+  still serves the M7 screens). `src/app/` — boot, game loop, session keeper, hotkeys.
+- `test/` — browser scenarios; per-scenario coverage is in
+  [test-scenarios.md](test-scenarios.md).
 
 ## Data flow
 

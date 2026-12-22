@@ -1,22 +1,10 @@
 # The Workshop and the home
 
-**Status:** decided design (D4–D12). M2 (2026-12-21) implemented the one-hand half: the
-explicit hand/selection/view/overlay state, the catalogue, undo/redo, free decor, site
-reasons and the visual feedback pass. M3 (2026-12-21) implemented the project/Build/Run
-half: one saved ordered project of ghosts, free ghost editing before Build, Build arming
-and crew builds through the normal simulation and offline path, the shared ProjectCard in
-Workshop/Supplies/HUD, per-item town "buy missing here", and the side-effect-free Run
-diagnostic. Structure fittings and decor remain immediate (user scope decision); routes
-and the Space/Comfort overlays are M5, and full pin/offered-fix diagnostics are M5 too.
-The first review pass's fixes are in: hover is a moving-free overlay, Roof Closed is inert,
-the right panel is denser, characters draw over the furniture they occupy, and hull fitting
-art can be clicked from outside the deck. The second playtest pass's fixes are in too:
-**Buy missing here** covers every costed project item (modules buy-and-fit; the next
-frame/loco/expand/alcove row buys its shortfall and builds; ordering and refusal copy are
-explained in the card), exterior edge parts follow a moved hull wall and edge-only placement
-says so, the home draws over world objects, and icon tooltips cover the Project card and the
-Workshop surfaces.
-Implementation state and invariants are in [engineering.md](engineering.md).
+**Status:** decided design (D4–D12). M2 implemented the one-hand half and M3 the
+project/Build/Run half; both review passes' findings are fixed. Structure fittings and
+decor remain immediate; routes, the Space/Comfort overlays and full pin/offered-fix
+diagnostics are M5. What landed and why is in [history.md](history.md); implementation
+constraints are in [engineering.md](engineering.md).
 **Use:** this is the behaviour of the building mode. Visual tokens and art direction are in
 [visual-language.md](visual-language.md).
 

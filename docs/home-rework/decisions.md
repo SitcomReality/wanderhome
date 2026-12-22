@@ -24,8 +24,9 @@ with clearance. The starter home is **6×4 tiles**; the maximum design envelope 
 tiles**, with actual growth limited by frames/axles/support. More and larger person-sized
 tiles replace the 3×2/7×5 house. Do not make the base tile a quarter of the old cell and
 keep the old 3×2 outline; that adds coordinate resolution but no floor. Part footprints are
-assigned from the object being represented, not inherited from the current 92 placeholder
-parts. Doors and windows become wall/edge items and consume no floor. See
+assigned from the object being represented, not inherited from the placeholder parts that
+existed when this decision was made (92 then; 79 modules shipped in M0). Doors and windows
+become wall/edge items and consume no floor. See
 [scale.md](scale.md) and [workshop.md](workshop.md).
 
 **D3 — Top-down, with height.**
@@ -177,8 +178,8 @@ comments and player-facing copy.
 
 ## Content-level decisions
 
-The exact footprint of each of the current 92 placeholder parts, the frame support numbers,
-and which cosmetic props become 1×1 objects are content decisions. They are made during
+The exact footprint of each shipped part (from the 92 placeholders at decision time), the
+frame support numbers, and which cosmetic props become 1×1 objects are content decisions. They are made during
 implementation *against* D1/D2 and the scale sheet; they do not reopen those decisions.
 A part's size is chosen from what the object is, not from what the old grid happened to
 leave over.

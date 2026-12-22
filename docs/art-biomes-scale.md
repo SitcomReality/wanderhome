@@ -3,7 +3,9 @@
 > (see [gameplay.md](gameplay.md)). The home update also added varied starting prosperity,
 > first-visit celebrations with road-travelling reputation, and the journal's journey strip.
 > The remaining blue-sky candidates were assessed and deliberately not built; they are not
-> planned work. Do not treat the suggestions below as a current backlog.
+> planned work. Do not treat the suggestions below as a current backlog. Code links point at the
+pre-rework tree and their line numbers are unmaintained; use them only to locate the
+historical concern.
 
 This is a great moment to do a structural critique—the core art direction (tiny procedural people with tools, cozy vehicle grid, warm lighting, gentle humor) already has real charm, and almost every visual or gameplay friction you noticed traces back to a few specific mathematical and architectural choices in the current prototype.
 
@@ -16,13 +18,13 @@ Below is a code-grounded breakdown of **why** each issue is happening, followed 
 ### Why they look awkward right now
 The jagged stairs are **not** an inherent limitation of the world generator—they are just a chunk-baking artifact:
 
-1. **Per-tile quantization of a continuous field:** In [world.ts:44–82](<src/game/world/world.ts#L44-L82>), `rawTerrain(tx, ty)` is already built on continuous `fbm` noise. However, [world.ts:121](<src/game/world/world.ts#L121>) only samples `rawTerrain` at integer tile coordinates (`TILE = 16` world px), and [world.ts:142–151](<src/game/world/world.ts#L142-L151>) paints all 256 pixels of each tile with that single biome. At default camera zoom (`zoom = 3` in [engine.ts:69](<src/game/engine.ts#L69>), up to `5`), every tile step is **48–80 screen pixels wide**—giant staircases colliding directly with smooth anti-aliased circles, rotated vehicles, and diagonal roads.
-2. **TV-static ground specks:** In [textures.ts:39–44](<src/game/world/textures.ts#L39-L44>), biome specks (`#eef4fa` at 6% in `taiga`, `#f0e678` in `grass`) are independent 1×1 world-pixel white noise. At `zoom = 3`, that reads like harsh confetti/static (especially visible in Pine Taiga in your Rustfell and Vespermoor screenshots) and makes the hard 16px edge against solid white Tundra pop even more violently.
-3. **Hard patch cuts:** In [world.ts:65–72](<src/game/world/world.ts#L65-L72>), patch biomes (`crystal`, `ash`, `shroom`, etc.) use a binary `> p.threshold` check and immediately override whatever climate biome is underneath, which is why Cindermoor has a sharp purple-vs-snow cliff edge.
+1. **Per-tile quantization of a continuous field:** In [world.ts:44–82](<../src/game/world/world.ts#L44-L82>), `rawTerrain(tx, ty)` is already built on continuous `fbm` noise. However, [world.ts:121](<../src/game/world/world.ts#L121>) only samples `rawTerrain` at integer tile coordinates (`TILE = 16` world px), and [world.ts:142–151](<../src/game/world/world.ts#L142-L151>) paints all 256 pixels of each tile with that single biome. At default camera zoom (`zoom = 3` in [engine.ts:69](<../src/game/engine.ts#L69>), up to `5`), every tile step is **48–80 screen pixels wide**—giant staircases colliding directly with smooth anti-aliased circles, rotated vehicles, and diagonal roads.
+2. **TV-static ground specks:** In [textures.ts:39–44](<../src/game/world/textures.ts#L39-L44>), biome specks (`#eef4fa` at 6% in `taiga`, `#f0e678` in `grass`) are independent 1×1 world-pixel white noise. At `zoom = 3`, that reads like harsh confetti/static (especially visible in Pine Taiga in your Rustfell and Vespermoor screenshots) and makes the hard 16px edge against solid white Tundra pop even more violently.
+3. **Hard patch cuts:** In [world.ts:65–72](<../src/game/world/world.ts#L65-L72>), patch biomes (`crystal`, `ash`, `shroom`, etc.) use a binary `> p.threshold` check and immediately override whatever climate biome is underneath, which is why Cindermoor has a sharp purple-vs-snow cliff edge.
 
 ### How to fix it (zero per-frame cost, since chunks bake once)
 
-Because each chunk is baked once into a 256×256 canvas ([world.ts:125–156](<src/game/world/world.ts#L125-L156>)) and cached in an LRU of 160 chunks, you can spend a few extra milliseconds at chunk-build time and pay **nothing** per frame.
+Because each chunk is baked once into a 256×256 canvas ([world.ts:125–156](<../src/game/world/world.ts#L125-L156>)) and cached in an LRU of 160 chunks, you can spend a few extra milliseconds at chunk-build time and pay **nothing** per frame.
 
 1. **Interpolate the continuous fields + domain-warp the border (biggest bang for buck):**
    - Instead of computing a single biome ID per tile, compute the continuous climate/elevation/patch values `(e, temp, moist, patchVal)` at the **tile corners** (`17×17` samples per chunk—actually *fewer* calls than the current `18×18`!).
@@ -36,12 +38,12 @@ Because each chunk is baked once into a 256×256 canvas ([world.ts:125–156](<s
    - Result: snow literally drifts in patchy tongues across taiga grass, autumn leaves scatter into the meadow, and crystal dust creeps across tundra stone—matching the cozy pixel/storybook aesthetic without muddy gradients.
 
 3. **Upgrade ground texture & "ecotone" node spill:**
-   - **Replace 1px white-noise specks** in [textures.ts](<src/game/world/textures.ts>) with small clustered motifs (2×1 grass blades, 3px snow drifts, 2×2 pebble/leaf flecks driven by coarse cell hashes) and let a biome's specks bleed 1–2 tiles *past* its border into its neighbor.
-   - **Ecotone vegetation:** In [world.ts:161](<src/game/world/world.ts#L161>), `pickNode` currently uses the exact tile's biome. If `pickNode` picks its biome from a jittered coordinate `(tx + rand(-2..2), ty + rand(-2..2))` (restricted to land), pine trees gradually thin out into tundra, autumn trees mingle with meadow oaks, and the seam disappears in 3D space too.
-   - **Real shorelines & cliff lips:** Once elevation `e` is interpolated per pixel, `shallow` water can get a smooth curved foam line, a darker wet-sand band on `beach`, and a subtle drop-shadow lip along `high`/`summit` ridges instead of the current square `px < 2 && !wL` check ([world.ts:144](<src/game/world/world.ts#L144>)).
+   - **Replace 1px white-noise specks** in [textures.ts](<../src/game/world/textures.ts>) with small clustered motifs (2×1 grass blades, 3px snow drifts, 2×2 pebble/leaf flecks driven by coarse cell hashes) and let a biome's specks bleed 1–2 tiles *past* its border into its neighbor.
+   - **Ecotone vegetation:** In [world.ts:161](<../src/game/world/world.ts#L161>), `pickNode` currently uses the exact tile's biome. If `pickNode` picks its biome from a jittered coordinate `(tx + rand(-2..2), ty + rand(-2..2))` (restricted to land), pine trees gradually thin out into tundra, autumn trees mingle with meadow oaks, and the seam disappears in 3D space too.
+   - **Real shorelines & cliff lips:** Once elevation `e` is interpolated per pixel, `shallow` water can get a smooth curved foam line, a darker wet-sand band on `beach`, and a subtle drop-shadow lip along `high`/`summit` ridges instead of the current square `px < 2 && !wL` check ([world.ts:144](<../src/game/world/world.ts#L144>)).
 
 4. **Keep settlements off biome seams:**
-   - Notice that **all five** of your screenshots show settlements awkwardly straddling a biome boundary! In [world.ts:225](<src/game/world/world.ts#L225>), `townInRegion` only checks `rawTerrain(tx, ty)` at the single center tile.
+   - Notice that **all five** of your screenshots show settlements awkwardly straddling a biome boundary! In [world.ts:225](<../src/game/world/world.ts#L225>), `townInRegion` only checks `rawTerrain(tx, ty)` at the single center tile.
    - Either bias town placement to pick a spot inside the region whose climate margin is well away from a seam, **or** give every settlement a soft organic "cleared town ground" underlay (packed earth, cobbles, trodden grass, or snow-swept paving) that subtly unifies the ground inside the settlement footprint.
 
 ---
@@ -49,18 +51,18 @@ Because each chunk is baked once into a 256×256 canvas ([world.ts:125–156](<s
 ## 2. Reworking Settlements & Residents: Killing the Spiderweb
 
 ### Why settlements currently read as "weird spiderwebs"
-Looking at [layout.ts](<src/game/world/settlement/layout.ts>), [townArt.ts:74–103](<src/game/art/world/townArt.ts#L74-L103>), and [routines.ts](<src/game/sim/residents/routines.ts>), four distinct problems stack on top of each other:
+Looking at [layout.ts](<../src/game/world/settlement/layout.ts>), [townArt.ts:74–103](<../src/game/art/world/townArt.ts#L74-L103>), and [routines.ts](<../src/game/sim/residents/routines.ts>), four distinct problems stack on top of each other:
 
 1. **Literal polar-grid geometry:** `planSettlement` generates `arms` (4–8) straight spokes and straight polygonal chords at fixed radii `[0.33, 0.58, 0.81, 1.0]`. In Cindermoor (8 arms × 4 rings), that is geometrically indistinguishable from an orb-weaver spiderweb. Worse, `drawRoads` paints translucent strokes (`rgba(..., 0.7)`), so every spoke-ring junction double-blends into a dark knot, and `connectAnchor` shoots long razor-straight 1.2px laser-lines across empty ground to the detached oval `field` and `wild` points.
-2. **Sterile, empty interiors & uniform stamps:** [world.ts:180–185](<src/game/world/world.ts#L180-L185>) deletes *every* tree, bush, flower, and rock within `TOWN_RADIUS + 46`, leaving a huge bald disk. Inside Cindermoor's 364px diameter, 28 identical 11×8px houses float alone inside huge empty triangles of snow—no yards, no fences, no hedges, no clustered rows, no variation in building footprints, and no trees. (Meanwhile, the field sits at `R + 34` where `pickNode` *doesn't* fully clear it, which is why Vespermoor has a pine tree growing through its bean rows!)
+2. **Sterile, empty interiors & uniform stamps:** [world.ts:180–185](<../src/game/world/world.ts#L180-L185>) deletes *every* tree, bush, flower, and rock within `TOWN_RADIUS + 46`, leaving a huge bald disk. Inside Cindermoor's 364px diameter, 28 identical 11×8px houses float alone inside huge empty triangles of snow—no yards, no fences, no hedges, no clustered rows, no variation in building footprints, and no trees. (Meanwhile, the field sits at `R + 34` where `pickNode` *doesn't* fully clear it, which is why Vespermoor has a pine tree growing through its bean rows!)
 3. **Broken visual scale & Z-sorting:**
-   - A resident in [residentArt.ts](<src/game/art/world/residentArt.ts>) is ~12–13 px tall. A house's wall in [townArt.ts:211](<src/game/art/world/townArt.ts#L211>) is **8 px tall** (`w = 11`). Residents are literally taller than their own houses!
+   - A resident in [residentArt.ts](<../src/game/art/world/residentArt.ts>) is ~12–13 px tall. A house's wall in [townArt.ts:211](<../src/game/art/world/townArt.ts#L211>) is **8 px tall** (`w = 11`). Residents are literally taller than their own houses!
    - A 4×3 vehicle (`36×27` px, up to `63×45` px at max 7×5 grid) is larger than the entire market square of a city (Cindermoor screenshot).
-   - In [worldRender.ts:63–76](<src/game/render/worldRender.ts#L63-L76>), all of `drawTown` runs before `drawResident`, so residents walk *over* roofs instead of Y-sorting with buildings.
-   - Bonus bug visible in Cindermoor: `drawWatch` ([townArt.ts:329](<src/game/art/world/townArt.ts#L329>)) places the second watchtower blindly at `x ± 12` without checking house overlap, jamming two glowing towers right on top of a cottage.
+   - In [worldRender.ts:63–76](<../src/game/render/worldRender.ts#L63-L76>), all of `drawTown` runs before `drawResident`, so residents walk *over* roofs instead of Y-sorting with buildings.
+   - Bonus bug visible in Cindermoor: `drawWatch` ([townArt.ts:329](<../src/game/art/world/townArt.ts#L329>)) places the second watchtower blindly at `x ± 12` without checking house overlap, jamming two glowing towers right on top of a cottage.
 4. **Why residents never walk the paths:**
-   - `routeAlongPaths` ([paths.ts](<src/game/world/settlement/paths.ts>)) skips pathing whenever `direct < 26`.
-   - At `WALK_SPEED = 18` ([constants.ts](<src/game/sim/residents/constants.ts>)), commuting across a village takes only **2–4 seconds**, after which each resident parks at a single work anchor for **32–90 seconds** (`breakAt`), fidgeting in a 5–18px radius (always off-path!).
+   - `routeAlongPaths` ([paths.ts](<../src/game/world/settlement/paths.ts>)) skips pathing whenever `direct < 26`.
+   - At `WALK_SPEED = 18` ([constants.ts](<../src/game/sim/residents/constants.ts>)), commuting across a village takes only **2–4 seconds**, after which each resident parks at a single work anchor for **32–90 seconds** (`breakAt`), fidgeting in a 5–18px radius (always off-path!).
    - Look at the roles: the **courier** stands still at the gate for a minute instead of walking door-to-door; the **watch** stands still at the tower instead of patrolling a loop; the **baker** stands at the well because there is no bakery building. So 90% of the road network sits completely deserted.
 
 ### How to overhaul settlement layout (abandon the spiderweb completely)
@@ -93,7 +95,7 @@ Instead of one geometric formula scaled up by `arms` and `lanes`, give settlemen
    - **Gardeners** walk between their cottage, the well (carrying a watering bucket), the garden beds, and the market stall with a basket of produce.
    - **Kids & Cats** play along the main street and weave between cottages, occasionally darting across the square.
 2. **Slow walking slightly & shorten static stalls:** Drop `WALK_SPEED` from `18` to `~11–13` (more leisurely, cozy cadence) and shorten `breakAt`/errand intervals to `12–25s` so whenever the player arrives, **30–50% of the town is visibly in motion along the streets**.
-3. **Y-sort buildings, trees, props, residents, and cats together** in [worldRender.ts](<src/game/render/worldRender.ts>) so people walk *behind* a roof peak and *in front of* a doorstep!
+3. **Y-sort buildings, trees, props, residents, and cats together** in [worldRender.ts](<../src/game/render/worldRender.ts>) so people walk *behind* a roof peak and *in front of* a doorstep!
 4. **Fix building-to-person proportion:** Either shrink residents slightly (`~0.75×`, still crisp at zoom 3) and make houses slightly larger and more varied (`14–22px` wide, L-shaped or double-wide shops/inns, distinct roof orientations/heights), so houses clearly read as *homes* you could walk inside rather than doghouses next to giant people.
 
 ---
@@ -103,12 +105,12 @@ Instead of one geometric formula scaled up by `arms` and `lanes`, give settlemen
 You identified the exact central tension:
 > *"Most settlements are too small to convey a little community, but increasing the size of settlements without anything else would make settlements consume too much of the land and make biomes seem even smaller and more fragmented."*
 
-Looking at the numbers in [world.ts:5–9](<src/game/world/world.ts#L5-L9>) and [world.ts:46–70](<src/game/world/world.ts#L46-L70>), **the world really IS way too cramped right now**:
+Looking at the numbers in [world.ts:5–9](<../src/game/world/world.ts#L5-L9>) and [world.ts:46–70](<../src/game/world/world.ts#L46-L70>), **the world really IS way too cramped right now**:
 
 | Parameter | Current Value | What it feels like |
 | --- | --- | --- |
 | Town region (`REGION`) | `40` tiles (`640 px`), 66% spawn chance | A town every **10–18 seconds** of driving! A city (`radius 182`, safe ring `236`) eats ~75% of its entire region. |
-| Moisture noise (`moist`) | `0.006` (~166-tile wavelength) | With **11** land biomes packed into `temp × moist` Voronoi space ([biomes.ts:39–72](<src/content/world/biomes.ts#L39-L72>)), a single biome patch is often only **30–60 tiles wide**—barely wider than one town! |
+| Moisture noise (`moist`) | `0.006` (~166-tile wavelength) | With **11** land biomes packed into `temp × moist` Voronoi space ([biomes.ts:39–72](<../src/content/world/biomes.ts#L39-L72>)), a single biome patch is often only **30–60 tiles wide**—barely wider than one town! |
 | Patch biomes (`crystal`, etc.) | `0.008–0.012` | Tiny 1–2 screen blotches cutting right through settlements. |
 | Landmark cell (`LM_CELL`) | `34` tiles (`544 px`), 42% chance | Almost as dense as towns, leaving little sense of "wilderness." |
 
@@ -132,7 +134,7 @@ Looking at the numbers in [world.ts:5–9](<src/game/world/world.ts#L5-L9>) and 
      - **Wayfinding without HUD clutter:** Spotting a weathered signpost or dirt track in the woods tells you a village is just over the ridge—even with the UI hidden (`H`).
 
 4. **Check the Vehicle-vs-World Visual Scale:**
-   - Currently, `CELL = 9` ([constants.ts:6](<src/game/core/constants.ts#L6>)) makes an upgraded 5×3 or 7×5 vehicle (`45×27` to `63×45` px) look like a **skyscraper** compared to an 11×8 town house—which breaks the "cozy little mobile home visiting a village" fantasy (or flips it into "colossal land-cruiser crushing tiny sheds").
+   - Currently, `CELL = 9` ([constants.ts:6](<../src/game/core/constants.ts#L6>)) makes an upgraded 5×3 or 7×5 vehicle (`45×27` to `63×45` px) look like a **skyscraper** compared to an 11×8 town house—which breaks the "cozy little mobile home visiting a village" fantasy (or flips it into "colossal land-cruiser crushing tiny sheds").
    - Decide consciously which fantasy you want:
      - **Fantasy A ("Howl's Moving Castle / Cozy Caravan"):** Keep the vehicle big and detailed (it's the star of the show!), and scale settlement buildings up ~1.6× (`18–28px` wide, multi-part roofs/porches) while keeping residents ~9–10px tall, so a town's inn/workshop feels genuinely bigger than a starter cart and comparable to a mid-game rig.
      - **Fantasy B ("Colossal Mobile Factory-Tank / Mortal Engines Cozy Edition"):** Lean *into* the vehicle being a huge rolling homestead! Then settlements shouldn't try to let you drive *into* the plaza—give them a dedicated **Docking Yard / Caravan Pad / Waystation Apron** outside the gate with a crane, water tower, and parking chalk lines where your big factory-tank pulls up while tiny townsfolk walk out to greet you! (Notice how in Cindermoor, your vehicle parked right on top of the market stalls—a dedicated caravan apron outside the gate fixes that completely.)
@@ -143,12 +145,12 @@ Looking at the numbers in [world.ts:5–9](<src/game/world/world.ts#L5-L9>) and 
 
 Right now, several subtle systems in the code actively pull the player *backward* toward Homeport or previously visited towns:
 
-1. **Homeport is treated as the "real" home** ([world.ts:92](<src/game/world/world.ts#L92>), [residents/](<src/game/sim/residents/>)): Only Homeport has hand-written characters (`Mira`, `Tobin`, `Pip`, etc.) and `Biscuit` the cat. Every other town is procedural.
-2. **Moving Day forces backtracking** ([movers.ts](<src/game/sim/residents/movers.ts>)): `offerMove` only picks destinations from `g.towns`—towns you have *already visited*! Taking a passenger literally requires turning around.
-3. **Prosperity & Town Memory only reward repeat visits** ([towns.ts:38–51](<src/game/sim/towns.ts#L38-L51>), [interactions.ts](<src/game/sim/residents/interactions.ts>)): If you keep rolling forward into new lands, every town stays `humble (0)` and `visits: 1`, so you never see flourishing towns or familiar faces.
-4. **Autopilot drifts in circles around spawn** ([driving.ts:123](<src/game/sim/vehicle/driving.ts#L123>), [navigation.ts:115](<src/game/sim/vehicle/navigation.ts#L115>)): `wanderA` is an unbiased random walk, and `pickTradeTown` always returns to the **nearest** town (often the one you just left!).
-5. **The Trade Journal encourages back-and-forth arbitrage** ([TownMarket.tsx:43–50](<src/components/town/TownMarket.tsx#L43-L50>)): `"Best elsewhere: @ OldTown [go]"` pulls you back to old towns to sell cargo.
-6. **Difficulty & blueprint tiers are purely radial from `(homeX, homeY)`** ([engine.ts:220](<src/game/engine.ts#L220>), [towns.ts:80](<src/game/sim/towns.ts#L80>)): Even the copy says *"far from home"* when it means *far from the spawn coordinates*.
+1. **Homeport is treated as the "real" home** ([world.ts:92](<../src/game/world/world.ts#L92>), [residents/](<../src/game/sim/residents/>)): Only Homeport has hand-written characters (`Mira`, `Tobin`, `Pip`, etc.) and `Biscuit` the cat. Every other town is procedural.
+2. **Moving Day forces backtracking** ([movers.ts](<../src/game/sim/residents/movers.ts>)): `offerMove` only picks destinations from `g.towns`—towns you have *already visited*! Taking a passenger literally requires turning around.
+3. **Prosperity & Town Memory only reward repeat visits** ([towns.ts:38–51](<../src/game/sim/towns.ts#L38-L51>), [interactions.ts](<../src/game/sim/residents/interactions.ts>)): If you keep rolling forward into new lands, every town stays `humble (0)` and `visits: 1`, so you never see flourishing towns or familiar faces.
+4. **Autopilot drifts in circles around spawn** ([driving.ts:123](<../src/game/sim/vehicle/driving.ts#L123>), [navigation.ts:115](<../src/game/sim/vehicle/navigation.ts#L115>)): `wanderA` is an unbiased random walk, and `pickTradeTown` always returns to the **nearest** town (often the one you just left!).
+5. **The Trade Journal encourages back-and-forth arbitrage** ([TownMarket.tsx:43–50](<../src/components/town/TownMarket.tsx#L43-L50>)): `"Best elsewhere: @ OldTown [go]"` pulls you back to old towns to sell cargo.
+6. **Difficulty & blueprint tiers are purely radial from `(homeX, homeY)`** ([engine.ts:220](<../src/game/engine.ts#L220>), [towns.ts:80](<../src/game/sim/towns.ts#L80>)): Even the copy says *"far from home"* when it means *far from the spawn coordinates*.
 
 ### How to flip the entire loop into a true nomadic journey
 
@@ -171,7 +173,7 @@ Right now, several subtle systems in the code actively pull the player *backward
 
 4. **Forward-biased Autopilot & "Next Town Ahead" Trade Runs:**
    - Give `wander` and `forage` modes a gentle **drift bias** (e.g., slowly drifting along a broad compass arc or following country roads outward, avoiding recently visited chunks via a small breadcrumb ring buffer).
-   - Update `pickTradeTown` ([navigation.ts:115](<src/game/sim/vehicle/navigation.ts#L115>)) so when cargo is full, the house strongly prefers an **unvisited or forward town** (within reasonable range) over turning around to the town it just left!
+   - Update `pickTradeTown` ([navigation.ts:115](<../src/game/sim/vehicle/navigation.ts#L115>)) so when cargo is full, the house strongly prefers an **unvisited or forward town** (within reasonable range) over turning around to the town it just left!
    - Replace back-and-forth arbitrage ("buy here, go back to Homeport") with **forward specialty trade**: each biome's goods sell for a handsome bonus in *any* contrasting biome ahead (`cold` goods sell dear in `hot` towns, `coastal` goods sell dear inland, `raw` goods sell dear in `cities`), rewarding a continuous one-way caravan route.
 
 5. **Shift the Progression Axis from "Distance from Origin" to "Journey Milestones / Frontier Depth":**

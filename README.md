@@ -2,7 +2,10 @@
 
 A cozy idle game about a tiny home on wheels. It drives itself, harvests, trades, fights the occasional critter, and keeps rolling while you live your life. You can nudge it, rebuild it, repaint it, retire it, and start the next generation of the family.
 
-This is the canonical build. The earlier `wanderhaus` monolith and the alternate LMArena `wanderhome` branch are archived under [`_archive/idle-lineage/`](../_archive/idle-lineage/) and should not be resumed. The full decision record is in [`IDLE-CONSOLIDATION.md`](../_game-audit/IDLE-CONSOLIDATION.md).
+This is the canonical build. The earlier `wanderhaus` monolith and the alternate LMArena
+`wanderhome` branch are archived in sibling directories outside this repo
+(`_archive/idle-lineage/`) and should not be resumed; the decision record is in
+`_game-audit/IDLE-CONSOLIDATION.md` beside it.
 
 ## Run it
 
@@ -32,7 +35,8 @@ npm run build
 - `src/game/family/` — the persistent layer: generations, Legacy Sparks, Scrapbook, postcards, milestones, visitors, coffee, family shelf.
 - `src/content/` — all game data (27 biomes, 15 critters, 22 landmarks, 41 nodes, 79 modules, 9 locomotion types, 6 frames, procedural settlement residents). See `src/content/MODDING.md`.
 - `src/components/` — React UI: HUD, workshop and cutaway workbench, town/journal, family, settings, command palette, title/offline screens.
-- `docs/architecture.md` — code map, runtime lifecycle and invariants.
+- `docs/architecture.md` — runtime lifecycle, invariants and feature entry points;
+  `docs/file-map.md` — the annotated source tree.
 
 The house has a counted locker for finished parts and a rear alcove; the workshop catalogue searches and fits by site. Towns start with varied prosperity, celebrate a first visit, and let reputation travel along the roads. The journal filters, sorts and groups a long road, and `K` searches towns, parts, resources and panels from anywhere.
 
@@ -49,48 +53,34 @@ The run format is at version 16. v16 adds the persisted explored map that charts
 ## Tests
 
 ```bash
-# static syntax/import/asset checks, no browser
+npx tsc --noEmit
+npm run build
+
+# Browser harness; assumes ../webgame-tools beside this repo.
 node ../webgame-tools/bin/webgame-harness.mjs check
-
-# title → start → canvas smoke test
 node ../webgame-tools/bin/webgame-harness.mjs smoke
-
-# waits for the first-postcard milestone toast
-node ../webgame-tools/bin/webgame-harness.mjs run --scenario test/firsts.mjs
-
-# M2 one-hand Workshop acceptance (place/move/undo, structure runs, free decor, catalogue)
-node ../webgame-tools/bin/webgame-harness.mjs run --scenario test/m2-hand.mjs
-
-# M3 project/Build/Run acceptance (ghosts, offline build, Run, buy missing, expansion)
 node ../webgame-tools/bin/webgame-harness.mjs run --scenario test/m3-project.mjs
-
-# M3 human-review regression (hover stability, panel density, draw order, roof gating, edge clicks)
-node ../webgame-tools/bin/webgame-harness.mjs run --scenario test/m3-review.mjs
-
-# M3 second playtest fixes: charted minimap + right-click, edge parts, full-cargo trade recovery,
-# project shopping, vehicle depth and UI icon tooltips
-node ../webgame-tools/bin/webgame-harness.mjs run --scenario test/minimap-fog.mjs
-node ../webgame-tools/bin/webgame-harness.mjs run --scenario test/edge-parts.mjs
-node ../webgame-tools/bin/webgame-harness.mjs run --scenario test/trade-full.mjs
-node ../webgame-tools/bin/webgame-harness.mjs run --scenario test/project-shopping.mjs
-node ../webgame-tools/bin/webgame-harness.mjs run --scenario test/vehicle-depth.mjs
-node ../webgame-tools/bin/webgame-harness.mjs run --scenario test/icon-tooltips.mjs
 ```
 
-The browser harness uses system Firefox over WebDriver BiDi and writes artifacts to `.artifacts/webgame/`. Build first (`npm run build`); the harness serves `dist/`.
+The browser harness uses system Firefox over WebDriver BiDi and writes artifacts to
+`.artifacts/webgame/`. Build first (`npm run build`); the harness serves `dist/`. See
+[`docs/testing.md`](docs/testing.md) for the verification workflow and
+[`docs/test-scenarios.md`](docs/test-scenarios.md) for all 34 scenarios and debug probes.
 
 ## Documentation
 
 Detailed docs live in [`docs/`](docs/):
 
-- [`docs/architecture.md`](docs/architecture.md) — code map, lifecycle, invariants
+- [`docs/architecture.md`](docs/architecture.md) — lifecycle, invariants and feature entry points
+- [`docs/file-map.md`](docs/file-map.md) — annotated source tree and structural exceptions
 - [`docs/conventions.md`](docs/conventions.md) — style, patterns, adding features
-- [`docs/testing.md`](docs/testing.md) — build, harness, scenario tests
+- [`docs/testing.md`](docs/testing.md) and [`docs/test-scenarios.md`](docs/test-scenarios.md) — verification workflow, all 34 scenarios, debug probes
 - [`docs/saves.md`](docs/saves.md) — save format, version, offline time
 - [`docs/gameplay.md`](docs/gameplay.md) — systems and design rules
-- [`docs/home-rework/README.md`](docs/home-rework/README.md) — the home rework: G0 approved (2026-12-20), M0 scale foundation, M1 visual language/stage, M2 one-hand Workshop and M3 project/Build/Run implemented (2026-12-21), M4–M7 pending, and two M0–M3 review/playtest passes' findings fixed (first 2026-12-21, second 2026-12-22; re-review pending; [review guide](docs/home-rework/reviewing-the-slice.md))
+- [`docs/home-rework/README.md`](docs/home-rework/README.md) — current scope, read order and gate; [roadmap](docs/home-rework/roadmap.md) for status/plan; [history](docs/home-rework/history.md) for what landed in M0–M3 and the review passes
 
-Historical notes: [`docs/performance-ui-review.md`](docs/performance-ui-review.md) and [`docs/art-biomes-scale.md`](docs/art-biomes-scale.md).
+Historical notes: [`docs/performance-ui-review.md`](docs/performance-ui-review.md) and
+[`docs/art-biomes-scale.md`](docs/art-biomes-scale.md).
 
 Coding agents should start at [`AGENTS.md`](AGENTS.md).
 
