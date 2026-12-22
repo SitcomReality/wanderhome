@@ -1,4 +1,4 @@
-// M5 machine networks — public facade. The per-tick solve lives in network/ (one module
+// Machine networks — public facade. The per-tick solve lives in network/ (one module
 // per pass, orchestrated by network/solve.ts); this file keeps the historical
 // './vehicle/machines' import specifier stable for the rest of the game.
 export {

@@ -1,4 +1,4 @@
-// M5 network legibility overlay for the Workshop workbench canvas. Pure drawing: it reads a
+// Machine-network legibility overlay for the Workshop workbench canvas. Pure drawing: it reads a
 // (preview or live) topology plus the live NetworkSummary and paints port nubs, connector
 // links with animated flow, and fuel/heat buffer bars in vehicle-local coordinates. Called
 // from the Workbench RAF loop only — never in the world hot path — and draws nothing when

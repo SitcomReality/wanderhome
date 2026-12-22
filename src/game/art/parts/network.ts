@@ -1,4 +1,4 @@
-// Artwork for M5 network parts (wire, pipe, duct, tank), keyed by part id (or ModuleDef.art).
+// Artwork for machine-network parts (wire, pipe, duct, tank), keyed by part id (or ModuleDef.art).
 // Drawn in a 9×9 cell centred on (0,0). Each part splits into a pure static body (safe for the
 // sprite cache) and a small animated overlay, the same split the hearth uses.
 import { C, TAU, circ, line, ring, rr } from '../primitives';

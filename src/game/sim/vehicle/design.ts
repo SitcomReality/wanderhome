@@ -1,4 +1,4 @@
-// M2/M3 design command layer: the one explicit surface between the Workshop UI and the
+// Home Rework M2/M3 design command layer: the one explicit surface between the Workshop UI and the
 // mutating primitives in workshop.ts / edges.ts / dressing.ts / project.ts.
 //
 // - `DesignSnapshot` + `captureDesign`/`restoreDesign` implement the undo snapshot

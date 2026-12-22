@@ -1,4 +1,4 @@
-// M2/M3 shared Workshop vocabulary. Kept in its own module so the shell
+// Home Rework M2/M3 shared Workshop vocabulary. Kept in its own module so the shell
 // (Workshop + Workbench), the catalogue, the inspectors and the project card agree on one
 // explicit state model and one controller surface.
 import type { EdgeSide } from '../../content/types';
@@ -9,7 +9,7 @@ import type { DesignPreview } from '../../game/sim/vehicle/design';
 /** Player-facing roof view. `open` maps onto the existing internal `roofMode: 'cutaway'`. */
 export type RoofView = 'auto' | 'open' | 'closed';
 
-/** One lens at a time. Space and Comfort overlays arrive with M5. */
+/** One lens at a time. Space and Comfort overlays arrive with Home Rework M5. */
 export type Overlay = 'none' | 'power' | 'heat' | 'fuel';
 
 /** What the pointer is currently holding. There is no authoring mode. `projectPart` is a
@@ -21,7 +21,7 @@ export type Hand =
   | { kind: 'edge'; id: string }
   | { kind: 'dressing'; id: string };
 
-/** What is selected on the home, if anything. `site` keeps the M1 fitting context;
+/** What is selected on the home, if anything. `site` keeps the Home Rework M1 fitting context;
  *  `project` selects one ghost item of the build project (index into game.project.items). */
 export type Selection =
   | null
@@ -38,7 +38,7 @@ export interface WorkshopState {
   selection: Selection;
   view: RoofView;
   overlay: Overlay;
-  /** M3: the one build project (ghost items + armed/paused), straight from the sim. */
+  /** Home Rework M3: the one build project (ghost items + armed/paused), straight from the sim. */
   project: Project;
 }
 

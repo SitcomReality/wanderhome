@@ -1,4 +1,4 @@
-// M1 shell, roof and exterior trim for the home on wheels.
+// Home Rework M1 shell, roof and exterior trim for the home on wheels.
 //
 // The house is drawn in vehicle-local space (origin = centre, +x = front). This module owns
 // the parts the player reads first: the chassis edge and cutaway walls, the underbody and

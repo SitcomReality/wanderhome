@@ -12,7 +12,7 @@ import { chooseAngle, giveUp, hasSellable, lineClear, navSteer, pickTradeTown, r
 import { solveNetworks } from './machines';
 
 export function livePower(g: Game, moving: boolean, dt: number) {
-  // M5: the machine networks decide traction power, active draws and fuel/heat flow.
+  // The machine networks decide traction power, active draws and fuel/heat flow.
   solveNetworks(g, moving, dt);
   return g.power;
 }

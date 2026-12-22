@@ -1,4 +1,4 @@
-// Station spots derived from part content (M4). A station is an authored interaction
+// Station spots derived from part content. A station is an authored interaction
 // point on a part (`ModuleDef.stations`). This module maps them onto active cells with
 // footprint rotation, gives each a small default pose/mood, and works out where the
 // driver has to stand to use one (on the cell when it is walkable, otherwise on a

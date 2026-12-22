@@ -1,4 +1,4 @@
-// The one build project (M3): ordered ghost additions, their derived sequential costs,
+// The one build project (Home Rework M3): ordered ghost additions, their derived sequential costs,
 // the arm/pause/cancel state machine, and the crew build step. There is no second
 // planner: gathering reuses the plan.ts wrappers (active-gated), building reuses the
 // real Workshop primitives, and the one offline path calls updateProject() like a

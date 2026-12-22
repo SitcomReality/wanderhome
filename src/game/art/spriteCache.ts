@@ -4,7 +4,7 @@
 // each frame; animated layers stay procedural. Entries are keyed by draw kind + variant +
 // quantised size and rendered at a device-appropriate internal scale (2×–10×) so stamping
 // stays crisp at the zoom steps. Silhouette masks are derived from the cached alpha with a
-// `source-in` fill and cached alongside (they are white alpha shapes; the shadow pass in M2
+// `source-in` fill and cached alongside (they are white alpha shapes; the shadow pass
 // tints them from the palette). The cache has a hard entry/byte cap, is LRU-evicted, and is
 // cleared when the world seed changes. No per-frame canvas allocation happens here.
 export type C = CanvasRenderingContext2D;

@@ -1,4 +1,4 @@
-// M0 home scenario: the 6×4 furnished starter, site rules, the rear alcove and growth.
+// Home Rework M0 home scenario: the 6×4 furnished starter, site rules, the rear alcove and growth.
 // Covers:
 //   (a) new-game starter: 2×2 cockpit at (4,0), 1×2 bunk at (0,0), crate at (2,0), claw at
 //       (5,2); door/window are hull-edge items with no floor tile; 16 free floor tiles

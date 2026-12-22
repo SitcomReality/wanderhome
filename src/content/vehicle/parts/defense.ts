@@ -1,6 +1,6 @@
 import { ModuleDef, shop } from '../../types';
 
-/** Network helper: one logical port of `media`/`dir` on each of the four sides (M0: topology picks one cell per side unless a port names an explicit cell). */
+/** Network helper: one logical port of `media`/`dir` on each of the four sides (Home Rework M0: topology picks one cell per side unless a port names an explicit cell). */
 const onSides = (media: 'power' | 'heat' | 'fuel', dir: 'in' | 'out' | 'bidir') =>
   (['n', 'e', 's', 'w'] as const).map((side) => ({ media, dir, side }));
 

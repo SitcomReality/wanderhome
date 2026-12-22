@@ -1,6 +1,7 @@
-// M2 shadows/headlights scenario: sunset shadow-length sequence, Y-sort/occluder
+// Shadows/headlights scenario: sunset shadow-length sequence, Y-sort/occluder
 // fade around a Homeport house, night headlight-through-trees, and a DPR 2
-// frame-pacing pass with beams forced.
+// frame-pacing pass with beams forced. The m2-* capture names are historical, not
+// Home Rework M2.
 //
 // Deterministic by construction: fixed seed (?debug=1&seed=…), parked vehicle,
 // clouds and ambient particles off, shake 0, explicit clock time, fixed camera/zoom,
@@ -198,7 +199,7 @@ export default async function ({ page, assert, screenshot, log }) {
   assert.ok(perf.samples > 100, 'frame pacing sampled at DPR 2 (' + perf.samples + ' frames)');
   assert.ok(perf.medianMs > 0 && perf.p95Ms > 0, 'frame stats are positive (median ' + perf.medianMs.toFixed(1) + ' ms, p95 ' + perf.p95Ms.toFixed(1) + ' ms)');
   // The selected tree line is a normal scene (not the artificial worst-case forest);
-  // it must hold the same DPR-2 budget as the parked M1 scenario.
+  // it must hold the same DPR-2 budget as the parked lighting scenario.
   assert.ok(perf.medianMs < 16.7, 'DPR-2 forced-beam median within budget (' + perf.medianMs.toFixed(1) + ' ms)');
   assert.ok(perf.p95Ms < 22, 'DPR-2 forced-beam p95 near budget (' + perf.p95Ms.toFixed(1) + ' ms)');
   assert.ok(perf.fps > 57, 'DPR-2 forced beams hold near-60 fps (' + perf.fps.toFixed(1) + ' fps)');

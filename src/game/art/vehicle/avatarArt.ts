@@ -1,4 +1,4 @@
-// The little wanderer. M4: walk cycle, turn flip, idle life (breath + blink) and station poses.
+// The little wanderer: walk cycle, turn flip, idle life (breath + blink) and station poses.
 // Pure drawing — no state, no allocations: everything derives from (walk, t, facing, pose).
 // Local space: origin at the feet, y up is negative; ~10 units tall standing, ~9 seated.
 import { C, drawShadow } from '../primitives';

@@ -1,7 +1,7 @@
 // Drawing routines for world nodes. Each `shape` is recoloured by the node's palette (content/nodes.ts).
 //
 // The cached body request (key, dimensions, variant, mask) is defined once in
-// nodeBodies.ts and shared with the M2 shadow pass, so a caster's silhouette
+// nodeBodies.ts and shared with the shadow pass, so a caster's silhouette
 // mask comes from exactly the same cached sprite entry as its body.
 import type { ResNode } from '../../world/world';
 import { NODE } from '../../../content/index';

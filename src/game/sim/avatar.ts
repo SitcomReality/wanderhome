@@ -1,7 +1,7 @@
 // The little wanderer: walking inside the house, stepping out, harvesting & slingshot on foot,
 // wandering home when idle.
 //
-// M4: while inside, the driver is a physical agent. Direct control (WASD when not driving)
+// While inside, the driver is a physical agent. Direct control (WASD when not driving)
 // slides around solid footprints and interior walls on a fine navigation grid; AI errands walk
 // path-followed routes to authored station spots (window seat, bunk, stove, boiler, ...). The
 // door is the only way in or out: exit requests walk to the door first, then step outside.

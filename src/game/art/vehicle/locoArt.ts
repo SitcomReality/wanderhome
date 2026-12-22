@@ -87,7 +87,7 @@ export function drawLoco(ctx: C, id: string, hw: number, hh: number, t: number, 
       break;
     }
     default: {
-      // M1: chunky iron-tyred wheels with timber hubs, tread notches and a dark fender
+      // Home Rework M1: chunky iron-tyred wheels with timber hubs, tread notches and a dark fender
       // strip, outside a slightly refined hull line. At rest the wheel set is a cached
       // layer; while rolling it is painted with the tread phase.
       if (moving <= 0.1) {

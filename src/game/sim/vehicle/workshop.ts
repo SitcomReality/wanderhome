@@ -70,7 +70,7 @@ export function noteRecent(g: Game, id: string) {
   if (g.recentParts.length > 8) g.recentParts.length = 8;
 }
 
-/** M6 fabrication: the recipe used to make a finished part into the locker. Known blueprints
+/** Fabrication: the recipe used to make a finished part into the locker. Known blueprints
  *  use the efficient `recipe` (defaulting to the part's normal cost); critical parts without
  *  their blueprint fall back to the always-available `fallbackRecipe` (improvised, costlier). */
 export function craftCostFor(g: Game, id: string): { cost: Cost; improvised: boolean } | null {

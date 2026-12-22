@@ -1,4 +1,4 @@
-// M1 light & atmosphere scenario: windows, clouds, lighting and night pacing.
+// Light & atmosphere scenario: windows, clouds, lighting and night pacing. The m1-* capture names are historical, not Home Rework M1.
 //
 // Deterministic by construction: fixed seed (?debug=1&seed=…), parked vehicle, clouds and
 // ambient particles off unless enabled per view, shake 0, explicit clock time, fixed

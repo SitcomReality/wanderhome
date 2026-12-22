@@ -1,4 +1,4 @@
-// M5 network diagnostics for the Workshop side panel: per-medium supply/demand, stored
+// Machine-network diagnostics for the Workshop side panel: per-medium supply/demand, stored
 // buffers, throttle and bottleneck, plus warnings for parts that need attention. Reads the
 // live NetworkSummary (game.network) on a small interval tick so the numbers stay fresh
 // without re-rendering the whole memoised workshop. Compact when the overlay is off (all

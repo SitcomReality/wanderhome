@@ -17,6 +17,45 @@ hard gate, and the codebase is deliberately compact.
 - Relative imports are the convention (`../../content/index`). The `@/` alias exists in
   `tsconfig.json`/`vite.config.ts` but is unused; don't introduce a second style.
 
+## Plans, labels and changes of direction
+
+The human can change their mind; that is normal. The repo — not the chat — is the durable
+record. Keep plans and labels honest so a later session can tell what is current.
+
+### Labels
+
+- `M0–M7` — Home Rework milestones. Definitions, gate and status:
+  [home-rework/roadmap.md](home-rework/roadmap.md).
+- `G0` — a human gate (approval before proceeding), not a goal.
+- `D1–D16` — Home Rework decisions; [home-rework/decisions.md](home-rework/decisions.md)
+  wins if docs disagree.
+- Pre-rework workstreams are named by feature (lighting, shadows, physical vehicle,
+  residents, machine networks, fabrication/dressing), never by milestone number. Old `M0–M6`
+  labels in commits, capture filenames or historical notes are not Home Rework milestones;
+  the mapping is in [home-rework/history.md](home-rework/history.md#superseded-concepts).
+- Introduce a prefix only with a one-line legend. Don't reuse a retired prefix for a new
+  plan; if two plans coexist, namespace them (`HR-M4` vs `NET-M5`) or use names.
+- In code, tests and comments, prefer feature names. Use a milestone ID only when
+  traceability helps, and say which milestone system it belongs to.
+
+### When direction changes
+
+1. **Notice the change.** If the request conflicts with a current decision or doc, say so
+   before implementing; don't silently choose one.
+2. **Record it.** Add or supersede a decision in the canonical record (a new `D#` in
+   [home-rework/decisions.md](home-rework/decisions.md) for rework decisions; for other
+   work, update the owning doc) with the date, the new direction and what it replaces.
+3. **Update the active plan.** Update the tracker/README/roadmap so scope and status agree.
+   Dated status beats timeless prose; don't leave stale "current" claims. Keep one live plan
+   per topic.
+4. **Move the old story.** Move superseded narrative, labels and plans to history; never
+   silently rewrite history or renumber IDs. Mark old IDs superseded.
+5. **Change code, tests and docs together.** Run verification. If the direction changed but
+   the code has not, mark that gap explicitly rather than implying it is done.
+6. **Stop when ambiguous.** If two docs disagree or you can't tell what is current, ask and
+   record the open question in the owning doc. Do not infer direction from old commits, old
+   tests or chat memory.
+
 ## Simulation patterns
 
 - `Game` is a mutable state bag. Systems are `export function updateX(g: Game, dt: number)`

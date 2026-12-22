@@ -5,7 +5,7 @@
  * blocking/mount data so navigation, access and rendering consume them without engine
  * branches.
  *
- * M0: door and window moved out of the floor catalogue and onto the hull. They are still
+ * Home Rework M0: door and window moved out of the floor catalogue and onto the hull. They are still
  * real openings at the 1H scale (a 5 px wide opening in a 9 px tile), and the door is the
  * home's one access point. Doors/windows contribute weight/comfort when fitted.
  */

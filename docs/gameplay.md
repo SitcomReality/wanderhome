@@ -3,6 +3,10 @@
 Wanderhome is an idle game you can also inhabit. The house drives itself; the player can
 nudge, build, trade, and explore, but ignoring it must never punish them.
 
+Milestone labels here (`M0–M7`) are Home Rework milestones; pre-rework workstreams are
+named by feature. See [home-rework/roadmap.md](home-rework/roadmap.md) and
+[conventions.md](conventions.md#plans-labels-and-changes-of-direction).
+
 ## The loop
 
 1. The house rolls across an endless, seeded world.

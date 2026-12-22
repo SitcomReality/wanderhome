@@ -1,4 +1,4 @@
-// M5 acceptance: machine ports and networks. (M0 revision: stride 14 grids, explicit
+// Machine-network acceptance: machine ports and networks. (Home Rework M0 revision: stride 14 grids, explicit
 // footprints — cockpit 2×2, recycler/steam/smelter/combust/distill/hearth 2×1 — one
 // logical port per footprint side, hull-edge doors instead of door modules, save v16.)
 // Covers auto-coupling and explicit conduits, the power priority ladder, heat throttling

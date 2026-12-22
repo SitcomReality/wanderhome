@@ -1,4 +1,4 @@
-// M5 machine networks, per-tick solve. Topology lives in network/topology.ts (pure, cached
+// Machine networks, per-tick solve. Topology lives in network/topology.ts (pure, cached
 // in Stats.network). This module turns it into live supply/demand allocation for power,
 // heat and liquid fuel, updates stored buffers, and fills the NetworkSummary used by the
 // HUD, Inspector and the Workshop overlay. It runs once per simulation tick from the old

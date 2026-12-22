@@ -85,7 +85,7 @@ export function installDebugHooks(gameRef: { current: Game | null }): void {
     resetShadowTiming,
     setHeadlightDebug,
     headlightDebugState,
-    /** M0 content/scale audit: explicit footprints, stations/perches/ports, edge defs, grid contract. */
+    /** Home Rework M0 content/scale audit: explicit footprints, stations/perches/ports, edge defs, grid contract. */
     contentAudit: () => ({
       grid: { cell: 9, maxW: GRID_MAX_W, maxH: GRID_MAX_H, starterW: STARTER_GRID_W, starterH: STARTER_GRID_H, starterTiles: STARTER_TILES },
       scale: SCALE,
@@ -96,7 +96,7 @@ export function installDebugHooks(gameRef: { current: Game | null }): void {
       })),
       edges: EDGE_ITEMS.map((e) => ({ id: e.id, kind: e.kind, mount: e.mount ?? null, station: e.station ?? null, weight: e.weight ?? 0, comfort: e.comfort ?? 0, cost: e.cost ?? {} })),
     }),
-    /** M0 scale probe: measured town geometry (world px) against the H=8 contract. */
+    /** Home Rework M0 scale probe: measured town geometry (world px) against the H=8 contract. */
     scaleProbe: () => {
       const g = gameRef.current; if (!g) return null;
       const t = g.world.homeTown; const plan = g.settlementPlan(t);
@@ -129,12 +129,12 @@ export function installDebugHooks(gameRef: { current: Game | null }): void {
         trees,
       };
     },
-    /** Debug-only: ensure the family has a cat for the M3 prototype capture. */
+    /** Debug-only: ensure the family has a cat for the physical-vehicle prototype capture. */
     adoptDebugCat: () => { if (!meta.cat) { meta.cat = { name: 'Test Cat', color: '#e8a87c', adopted: 0 }; saveMeta(); } return meta.cat; },
-    /** M3 layout/reachability probe. */
+    /** Physical-vehicle layout/reachability probe. */
     layoutProbe: () => { const g = gameRef.current; if (!g) return null; const l = g.layoutCache ?? g.recomputeLayout(); const dc = g.driverCell(); return { driverCell: dc, reach: dc === null ? [] : [...reachableCells(l, dc)], doors: stationCells(l, 'door'), windows: stationCells(l, 'window'), doorEdges: l.doors.map((e) => ({ cell: e.cell, side: e.side })), windowEdges: l.windows.map((e) => ({ cell: e.cell, side: e.side })), helms: stationCells(l, 'helm'), access: checkAccess(l, dc, g.av.inside), blockedEdges: [...l.blockedEdges], overlaps: l.overlaps, edges: [...g.edgeLayer] }; },
     layoutProbeEdge: (id: string, cell: number, side: 'n' | 'e' | 's' | 'w') => { const g = gameRef.current; if (!g) return null; const l = computeLayout(g.grid, g.gridRot, g.gridW, g.gridH, [...g.edgeLayer, { id, cell, side }]); const dc = g.driverCell(); return { access: checkAccess(l, dc, g.av.inside), blockedEdges: [...l.blockedEdges], reach: dc === null ? [] : [...reachableCells(l, dc)] }; },
-    /** M3 edge-part art probe: every exterior anchor's grid contact and the outward art
+    /** Physical-vehicle edge-part art probe: every exterior anchor's grid contact and the outward art
      *  overhang (vehicle-local px) the renderer applies, from the shared footprint rule. */
     edgeArtProbe: () => {
       const g = gameRef.current; if (!g) return null;
@@ -153,7 +153,7 @@ export function installDebugHooks(gameRef: { current: Game | null }): void {
       const g = gameRef.current;
       return edgeArtOverhang(x, y, { w, h }, gridW ?? g?.gridW ?? 6, gridH ?? g?.gridH ?? 4, CELL * 0.3);
     },
-    /** M4 driver probe: position, current goal, path and pose. */
+    /** Driver probe (physical-agents workstream): position, current goal, path and pose. */
     driverProbe: () => {
       const g = gameRef.current; if (!g) return null;
       const a = g.av;
@@ -165,7 +165,7 @@ export function installDebugHooks(gameRef: { current: Game | null }): void {
         parked: g.parked, manual: g.manual, layoutRev: g.layoutRev,
       };
     },
-    /** M4 cat probe: position, pose, perch and jump state. */
+    /** Cat probe (physical-agents workstream): position, pose, perch and jump state. */
     catProbe: () => {
       const g = gameRef.current; if (!g) return null;
       const c = g.cat;
@@ -180,7 +180,7 @@ export function installDebugHooks(gameRef: { current: Game | null }): void {
     },
     /** Debug-only: ask the narrative layer for one state-derived line (logs it). */
     narrativeNow: () => { const g = gameRef.current; return g ? forceNarrative(g) : null; },
-    /** M5 network probe: live summary, buffers and one-shot guards. */
+    /** Machine-network probe: live summary, buffers and one-shot guards. */
     networkProbe: () => {
       const g = gameRef.current; if (!g) return null;
       return {
@@ -195,9 +195,9 @@ export function installDebugHooks(gameRef: { current: Game | null }): void {
       const g = gameRef.current; if (!g) return null;
       return applyOfflineProgress(g, fromMs, { minSeconds });
     },
-    /** M1 workshop stage probe: canvas rect, auto-fit scale, hull/roof frame bounds and
+    /** Home Rework M1 workshop stage probe: canvas rect, auto-fit scale, hull/roof frame bounds and
      *  whether the placement grid is showing (quiet by default). The frame grows with
-     *  planned growth ghosts (M3), exactly like the workbench's benchScale. */
+     *  planned growth ghosts (Home Rework M3), exactly like the workbench's benchScale. */
     workbenchProbe: () => {
       const g = gameRef.current; if (!g) return null;
       const cv = document.querySelector('canvas.cursor-pointer') as HTMLCanvasElement | null;
@@ -224,7 +224,7 @@ export function installDebugHooks(gameRef: { current: Game | null }): void {
         net: root?.querySelector('[data-net].is-active')?.getAttribute('data-net') ?? 'off',
       };
     },
-    /** M2/M3 one-hand Workshop probe: the explicit state, history cursor, project fields
+    /** Home Rework M2/M3 one-hand Workshop probe: the explicit state, history cursor, project fields
      *  and current target answer, read from stable data attributes on the Workshop root +
      *  stage and from the live game for transient sim-only state. */
     workshopProbe: () => {
@@ -253,7 +253,7 @@ export function installDebugHooks(gameRef: { current: Game | null }): void {
         grid: stage?.getAttribute('data-grid') ?? 'quiet',
         failure: root.getAttribute('data-failure') || null,
         status: document.querySelector('[data-status-line]')?.textContent?.trim() ?? '',
-        // M3 build project (mirror of game.project + transient ceremony state)
+        // Home Rework M3 build project (mirror of game.project + transient ceremony state)
         projectArmed: root.getAttribute('data-project-armed') === 'true' || g?.project.armed === true,
         projectPaused: root.getAttribute('data-project-paused') === 'true' || g?.project.paused === true,
         projectItems: g ? g.project.items.map((it) => ({ kind: it.kind, id: it.id, site: it.site ?? null, rot: it.rot ?? null })) : [],
@@ -275,7 +275,7 @@ export function installDebugHooks(gameRef: { current: Game | null }): void {
       const ly = (gy - (g.gridH - 1) / 2) * CELL + (fy - 0.5) * CELL;
       return { clientX: r.left + r.width / 2 + lx * S, clientY: r.top + r.height / 2 + ly * S, inside: gx >= 0 && gy >= 0 && gx < g.gridW && gy < g.gridH };
     },
-    /** M1 shell-layer probe: cache keys, world roof state and motion state. */
+    /** Home Rework M1 shell-layer probe: cache keys, world roof state and motion state. */
     layerDebug: () => {
       const g = gameRef.current;
       return { layers: layerCacheDebug(), roofClosed: roofClosedAmount(), speedNow: g?.speedNow ?? null, parked: g?.parked ?? null, zoom: g?.cam.zoom ?? null, dpr: g?.dpr ?? null };
@@ -286,7 +286,7 @@ export function installDebugHooks(gameRef: { current: Game | null }): void {
       const s = skyState(t);
       return { ...s, sunDir: { ...s.sunDir }, shadowDir: { ...s.shadowDir } };
     },
-    /** M3 minimap fog probe: revealed-cell geometry/count, charted-vs-ink pixel audit and
+    /** Home Rework M3 minimap fog probe: revealed-cell geometry/count, charted-vs-ink pixel audit and
      *  a deterministic reveal of the same disc the house reveals at a world point. */
     exploreProbe: () => exploreProbe(gameRef.current),
     minimapProbe: () => minimapProbe(gameRef.current),

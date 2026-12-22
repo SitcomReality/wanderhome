@@ -63,7 +63,7 @@ export class Game {
   keep: Record<Res, number> = { ...zeroRes(), wood: 20, stone: 15, fiber: 10, fuel: 15, iron: 10, ice: 10, sulfur: 5, rope: 5 };
   /** Voluntary collection limit per resource. -1 = no limit. */
   collectCap: Record<Res, number> = noCaps();
-  /** The one build project: ordered ghost additions the crew builds once armed (M3). */
+  /** The one build project: ordered ghost additions the crew builds once armed (Home Rework M3). */
   project: Project = { items: [], armed: false, paused: false };
   /** Incremented for each crew-built item, so the Workshop can clear its undo history. */
   buildSerial = 0;
@@ -104,7 +104,7 @@ export class Game {
   driverGoal: DriverGoal | null = null;
   /** Bumped when the driver's route is blocked, so an open Workshop can surface the warning. */
   navWarnSeq = 0;
-  /** M5 live network summary (transient; recomputed each tick). */
+  /** Live machine-network summary (transient; recomputed each tick). */
   network: NetworkSummary = emptyNetworkSummary();
   /** Stored fuel/heat buffers keyed by anchor idx (persists in the run save). */
   mediaBuffers: BufferTable = {};
@@ -113,14 +113,14 @@ export class Game {
   /** Transient completion-flourish timer and the cells whose lamps wake in sequence. */
   flourishT = 0;
   flourishCells: number[] = [];
-  /** M6 stat-free quarter-cell dressing props (persist in the run save). */
+  /** Stat-free free-position dressing props (persist in the run save). */
   dressing: DressingPlacement[] = [];
-  /** M6 expansion staging timer/direction for the short scaffold/dust feedback. */
+  /** Expansion staging timer/direction for the short scaffold/dust feedback. */
   expandFxT = 0;
   expandFxDir: 'w' | 'h' = 'w';
-  /** M5: power delivered to the drivetrain this tick (speed uses this, not total supply). */
+  /** Power delivered to the drivetrain this tick (speed uses this, not total supply). */
   tractionPower = 0;
-  /** M5: effective share (0..1) of installed shield capacity that is actually powered. */
+  /** Effective share (0..1) of installed shield capacity that is actually powered. */
   shieldPower = 1;
   /** The deck cat agent. Transient; identity comes from meta.cat and position is not saved. */
   cat: CatState = createCatState();
@@ -140,7 +140,7 @@ export class Game {
     inside: true, lx: 0, ly: 0, x: 0, y: 0, hp: 30, maxHp: 30, tx: 0, ty: 0, hasTarget: false, enterOnArrive: false,
     facing: 0, walk: 0, flash: 0, stunT: 0, exitCd: 0, idleT: 0, swingCd: 0, slingCd: 0, harvCd: 0,
     returning: false, sitting: false, vignette: '', idleSit: false, idleMood: '',
-    // M4 driver agent state (transient; not saved)
+    // Driver agent state (transient; not saved)
     path: null as { x: number; y: number }[] | null, pathI: 0, pathRev: -1, exitReq: false,
     blockLogT: -99, badGoalKey: '', badGoalRev: -1,
   };
@@ -282,7 +282,7 @@ export class Game {
     this.world = new World(hashString(seedStr));
     this.homeX = (this.world.spawnTX + 0.5) * TILE; this.homeY = (this.world.spawnTY + 0.5) * TILE;
     this.v.x = this.homeX; this.v.y = this.homeY;
-    // M0 furnished 6×4 starter (G0 lineup): a 2×2 cockpit at the front, a 1×2 bunk and a
+    // Home Rework M0 furnished 6×4 starter (G0 lineup): a 2×2 cockpit at the front, a 1×2 bunk and a
     // crate in the room, and a claw on the front rail. The door and window are hull-edge
     // items and consume no floor tile; the aisle stays open so the driver reaches the
     // helm, the door and both window and bed stations.
@@ -553,7 +553,7 @@ export class Game {
   exitVehicle() { return Avatar.exitVehicle(this); }
   enterVehicle() { return Avatar.enterVehicle(this); }
 
-  // ---- M2/M6 ---- (dressing layer and crafting)
+  // ---- dressing layer and crafting ----
   placeDressing(id: string, cell: number, x: number, y: number) { return Dressing.placeDressing(this, id, cell, x, y); }
   moveDressing(index: number, cell: number, x: number, y: number) { return Dressing.moveDressing(this, index, cell, x, y); }
   removeDressing(index: number) { return Dressing.removeDressing(this, index); }

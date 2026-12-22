@@ -7,6 +7,13 @@ It is context, not a contract: current behaviour lives in
 [roadmap.md](roadmap.md); current implementation constraints are in
 [engineering.md](engineering.md). Dates are project-local (Australia/Sydney).
 
+**Recording a change of direction.** This is the audit trail, not the live spec. When
+direction changes, add a dated entry here (what changed, the new `D#` or plan link), update
+[decisions.md](decisions.md), the [roadmap](roadmap.md) tracker and the affected topic docs
+in the same pass, and mark the old direction superseded. Do not leave two live plans or
+reuse a retired label. See
+[conventions § Plans, labels and changes of direction](../conventions.md#plans-labels-and-changes-of-direction).
+
 ## Timeline
 
 | Date | Event |
@@ -173,8 +180,8 @@ and [icon-tooltips](../../test/icon-tooltips.mjs). Captures were local under
 
 ## Superseded concepts
 
-These names still appear in comments, tests or historical capture filenames, but are not
-current architecture:
+These names may still appear in commits, old capture filenames or historical notes, but are
+not current architecture or current direction:
 
 - **Tabs, Edge/Dress/Net modes, mode banners, Leads/Chassis tabs** — replaced by the one
   hand/selection/overlay model in M2. Old `data-mode`, `data-tab`, `data-plan`,
@@ -184,6 +191,27 @@ current architecture:
   now the active-gated gathering/protection view over the project.
 - **Quarter-cell dressing slots** — replaced by free `x`/`y` offsets inside a tile in M2.
 - **Pre-v16 saves** — backed up and replaced by a fresh starter; not migrated.
-- **Old workstream labels** — “M1 lighting”, “M2 shadows”, “M3 physical vehicle”, “M4
-  residents”, “M5 networks”, “M6 crafting/dressing” in older scenario prose predate the
-  home rework. They are not the rework milestones of the same number.
+- **Retired pre-rework M labels** — see the table below. Current prose uses feature names
+  for these workstreams; bare `M0–M7` now means Home Rework milestones only.
+
+### Retired pre-rework workstream labels (2026-12-20)
+
+An earlier sequence (commits and scenario headers dated 2026-12-20) used `M0–M6` for feature
+workstreams. It was never namespaced separately, so after the Home Rework reused `M0–M7`
+the same labels meant two different things.
+
+| Old label | Old workstream | Trace in the tree |
+| --- | --- | --- |
+| M0 | fixed-view visual baselines and frame pacing | [test/visual-baselines.mjs](../../test/visual-baselines.mjs); captures `m0-*` |
+| M1 | light and atmosphere | [test/visual-lighting.mjs](../../test/visual-lighting.mjs); captures `m1-*` |
+| M2 | shadows and headlights | [test/visual-shadows.mjs](../../test/visual-shadows.mjs); captures `m2-*` |
+| M3 | physical vehicle: footprints, edges, reachability, render and Workshop controls | [test/home-physics.mjs](../../test/home-physics.mjs), originally labelled M3 |
+| M4 | residents: driver and cat as physical agents | [test/inhabitants.mjs](../../test/inhabitants.mjs) |
+| M5 | machine networks: power, heat and fuel | [test/factory-network.mjs](../../test/factory-network.mjs) |
+| M6 | fabrication, growth and dressing | [test/factory-progression.mjs](../../test/factory-progression.mjs) |
+
+Some tests were later revised under Home Rework M0 and briefly carried both labels
+(e.g. “M0/M4 acceptance”, “M5 acceptance (M0 revision…)”). Current comments and test
+headers use feature names; a few historical capture filenames and old commits still use
+the old prefixes. They are not Home Rework milestones — map them through this table, and
+use [roadmap.md](roadmap.md) for current milestone definitions.

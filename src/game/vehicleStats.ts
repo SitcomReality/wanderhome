@@ -5,7 +5,7 @@ import { buildTopology, type NetworkTopology } from './sim/vehicle/network';
 export interface Note { text: string; good: boolean }
 export interface CellEff {
   idx: number; def: ModuleDef; gx: number; gy: number; edge: boolean;
-  /** Every grid cell this anchor's footprint covers (M3). */
+  /** Every grid cell this anchor's footprint covers (physical-vehicle workstream). */
   cells: number[];
   mul: number; range: number; rate: number; burn: number; power: number; notes: Note[];
 }
@@ -13,7 +13,7 @@ export interface Stats {
   powerMax: number; weight: number; cargoCap: number; maxHp: number; regen: number; comfort: number;
   spikes: number; magnet: number; shield: number; scare: number; solarMul: number; dps: number; light: number; preserve: boolean;
   cells: Map<number, CellEff>; upkeep: Partial<Record<Res, number>>; cellCount: number;
-  /** M5 derived port network topology (pure; also built for Workshop previews). */
+  /** Derived machine-network topology (pure; also built for Workshop previews). */
   network: NetworkTopology;
 }
 
@@ -34,8 +34,8 @@ export function computeStats(grid: (string | null)[], gw: number, gh: number, lo
   for (const a of layout.anchors) {
     const d = a.def;
     const idx = a.idx, gx = a.x, gy = a.y;
-    // M5: the familiar neighbour tags are read as spatial fields with distance decay.
-    // Adjacent anchors still weigh exactly 1 (the M3 baseline); anchors further away
+    // The familiar neighbour tags are read as spatial fields with distance decay.
+    // Adjacent anchors still weigh exactly 1 (the physical-vehicle baseline); anchors further away
     // contribute 1 / (1 + 0.75*(gridDistance-1)), so a distant boiler or noisy saw is felt
     // a little rather than only when touching.
     const field = { hot: 0, cold: 0, noisy: 0, cozy: 0, plant: 0 };
@@ -89,7 +89,7 @@ export function computeStats(grid: (string | null)[], gw: number, gh: number, lo
 
     cells.set(idx, e);
     s.weight += d.weight < 0 ? d.weight * e.mul : d.weight;
-    // M5: negative legacy power values are active consumer draws handled by the network
+    // Negative legacy power values are active consumer draws handled by the network
     // summary; the displayed nominal supply is the sum of producers only.
     if (d.power && d.power > 0) s.powerMax += d.power * e.power;
     if (d.cargo) s.cargoCap += d.cargo;

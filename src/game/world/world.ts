@@ -25,7 +25,7 @@ export interface ResNode {
 /** Settlements come in four sizes, from a couple of cottages to a walled city. */
 export type SettlementTier = 'hamlet' | 'village' | 'town' | 'city';
 /** Footprint radii, shared by layout, town art and the vegetation clearing around a settlement. */
-// M0: ~20% larger than the 54/82/124/182 baseline to fit 20–28 px cottages and yards.
+// Home Rework M0: ~20% larger than the 54/82/124/182 baseline to fit 20–28 px cottages and yards.
 export const TOWN_RADIUS: Record<SettlementTier, number> = { hamlet: 65, village: 98, town: 149, city: 218 };
 export interface Town {
   key: string; name: string; x: number; y: number; tx: number; ty: number; biome: string; mod: number; seedv: number;
@@ -348,7 +348,7 @@ export class World {
         const m = this.motifFor(bd, wx, wy, s);
         if (!m) continue;
         const [mr, mg, mb] = hexRgb(m.color);
-        // M0: ground motifs are ~0.25–0.5H = 2–4 px, not 1 px noise. Map the authored
+        // Home Rework M0: ground motifs are ~0.25–0.5H = 2–4 px, not 1 px noise. Map the authored
         // size 1..3 onto 2..4 px and paint small clusters that stay inside the chunk.
         const sz = Math.min(4, Math.max(2, Math.round(m.size) + 1));
         const writeAt = (dx: number, dy: number) => {
@@ -468,7 +468,7 @@ export class World {
     if (!b) return null;
     // Keep the settlement footprint clear: no tree growing through the town hall.
     const wx = (tx + 0.5) * TILE, wy = (ty + 0.5) * TILE;
-    // M0: also keep the spawn clearing free of nodes so a 6×4–14×10 home does not
+    // Home Rework M0: also keep the spawn clearing free of nodes so a 6×4–14×10 home does not
     // start with a tree through its floor (14×10 half-diagonal is ~78 px).
     if (Math.hypot(wx - (this.spawnTX + 0.5) * TILE, wy - (this.spawnTY + 0.5) * TILE) < 86) return null;
     if (this.homeTown && Math.hypot(wx - this.homeTown.x, wy - this.homeTown.y) < TOWN_RADIUS[this.homeTown.tier] + 46) return null;

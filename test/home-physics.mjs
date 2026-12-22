@@ -1,5 +1,6 @@
-// M0 physical-vehicle scenario: 2×2/2×1 footprints, rotation, occupancy, hull-edge
-// doors/windows, interior wall blocking + reachability, last-door guard, relocation, the
+// Physical-vehicle scenario (pre-rework physical-vehicle workstream, revised in Home Rework M0):
+// 2×2/2×1 footprints, rotation, occupancy, hull-edge doors/windows, interior wall blocking
+// + reachability, last-door guard, relocation, the
 // cutaway/closed caravan prototype, and a v16 save round-trip.
 const SEED = 'mossy-teapot-42';
 const S = 14;

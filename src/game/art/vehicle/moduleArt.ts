@@ -20,7 +20,7 @@ const CELL_W = 9, CELL_H = 9, CELL_AX = 4.5, CELL_AY = 4.5;
 interface StaticBody {
   /** Draws the static body in local cell space centred on (0, 0). */
   draw: (ctx: C) => void;
-  /** Cache a silhouette mask (M2 cast shadows): tall physical parts only, never flat ones. */
+  /** Cache a silhouette mask (shadow pass): tall physical parts only, never flat ones. */
   mask: boolean;
   /** Small animated layer stamped over the cached body each frame (e.g. hearth fire, flowing sparks). */
   over?: (ctx: C, t: number) => void;
@@ -308,7 +308,7 @@ export function drawMultiPart(ctx: C, id: string, wCells: number, hCells: number
   const fn = MULTI_ART[id];
   if (fn) { fn(ctx, wCells * CELL, hCells * CELL, def, t, s); return; }
   // Generic fallback: a plinth sized to the footprint, with the part's 9×9 art scaled
-  // to the shorter side, centred. M1 replaces the important machines with dedicated art.
+  // to the shorter side, centred. Home Rework M1 replaced the important machines with dedicated art.
   const w = wCells * CELL, h = hCells * CELL;
   plinth(ctx, w, h, tint(def.color, s, 0.06));
   const art = PART_ART[def.art ?? id];

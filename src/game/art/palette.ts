@@ -1,14 +1,14 @@
 // Visual constants and the visual-only sky model (rendering-spec §2.2, §3.1, §3.2).
 //
-// M0 scope: this module defines shared tokens — scale calibration, material families and
-// the time-of-day palette keys — plus the pure `skyState()` seam. Nothing renders from it
-// yet; M1 lighting and M2 shadows consume it. Gameplay `Game.daylight()` / `dayPhase()`
-// are deliberately untouched (PLAN decision: two clocks, one time).
+// Home Rework M0 scope: this module defines shared tokens — scale calibration, material
+// families and the time-of-day palette keys — plus the pure `skyState()` seam. The lighting
+// and shadow passes consume it. Gameplay `Game.daylight()` / `dayPhase()` are deliberately
+// untouched (PLAN decision: two clocks, one time).
 import { CELL, DAY } from '../core/constants';
 
 // ---------------------------------------------------------------- scale calibration
 /**
- * M0 scale contract (docs/home-rework/scale.md, D1/D2). Everything human/settlement/tree/
+ * Home Rework M0 scale contract (docs/home-rework/scale.md, D1/D2). Everything human/settlement/tree/
  * building is derived from H = 8 world px. Do not bury a new one-off scale ratio in a draw
  * function: consume these fields or a documented local ratio.
  */
@@ -77,7 +77,7 @@ interface SkyKey {
 }
 
 /** Key frames of the visual day. Times follow the existing clock: sunrise ~06:00, sunset ~18:00.
- *  M1 night balance: deep night sits at #2c3d64 (was #25355a) so the home keeps its shape
+ *  Home Rework M1 night balance: deep night sits at #2c3d64 (was #25355a) so the home keeps its shape
  *  under the warm pool/cabin fill instead of being crushed to a silhouette; the mood
  *  ordering (night < golden < noon) is unchanged. */
 const SKY_KEYS: SkyKey[] = [

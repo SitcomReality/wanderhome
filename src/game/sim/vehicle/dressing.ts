@@ -1,4 +1,4 @@
-// M2 dressing layer: stat-free props at free tile-local positions. A placement stores the
+// Home Rework M2 dressing layer: stat-free props at free tile-local positions. A placement stores the
 // owning `cell` plus `x`/`y` — the offset from the cell centre in CELL units, clamped to
 // ±0.40 so the art stays inside its tile (0 = centred; the old quarter-cell slots sit at
 // x,y ∈ {−0.25,+0.25}). Placements live on their own saved layer, independent of the

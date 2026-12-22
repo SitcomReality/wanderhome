@@ -28,10 +28,10 @@ export interface Beam { x1: number; y1: number; x2: number; y2: number; life: nu
 export interface Bolt { pts: number[]; life: number }
 export interface Cloud { x: number; y: number; parts: { dx: number; dy: number; r: number }[]; speed: number; canvas?: HTMLCanvasElement }
 export interface LogMsg { id: number; t: number; msg: string; color: string }
-export interface WeaponState { idx: number; def: ModuleDef; cd: number; angle: number; recoil: number; range: number; rate: number; dry: boolean; /** M5: has a target this tick (active power draw). */ active: boolean }
-export interface HarvState { idx: number; def: ModuleDef; cd: number; range: number; /** M5: has work this tick (active power draw). */ active: boolean }
+export interface WeaponState { idx: number; def: ModuleDef; cd: number; angle: number; recoil: number; range: number; rate: number; dry: boolean; /** Machine network: has a target this tick (active power draw). */ active: boolean }
+export interface HarvState { idx: number; def: ModuleDef; cd: number; range: number; /** Machine network: has work this tick (active power draw). */ active: boolean }
 
-/** A stat-free dressing prop (M2 free placement). `x`/`y` are the tile-local offset from
+/** A stat-free dressing prop (Home Rework M2 free placement). `x`/`y` are the tile-local offset from
  *  the cell centre in CELL units, clamped to about ±0.40 so the art stays inside its tile
  *  (0 = centred; the old quarter-cell slots sit at x,y ∈ {−0.25, +0.25}). */
 export interface DressingPlacement { id: string; cell: number; x: number; y: number }
@@ -80,7 +80,7 @@ export interface PanelPrefs {
 
 export interface Rumor { id: number; text: string; partId: string; where: string; t: number }
 
-/** The one build project (M3): ordered ghost additions the crew builds once armed.
+/** The one build project (Home Rework M3): ordered ghost additions the crew builds once armed.
  *  Costs are always derived from content, never stored. */
 export type ProjectItemKind = 'module' | 'frame' | 'loco' | 'expand' | 'alcove';
 /**

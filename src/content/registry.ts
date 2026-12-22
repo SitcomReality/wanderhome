@@ -146,7 +146,7 @@ export function validate() {
   const ROOF_DETAILS = ['chimney', 'mast', 'balloon', 'flag', 'vent'];
   const OVERHANGS = ['front', 'rear', 'left', 'right'];
   const WALL_MATERIALS = ['timber', 'weave', 'rivets', 'glass', 'bone', 'leaf', 'iron'];
-  // M5 machine networks
+  // Machine networks
   const MEDIA = ['power', 'heat', 'fuel'];
   const PORT_DIRS = ['in', 'out', 'bidir'];
   const PORT_SIDES = ['n', 'e', 's', 'w'];
@@ -174,7 +174,7 @@ export function validate() {
   };
   for (const m of MODULES) {
     cost(m.cost, `part ${m.id}`);
-    // M6 home-crafting recipes (optional): their resource references must resolve too.
+    // Home-crafting recipes (optional): their resource references must resolve too.
     if (m.recipe) cost(m.recipe, `part ${m.id} recipe`);
     if (m.fallbackRecipe) cost(m.fallbackRecipe, `part ${m.id} fallbackRecipe`);
     const zeroCost = !m.cost || Object.keys(m.cost).length === 0;
@@ -186,7 +186,7 @@ export function validate() {
     for (const r in m.process?.output ?? {}) res(r, `part ${m.id} output`);
     if (m.art && !MOD[m.art]) warn(`part ${m.id}: art "${m.art}" is not a part id`);
     if (m.shop) whereOk(m.shop.where, `part ${m.id} shop`);
-    // M3 annotations
+    // Physical annotations
     if (m.walkable && !WALK_MODES.includes(m.walkable)) warn(`part ${m.id}: unknown walkable "${m.walkable}"`);
     if (m.height !== undefined && (!Number.isInteger(m.height) || m.height < 1)) warn(`part ${m.id}: height must be a positive integer (got ${m.height})`);
     const f = checkFootprint(m, `part ${m.id}`);
@@ -202,7 +202,7 @@ export function validate() {
       if (m.shell.overhang && !OVERHANGS.includes(m.shell.overhang)) warn(`part ${m.id}: unknown overhang "${m.shell.overhang}"`);
       if (m.shell.wall && !WALL_MATERIALS.includes(m.shell.wall)) warn(`part ${m.id}: unknown wall material "${m.shell.wall}"`);
     }
-    // M5 machine-network annotations (warn only, never throw)
+    // Machine-network annotations (warn only, never throw)
     const nonNeg = (v: number | undefined, what: string) => {
       if (v === undefined) return;
       if (!Number.isFinite(v) || v < 0) warn(`part ${m.id}: ${what} must be a finite number >= 0 (got ${v})`);

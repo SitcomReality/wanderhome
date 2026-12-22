@@ -1,4 +1,4 @@
-// M5 machine-network topology: parts expose ports on their footprint sides; compatible
+// Machine-network topology: parts expose ports on their footprint sides; compatible
 // facing ports across a cell boundary auto-couple into a per-medium graph. This module is
 // pure over the derived layout so previews can build the same topology with no side effects.
 import { CELL } from '../../../core/constants';
@@ -78,7 +78,7 @@ function portPoint(layout: Layout, cell: number, side: PortSide): { x: number; y
 /**
  * Active cells/sides a content port covers after the part's rotation.
  *
- * M0: omitting `cell` is ONE logical port on that side of the footprint, not one per
+ * Home Rework M0: omitting `cell` is ONE logical port on that side of the footprint, not one per
  * footprint cell. With a 2×2 machine that keeps a side's connection deterministic and
  * prevents ports multiplying as footprints grow. Explicit `cell` coordinates add more.
  */

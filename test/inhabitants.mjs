@@ -1,4 +1,5 @@
-// M0/M4 acceptance: the driver and the cat are physical agents on a 6×4+ tile home.
+// Physical-agents scenario (pre-rework residents workstream, revised in Home Rework M0):
+// the driver and the cat are physical agents on a 6×4+ tile home.
 // Covers: direct-control collision/sliding, walking around a solid 2×2 footprint to the
 // helm, hull-edge door-only exit/enter, cat walking + jumping onto a perch without
 // teleporting, cat `!` reaction when its perch is removed, state-derived narrative, and
@@ -276,5 +277,5 @@ export default async function ({ page, assert, screenshot, log }) {
   })()`);
   await page.pause(500);
   await screenshot('inhabitants-cutaway.png');
-  log('M4 inhabitants scenario complete');
+  log('Physical-agents (inhabitants) scenario complete');
 }

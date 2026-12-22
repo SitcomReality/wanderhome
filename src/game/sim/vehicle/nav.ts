@@ -1,4 +1,4 @@
-// Fine navigation for the driver agent (M4): a NAV_SUB×NAV_SUB sub-grid over the active
+// Fine navigation for the driver agent: a NAV_SUB×NAV_SUB sub-grid over the active
 // deck, cached A* over it, and circle-based collision resolution. The driver is a disc of
 // DRIVER_RADIUS vehicle-local units that must stay inside the deck rectangle, clear of
 // solid coarse cells and of driver-blocking edge walls. Pure functions over

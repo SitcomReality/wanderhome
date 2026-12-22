@@ -1,14 +1,14 @@
 // Lighting for the world and cutaway (rendering-spec §3.3, §3.4, §8).
 //
-// Ambient is a uniform palette colour, so M1 applies it with one flat `multiply` fill.
+// Ambient is a uniform palette colour, so the lighting pass applies it with one flat `multiply` fill.
 // The same bounded light list then adds cached tinted glow pools with `lighter` and
 // draws emissive cores after the darkening. The combined textured-lightmap multiply
 // measured over the DPR 2 frame budget in the harness Firefox, while this two-step
 // path keeps the one visual clock and one light model inside it. Glow sprites are
 // cached per colour and bounded; no per-light gradients or canvases are created.
 //
-// M0 allocated the lightmap/beam layers; M1 keeps them resized for M2's beam and
-// occluder work. Gameplay `daylight()` / `dayPhase()` are untouched — the visual-only
+// The lightmap/beam layers are allocated once and resized for the headlight and
+// occluder passes. Gameplay `daylight()` / `dayPhase()` are untouched — the visual-only
 // `skyState()` drives the ambient, lamp strength and emissive cores.
 import { TAU } from '../core/constants';
 import type { Game } from '../engine';
@@ -149,7 +149,7 @@ export function collectLights(g: Game, sky: SkyState, x0: number, y0: number, x1
 
   // 1. Soft headlight spill ahead of the front bumper, plus the two lens markers.
   //    Full cone beams/occlusion are a separate beam pass; parked gets only a dim spill.
-  //    M1: the spill shrank with the calmed beams (26 r moving / 14 parked).
+  //    The spill shrank with the calmed beams (26 r moving / 14 parked).
   if (lamp > 0.05) {
     const front = g.toWorld(g.hw + 22, 0);
     add(front.x, front.y, moving ? 26 : 14, cabin, lamp * (moving ? 0.5 * Math.min(1, g.speedNow / 4) : 0.15), 'headlight');
@@ -158,7 +158,7 @@ export function collectLights(g: Game, sky: SkyState, x0: number, y0: number, x1
     }
   }
 
-  // 2. Cabin / warm home halo. M1 widens this pool so the parked home lights its own
+  // 2. Cabin / warm home halo. The night balance widens this pool so the parked home lights its own
   //    ground and reads as the safest object in the dark. The warm door/window ground
   //    fans live in worldRender's drawVehicleWindowCores (drawn after the multiply), so
   //    no extra pools are needed and the 15-light night budget stays as before.
@@ -244,7 +244,7 @@ export function collectLights(g: Game, sky: SkyState, x0: number, y0: number, x1
 // ~6.2 ms for the same 15-light set. The ambient palette is uniform, so a flat multiply
 // is exact for it, while the same bounded light list still drives the additive pools.
 // This keeps one visual clock and one light model without a full-screen textured blend.
-// M2 can still use the lightmap layer for beam masks and any future spatial ambient.
+// The lightmap layer can still be used for beam masks and any future spatial ambient.
 
 /** Multiplicative ambient palette fill. Uniform by construction; skipped when near-white. */
 export function applyAmbientMultiply(ctx: CanvasRenderingContext2D, sky: SkyState, W: number, H: number): void {

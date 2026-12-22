@@ -1,4 +1,4 @@
-// The owned cat as a real agent on the deck (M4). Persistent identity lives in meta.cat;
+// The owned cat as a real agent on the deck. Persistent identity lives in meta.cat;
 // everything here is transient. The cat walks the coarse deck graph (respecting cat-blocking
 // edges), makes visible jump arcs onto/off scored perches, and loafs/grooms/sleeps/pounces
 // between trips. It never teleports after its initial placement; layout changes make it hop

@@ -1,4 +1,4 @@
-// M3 Run diagnostic (D8): materialize the current design's ghost additions on a silent
+// Home Rework M3 Run diagnostic (D8): materialize the current design's ghost additions on a silent
 // clone and evaluate it with the real network solver. Run never mutates the real game,
 // never logs, plays sound, spends resources, or writes save/networkSeen state — it
 // reports the first thing worth fixing and is discarded when the panel closes.

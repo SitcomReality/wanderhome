@@ -1,4 +1,4 @@
-// Edge layer placement (M3/M0): boundary items on interior cell boundaries and on the
+// Edge layer placement (physical-vehicle workstream; revised in Home Rework M0): boundary items on interior cell boundaries and on the
 // hull rim. An EdgePlacement is canonical: `cell` is the interior cell that owns the
 // boundary and `side` is the outward direction from that cell — interior boundaries use
 // the west cell + 'e' or north cell + 's'; hull boundaries sit on the rim ('e' at

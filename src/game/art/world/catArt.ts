@@ -4,7 +4,7 @@ import { C, TAU, drawShadow } from '../primitives';
 import { SCALE } from '../palette';
 
 export function drawCat(ctx: C, c: TownCat, t: number) {
-  // M0: the cat is ~0.5H (4 world px). The local cat art is ~9 px tall at its tallest,
+  // Home Rework M0: the cat is ~0.5H (4 world px). The local cat art is ~9 px tall at its tallest,
   // so draw the whole pose at a uniform scale around the feet.
   ctx.save();
   ctx.translate(c.x, c.y);

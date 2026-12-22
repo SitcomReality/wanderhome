@@ -4,11 +4,15 @@ The browser scenarios under `test/`. They run against a built `dist/` through th
 see [testing.md](testing.md) for the verification workflow. This page is a catalog for
 choosing a test and seeing what it protects — the scenario source is authoritative.
 
-**Naming note.** Old scenario labels such as “pre-rework M1 lighting”, “M2 shadows”,
-“M3 physical vehicle”, “M4 residents”, “M5 networks” and “M6 crafting/dressing” are
-workstream names from before the home rework. They are **not** the home-rework milestones.
-The rework milestones are `m0-grid`, `m0-scale`, `m1-visual`, `m2-hand`, `m3-project` and
-`m3-review`.
+**Naming note.** Home Rework milestones are `M0–M7` (see
+[roadmap](home-rework/roadmap.md)); the scenarios for the built slice are `m0-grid`,
+`m0-scale`, `m1-visual`, `m2-hand`, `m3-project` and `m3-review`. An earlier 2026-12-20
+workstream sequence used `M0–M6` for visual baselines, lighting, shadows, the physical
+vehicle, residents, machine networks and fabrication/dressing. Those labels are retired
+from current prose; scenario headers now use feature names, and
+[history.md](home-rework/history.md#retired-pre-rework-workstream-labels-2026-12-20) maps
+the old labels. Some historical capture names (`m0-*`, `m1-dawn`, `m2-sunset-*`) and old
+commits keep the old prefixes — don't read them as Home Rework milestones.
 
 Run one scenario with:
 

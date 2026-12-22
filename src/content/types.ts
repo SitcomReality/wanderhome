@@ -124,14 +124,14 @@ export const shop = (where: Where, tier: 1 | 2 | 3, price: number): Shop => ({ w
 /** Where a part is meant to live on the house: open floor, the hull edge, or a small domestic spot. */
 export type SiteKind = 'floor' | 'exterior' | 'domestic';
 
-// ---------------------------------------------------------------- M5 machine-network annotations
+// ---------------------------------------------------------------- machine-network annotations
 /** What flows through a machine port: engine power, waste heat, or liquid fuel. */
 export type NetworkMedia = 'power' | 'heat' | 'fuel';
 export type PortDir = 'in' | 'out' | 'bidir';
 export type PortSide = 'n' | 'e' | 's' | 'w';
 /**
  * A machine port on a footprint edge. `cell` is footprint-local (unrotated). Omitting
- * `cell` means one logical port on that side of the footprint (M0: n/w -> (0,0),
+ * `cell` means one logical port on that side of the footprint (Home Rework M0: n/w -> (0,0),
  * e -> (w-1,0), s -> (0,h-1)); use explicit cells when a larger machine needs more than
  * one port per side. Ports never multiply per footprint cell by accident.
  */
@@ -155,7 +155,7 @@ export interface ModuleDef {
   harvest?: { range: number; rate: number; power: number; bonus?: ResId[]; bonusMul?: number; magnet?: number; find?: { res: ResId; chance: number }[] };
   weapon?: { kind: WeaponKind; range: number; rate: number; dmg: number; ammo?: { res: ResId; per: number }; splash?: number; effect?: WeaponEffect; color?: string };
   process?: { input: Partial<Record<ResId, number>>; output: Partial<Record<ResId, number>>; every: number; heatLoving?: boolean };
-  // ---- M3 physical annotations (all optional; defaults preserve existing content) ----
+  // ---- physical annotations (all optional; defaults preserve existing content) ----
   /** Physical footprint in tiles. Every base-content part must set this explicitly; there is no silent 1×1 default (the registry warns). Rotation quarter-turns 1/3 swap w/h. */
   footprint?: Footprint;
   /** Height in cells above the deck (shadows, occlusion, cat perches). Default low (1). */
@@ -170,7 +170,7 @@ export interface ModuleDef {
   stations?: StationDef[];
   /** Visual hints only (roof details, overhang direction, wall material). */
   shell?: ShellHints;
-  // ---- M5 machine-network annotations (all optional; defaults preserve existing content) ----
+  // ---- machine-network annotations (all optional; defaults preserve existing content) ----
   /** Machine ports on the footprint edges (see PortDef). */
   ports?: PortDef[];
   buffers?: Partial<Record<'fuel' | 'heat', BufferDef>>;
@@ -188,7 +188,7 @@ export interface ModuleDef {
   powerTier?: PowerTier;
 }
 
-// ---------------------------------------------------------------- M3 physical annotations (vehicle deck)
+// ---------------------------------------------------------------- physical annotations (vehicle deck)
 /** Driver walk modes for a part's footprint: 'pass' (default) = drivable, 'slow' = drivable but slowed, 'block' = solid for the driver. */
 export type WalkMode = 'pass' | 'slow' | 'block';
 
@@ -229,7 +229,7 @@ export interface ShellHints {
  * These are separate content entries (not ModuleDefs): they live on a cell boundary, do
  * not consume a cell's interior, and carry their own blocking semantics. Doors and
  * windows are exterior `hull` openings; walls/partitions/doorways/railings are `interior`
- * boundaries (M0 keeps railings interior; hull mounts arrive with the shaped hull).
+ * boundaries (Home Rework M0 keeps railings interior; hull mounts arrive with the shaped hull).
  */
 export type EdgeKind = 'wall' | 'partition' | 'doorway' | 'railing' | 'door' | 'window';
 /** Direction of a boundary from the cell that owns it (interior canonical: e/s; hull: all four). */

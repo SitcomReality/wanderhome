@@ -1,6 +1,6 @@
-// M6 acceptance: fabrication, expansion as a project, the dressing layer and save v16.
-// (M0 revision: stride 14 grids, 6×4 starter growing through explicit footprints, growth
-// costs rebased to the 24-tile starter, hull-edge doors/windows; M2: free tile-local
+// Fabrication/dressing acceptance: fabrication, expansion as a project, the dressing layer and save v16.
+// (Home Rework M0 revision: stride 14 grids, 6×4 starter growing through explicit footprints, growth
+// costs rebased to the 24-tile starter, hull-edge doors/windows; Home Rework M2: free tile-local
 // dressing positions.)
 // Covers crafting from recipes/fallbacks without learning the blueprint, refined-material
 // growth costs and staging, the stat-free free-position dressing layer, a Workshop UI check,
@@ -228,7 +228,7 @@ export default async function ({ page, assert, screenshot, log }) {
   await page.press('KeyG');
   await page.waitFor("!!document.querySelector('[data-workshop-root]')");
   await page.pause(400);
-  // Make for locker is a detail action now (M3): open the crate's details first.
+  // Make for locker is a detail action now (Home Rework M3): open the crate's details first.
   await page.evaluate(`(() => {
     const card = document.querySelector('[data-part="crate"]');
     if (!card) return;

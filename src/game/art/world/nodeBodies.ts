@@ -1,5 +1,5 @@
 // Shared node art: the static body draw functions plus the cached-body request
-// (key + dimensions + variant) used both by nodeArt's body pass and by the M2
+// (key + dimensions + variant) used both by nodeArt's body pass and by the
 // shadow pass so a caster's silhouette mask comes from exactly the same cached
 // sprite entry as its body — never a regenerated, differently-shaped mask.
 // Rendering-spec §2.3: silhouette masks are derived from cached alpha.
@@ -15,7 +15,7 @@ const circle = (ctx: C, x: number, y: number, r: number, color: string) => { ctx
 // places the logical origin (ax, ay) at the object's base. Stamping at world
 // (x, y) puts the base at (x, y).
 
-// M0 scale: normal trees are 3–5H (24–40 px at s=1), hero trees 5–7.5H (40–60 px).
+// Home Rework M0 scale: normal trees are 3–5H (24–40 px at s=1), hero trees 5–7.5H (40–60 px).
 // s comes from node spawn (0.75–1.25), so the base art is ~30–32 px (normal) and ~50 px (hero).
 export function drawTreeNode(ctx: C, x: number, y: number, s: number, c: string[], seedv: number) {
   ctx.fillStyle = c[0]; ctx.fillRect(x - 1.2 * s, y - 12 * s, 2.4 * s, 12 * s + 1);

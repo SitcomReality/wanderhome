@@ -1,4 +1,4 @@
-// Layout derivation (M3-B): footprints, rotation, covered cells, occupancy,
+// Layout derivation (physical-vehicle layout): footprints, rotation, covered cells, occupancy,
 // overlap detection, coarse walkability/blocked edges and reachability. Pure
 // functions over (grid, gridRot, gridW, gridH, edgeLayer) — the Game caches the
 // result and invalidates it on layout changes.

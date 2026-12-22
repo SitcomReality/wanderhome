@@ -1,6 +1,6 @@
 // Draws the house in vehicle-local space. Shared by the world view and the Workshop workbench.
 //
-// M3 physical vehicle rendering:
+// Physical-vehicle rendering:
 //   - continuous deck (frameArt.drawFrame, drawn once per frame, no per-cell canvases)
 //   - footprint/rotation-aware parts (respect def.footprint + g.gridRot; rotate art about footprint centre)
 //   - internal Y-sort: deck, then parts/driver/cat/edges sorted by world base Y, then closed roof/shell
@@ -194,7 +194,7 @@ export function drawVehicleLocal(g: Game, ctx: C, t: number, opts: { garage?: bo
   }
 
   ctx.save();
-  // M6 light chassis personality: a small lean into turns and a frame-specific suspension
+  // Light chassis personality: a small lean into turns and a frame-specific suspension
   // wobble at speed. Purely visual; it never feeds back into handling.
   if (!garage && g.loco !== 'hover') {
     const flex = g.frame === 'f_timber' ? 1 : g.frame === 'f_glass' ? 0.55 : 0.8;
@@ -263,7 +263,7 @@ export function drawVehicleLocal(g: Game, ctx: C, t: number, opts: { garage?: bo
         }
         if (tall) contactShade(ctx, cs);
         ctx.restore();
-        // M5 status lamp: a small coloured dot above the part (hidden under a closed roof,
+        // Machine-network status lamp: a small coloured dot above the part (hidden under a closed roof,
         // just like the machinery itself). Green = running, amber = throttled, red = starved.
         const net = g.network.parts[a.idx];
         if (net) {
@@ -353,7 +353,7 @@ export function drawVehicleLocal(g: Game, ctx: C, t: number, opts: { garage?: bo
   if (openCached) drawShellLamps(ctx, g, t);
   else drawShellRoof(ctx, g, t, roof);
 
-  // M5 completion flourish: lamps wake in sequence along the deck (additive, ephemeral).
+  // Machine-network completion flourish: lamps wake in sequence along the deck (additive, ephemeral).
   if (g.flourishT > 0 && g.flourishCells.length) {
     const elapsed = 2.6 - g.flourishT;
     ctx.save();
@@ -375,7 +375,7 @@ export function drawVehicleLocal(g: Game, ctx: C, t: number, opts: { garage?: bo
   // Hull cosmetics (paint, trinket, flag) — exterior, always on top.
   drawHouseExtras(ctx, g, t);
 
-  // M6 expansion staging: bolts, plating strips and a highlighted new bay (short, cosmetic).
+  // Expansion staging: bolts, plating strips and a highlighted new bay (short, cosmetic).
   if (g.expandFxT > 0) {
     const a = Math.min(1, g.expandFxT / 0.45);
     ctx.save();

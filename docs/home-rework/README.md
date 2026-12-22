@@ -9,6 +9,11 @@ Workshop or interface behavior. Current behavior is in
 active plan and gate are in [roadmap.md](roadmap.md); implementation constraints are in
 [engineering.md](engineering.md); what already landed is in [history.md](history.md).
 
+**IDs:** `G0` is a human gate; `M0–M7` are milestones; `D1–D16` are decisions. A retired
+2026-12-20 workstream sequence used `M0–M6` for visual baselines, lighting, shadows, the
+physical vehicle, residents, networks and crafting; those labels are historical and are
+mapped in [history.md](history.md#retired-pre-rework-workstream-labels-2026-12-20).
+
 ## What this is
 
 The vehicle systems exist; the missing piece is a coherent home:
@@ -104,6 +109,11 @@ update its row and link the evidence. Do not mark a milestone done because code 
   lands, not only at the end.
 - **Use the real acceptance tests.** A screenshot is evidence, not a substitute for a path,
   save round-trip, offline or one-shot guard test.
+- **Direction changes are recorded, not remembered.** If a decision changes, add or
+  supersede a `D#` in [decisions.md](decisions.md), update the [roadmap](roadmap.md)
+  tracker and the affected topic docs, and move the old story to
+  [history.md](history.md). Don't leave two live plans or reuse a retired label. The full
+  protocol is in [conventions.md](../conventions.md#plans-labels-and-changes-of-direction).
 
 ## Definition of done
 

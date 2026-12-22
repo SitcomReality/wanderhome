@@ -25,7 +25,7 @@ export interface HouseLit {
   door: { x: number; y: number; w: number; h: number };
 }
 
-// ---------------------------------------------------------------- house geometry (M0)
+// ---------------------------------------------------------------- house geometry (Home Rework M0)
 // One geometry source for painting, night light rects and occluder bounds. Cottages are
 // 20–28 px wide, 12–16 px to eaves and 22–30 px to the ridge; shops/civic buildings are
 // 28–40 px wide and 32–44 px tall. Doors are 5×8 px (0.6H × 1H), windows 5×5 px (0.6H).
@@ -202,7 +202,7 @@ export function townPartList(ctx: C, town: Town, t: number, docked: boolean, pla
 }
 
 export function watchBounds(x: number, y: number): { x0: number; y0: number; x1: number; y1: number; baseY: number } {
-  // M0: watchtower is the provisional 6.5H (~52 px) tall, ~20 px wide at the gallery.
+  // Home Rework M0: watchtower is the provisional 6.5H (~52 px) tall, ~20 px wide at the gallery.
   return { x0: x - 12, y0: y - 56, x1: x + 12, y1: y + 1, baseY: y };
 }
 

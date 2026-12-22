@@ -7,6 +7,11 @@ fixed (2026-12-21 and 2026-12-22); re-review of the M0–M3 vertical slice is th
 start until they pass. M4 onward waits for a human review of the slice. What already landed
 is recorded in [history.md](history.md).
 
+**IDs:** `G0` is a human gate; `M0–M7` are milestones; `D1–D16` are decisions
+([decisions.md](decisions.md)). Pre-rework workstreams are named by feature, not by
+`M` number; the retired old labels are mapped in
+[history.md](history.md#retired-pre-rework-workstream-labels-2026-12-20).
+
 The design is in [decisions.md](decisions.md), [scale.md](scale.md),
 [workshop.md](workshop.md), and [visual-language.md](visual-language.md). The technical
 constraints are in [engineering.md](engineering.md).

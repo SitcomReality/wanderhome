@@ -6,8 +6,8 @@ generation when retired. React 19 + TypeScript + Vite, Canvas 2D, and no game as
 art is drawn in code.
 
 This file is the entry point. Keep it short; details live in [`docs/`](docs/). Read the
-smallest doc that covers the task, and update the docs when behavior, commands or invariants
-change.
+smallest doc that covers the task, and update the docs when behavior, commands, invariants or
+direction change. The repo is the durable memory; a conversation is not.
 
 ## At a glance
 
@@ -20,9 +20,17 @@ change.
 - The active **Home Rework** is M0–M3 built and M4–M7 pending; re-review of the M0–M3
   slice is the next gate. Status and plan: [roadmap](docs/home-rework/roadmap.md); what
   already landed: [history](docs/home-rework/history.md).
-- **M-numbers are overloaded.** Home-rework milestones are M0–M7 in
-  [roadmap](docs/home-rework/roadmap.md). Older prose may say “M5 networks” or “M6 crafting”
-  for pre-rework workstreams; those are not rework milestones.
+- **Labels:** `M0–M7` are Home Rework milestones ([roadmap](docs/home-rework/roadmap.md));
+  `G0` is the human scale-lineup gate; `D1–D16` are decisions
+  ([decisions.md](docs/home-rework/decisions.md)); `R` is not currently used. Pre-rework
+  workstreams (lighting, shadows, physical vehicle, residents, machine networks,
+  fabrication/dressing) are named by feature, not by M-number. Old `M0–M6` labels in commits
+  or capture filenames are historical.
+- **Directions change; the repo is the memory.** If the user changes course, record the new
+  direction in the canonical doc, update the tracker, and move the old story to history.
+  Don't leave two live plans or reuse a retired label. If current direction is unclear, stop
+  and ask; don't infer it from old commits or chat memory. Full protocol:
+  [conventions § Plans, labels and changes of direction](docs/conventions.md#plans-labels-and-changes-of-direction).
 
 ## Commands
 
@@ -43,6 +51,7 @@ node ../webgame-tools/bin/webgame-harness.mjs run --scenario test/firsts.mjs
 | Need | Document |
 | --- | --- |
 | Where a file lives, deliberate structural exceptions | [docs/file-map.md](docs/file-map.md) |
+| Labels/IDs, plans, recording a change of direction | [docs/conventions.md](docs/conventions.md#plans-labels-and-changes-of-direction) |
 | Runtime lifecycle, invariants, where to add a feature | [docs/architecture.md](docs/architecture.md) |
 | Style, simulation/UI/content patterns | [docs/conventions.md](docs/conventions.md) |
 | Commands, smoke test, manual checks | [docs/testing.md](docs/testing.md) |
@@ -87,3 +96,5 @@ node ../webgame-tools/bin/webgame-harness.mjs run --scenario test/firsts.mjs
    ids are not a cross-version contract.
 4. Update the relevant doc when you change behavior, commands or invariants — architecture,
    gameplay, testing/scenarios, saves, conventions, or the Home Rework docs.
+5. If direction changed, record it (new/superseded decision, tracker, history) instead of
+   leaving the old plan in place.

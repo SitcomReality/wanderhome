@@ -1,4 +1,4 @@
-// Small narrative lines drawn from the real driver/cat state (M4): a journal line every so
+// Small narrative lines drawn from the real driver/cat state : a journal line every so
 // often that confirms what the simulation is doing ("found the sun spot by the window",
 // "napping by the warm boiler") instead of unrelated random flavour. Purely cosmetic and
 // transient; nothing here changes gameplay or feeds needs meters.
@@ -97,7 +97,7 @@ export function narrativeLine(g: Game): string | null {
   return lines[Math.floor(Math.random() * lines.length)];
 }
 
-/** Debug-only: force one narrative line (used by the M4 scenario to prove state-derived text). */
+/** Debug-only: force one narrative line (used by the physical-agents scenario to prove state-derived text). */
 export function forceNarrative(g: Game): string | null {
   const line = narrativeLine(g);
   if (line) g.addLog(line, COLOUR);

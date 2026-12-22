@@ -69,7 +69,7 @@ export function updateHarvest(g: Game, dt: number) {
       const score = d + pref + bias;
       if (score < bs) { bs = score; best = n; }
     }
-    // Active state drives the M5 power demand; keep it current even when starved.
+    // Active state drives the machine-network power demand; keep it current even when starved.
     h.active = !!best;
     if (!best) { h.cd = Math.min(h.cd, 0.25); continue; }
     const factor = partFactor(g, h.idx, 'power'); // 1 for legacy parts, standalone baseline for uncoupled ones

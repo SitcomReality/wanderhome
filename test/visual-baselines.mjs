@@ -1,4 +1,4 @@
-// M0 fixed-view visual baselines + frame pacing.
+// Fixed-view visual baselines + frame pacing. The m0-* capture names are historical baseline names, not Home Rework M0.
 //
 // Deterministic by construction: fixed seed (?debug=1&seed=…), parked vehicle, clouds and
 // ambient particles off, shake 0, explicit clock time, fixed camera/zoom, UI hidden. The

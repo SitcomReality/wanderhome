@@ -1,6 +1,6 @@
 // Dual-beam headlights: corner emitters, soft cones, and occluder shadow wedges.
 //
-// M1 night balance: the beams are two gentle lamps, not searchlights — shorter reach
+// Night balance: the beams are two gentle lamps, not searchlights — shorter reach
 // (150 → 126 world px), a slightly tighter cone (0.38 → 0.33 rad half-angle), a softer
 // radial falloff and a lower additive strength. The warm home fill in lighting.ts and
 // the lit window/door cores carry the parked scene instead.
@@ -8,8 +8,8 @@
 // Beams are built into the existing reusable low-res beam canvas in world space, then
 // composited additively only over their screen-space bounding box. That keeps the cost
 // proportional to the lit area instead of reintroducing the full-screen textured blend
-// M1 deliberately dropped for DPR-2 pacing. The light is additive at the M1 lighting
-// stage (after ambient/light pools, before emissive cores), so the M1 light model and
+// DPR-2 pacing deliberately drops this blend. The light is additive at the lighting
+// stage (after ambient/light pools, before emissive cores), so the light model and
 // all shadows/window/emissive behavior stay intact.
 //
 // Emitters are the two front-corner marker lights of the vehicle; full beams run while
@@ -23,7 +23,7 @@ import { NODE } from '../../content/index';
 import { houseMeasure } from '../art/world/townArt';
 
 const TAU = Math.PI * 2;
-const HALF_ANGLE = 0.33; // ~19 degrees half-angle (was 0.38 at M0; calmer, less searchlight)
+const HALF_ANGLE = 0.33; // ~19 degrees half-angle (was 0.38 before the night balance; calmer, less searchlight)
 const REACH = 126; // world px (was 150); the visual-shadows tree strip spans dx 20..155,
                    // so trees out to ~126 still catch the beam and read through the cuts
 const DPR2_REACH = 0.75; // fallback: slightly shorter reach when backing DPR is 2 (~94 px)
@@ -47,7 +47,7 @@ export function headlightDebugState(): { forced: boolean; moving: boolean } {
 }
 
 /** Front-corner emitter positions in world space (also used by the lens/spill lights).
- *  M1: aligned with the new front bumper lamps in shellArt.drawExteriorTrim. */
+ *  Aligned with the front bumper lamps in shellArt.drawExteriorTrim. */
 export function headlightEmitters(g: Game): { x: number; y: number }[] {
   return [-1, 1].map((side) => g.toWorld(g.hw + 4.5, side * (g.hh - 4.8)));
 }
@@ -77,7 +77,7 @@ function coneTexture(): HTMLCanvasElement | null {
       if (radial >= 1) continue;
       const core = 1 - ang;
       const angular = core * core * (3 - 2 * core);
-      // M1: steeper radial falloff and a dimmer peak kill the hot apex core so the cone
+      // Steeper radial falloff and a dimmer peak kill the hot apex core so the cone
       // reads as a lamp pool that fades out, not a bright wedge.
       const alpha = Math.pow(1 - radial, 1.65) * angular * 0.82;
       const i = (y * TEX_W + x) * 4;

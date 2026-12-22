@@ -153,7 +153,7 @@ function fillRemainingHouses(
 function planHamlet(g: Game, t: Town, center: SettlementPoint, radius: number, plaza: number, r: (n: number) => number): SettlementPlan {
   const { well, workshop, green, watch, gate, field, wild } = settlementAnchors(g, t, center, radius, r);
   const hamletTarget = t.key === 'home' ? t.pop : 2 + Math.floor(r(10) * 3);
-  // M0: cottages are 20–28 px wide, so a hamlet clearing needs room for 2–6 of them.
+  // Home Rework M0: cottages are 20–28 px wide, so a hamlet clearing needs room for 2–6 of them.
   const houses = clusterHouses(g, well, hamletTarget, r, Math.max(plaza * 1.8, radius * 0.45), [workshop, green, watch]);
   const placed: SettlementPoint[] = [];
   for (const h of houses) placed.push({ x: h.x, y: h.y });

@@ -1,4 +1,4 @@
-// M6 dressing props: tiny stat-free decorations scattered over the deck, one per
+// Dressing props: tiny stat-free decorations scattered over the deck, one per
 // quarter-cell. Pure drawing — no state, no allocations: everything derives from
 // (id, t, color), like the rest of the vehicle art.
 // Local space: origin at the quarter-cell point the renderer translates to, y up is
