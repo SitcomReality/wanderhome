@@ -229,7 +229,7 @@ weaken them to make a screenshot easier.
 | Grid, footprints, edges, content validation | `src/content/registry.ts`, `src/content/types.ts`, `src/content/vehicle/` |
 | Layout, movement, access, workshop operations | `src/game/engine.ts`, `src/game/sim/vehicle/layout.ts`, `workshop.ts`, `dressing.ts`, `edges.ts`, `design.ts`, `nav.ts`, `src/game/sim/avatar.ts`, `cat.ts` |
 | Planning, project, Run, network input, rooms, routes | `src/game/sim/vehicle/project.ts`, `plan.ts`, `run.ts`, `workOrder.ts`, `network/`, and the new modules |
-| Workshop and HUD UI | `src/components/workshop/` (`Workshop.tsx`, `Workbench.tsx`, `types.ts`, `useDesignHistory.ts`, `Catalogue.tsx`, `Inspector.tsx`, `HomeInspector.tsx`, `ProjectCard.tsx`, `WorkOrder.tsx`), `src/components/hud/`, shared UI components |
+| Workshop and HUD UI | `src/components/workshop/` (`Workshop.tsx`, `types.ts`, `useDesignHistory.ts`, `ProjectCard.tsx`; `stage/` for `Workbench`, `designGesture`, `benchDraw`, `benchGeometry`, `benchTheme`, `networkOverlay`; `panels/` for `Catalogue`, `Inspector`, `HomeInspector`, `NetworkPanel`, `RunPanel`, `SpecSheet`, `StatRow`), `src/components/hud/`, shared UI components |
 | Save/load | `src/game/sim/persistence.ts`, `src/game/saveTransfer.ts` |
 | Tests and visual references | `test/`, `docs/home-rework/reference/` |
 

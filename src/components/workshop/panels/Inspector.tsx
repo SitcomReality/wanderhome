@@ -4,15 +4,15 @@
 // the shared PartInfo helpers; every action goes through the Workshop controller so the
 // shell keeps it undoable and reports refusals as `controller.failure`.
 import { useState } from 'react';
-import { CAT_INFO, DRESSING_DEF, EDGE, MOD, type Cost } from '../../content/index';
-import type { NetMedia, NetSeverity, NetworkPartStatus } from '../../game/sim/vehicle/network';
-import { projectItemCosts, projectLabel } from '../../game/sim/vehicle/project';
-import { PartPorts, PartTraits, dressingTeachingLine, edgeTeachingLine, teachingLine } from '../common/PartInfo';
-import { Button, Card, Chip, KeyCap } from '../common/ui-kit';
-import { CostChip } from '../common/cost';
-import { Icon, type IconName } from '../common/icons';
-import { CanvasArt, PartIcon } from '../common/ui';
-import type { WorkshopController } from './types';
+import { CAT_INFO, DRESSING_DEF, EDGE, MOD, type Cost } from '../../../content/index';
+import type { NetMedia, NetSeverity, NetworkPartStatus } from '../../../game/sim/vehicle/network';
+import { projectItemCosts, projectLabel } from '../../../game/sim/vehicle/project';
+import { PartPorts, PartTraits, dressingTeachingLine, edgeTeachingLine, teachingLine } from '../../common/PartInfo';
+import { Button, Card, Chip, KeyCap } from '../../common/ui-kit';
+import { CostChip } from '../../common/cost';
+import { Icon, type IconName } from '../../common/icons';
+import { CanvasArt, PartIcon } from '../../common/ui';
+import type { WorkshopController } from '../types';
 
 const NET_ICON: Record<NetMedia, IconName> = { power: 'power', heat: 'heat', fuel: 'fuel' };
 const NET_LABEL: Record<NetMedia, string> = { power: 'Power', heat: 'Heat', fuel: 'Fuel' };

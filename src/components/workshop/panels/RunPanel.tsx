@@ -2,10 +2,10 @@
 // diagnostic that materializes the current design's ghosts on a silent clone and solves it
 // with the real network solver. The panel is pure presentation: "Show power/heat/fuel" asks
 // the shell to turn on that overlay lens; closing discards the report (no save writes).
-import type { Game } from '../../game/engine';
-import type { RunMedium, RunReport } from '../../game/sim/vehicle/run';
-import { Card, Chip, ProgressBar } from '../common/ui-kit';
-import { Icon, type IconName } from '../common/icons';
+import type { Game } from '../../../game/engine';
+import type { RunMedium, RunReport } from '../../../game/sim/vehicle/run';
+import { Card, Chip, ProgressBar } from '../../common/ui-kit';
+import { Icon, type IconName } from '../../common/icons';
 
 const MEDIA: { id: RunMedium; icon: IconName; label: string }[] = [
   { id: 'power', icon: 'power', label: 'Power' },

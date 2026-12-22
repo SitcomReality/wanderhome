@@ -1,14 +1,14 @@
 // Live vehicle stats with a preview of the hovered change. M1: expanded "Details" view
 // only (the persistent bottom strip carries Speed / Comfort / Cargo / Power).
-import { RES_INFO, Res } from '../../content/index';
-import type { Game } from '../../game/engine';
-import { nominalSpeed } from '../../game/engine';
-import type { NetMedia } from '../../game/sim/vehicle/network';
-import { Stats } from '../../game/vehicleStats';
-import { TILE } from '../../game/world/world';
-import { Chip } from '../common/ui-kit';
-import { Icon, type IconName } from '../common/icons';
-import { ResourceIcon } from '../common/resourceIcons';
+import { RES_INFO, Res } from '../../../content/index';
+import type { Game } from '../../../game/engine';
+import { nominalSpeed } from '../../../game/engine';
+import type { NetMedia } from '../../../game/sim/vehicle/network';
+import { Stats } from '../../../game/vehicleStats';
+import { TILE } from '../../../game/world/world';
+import { Chip } from '../../common/ui-kit';
+import { Icon, type IconName } from '../../common/icons';
+import { ResourceIcon } from '../../common/resourceIcons';
 import { StatRow } from './StatRow';
 
 const NET_ICON: Record<NetMedia, IconName> = { power: 'power', heat: 'heat', fuel: 'fuel' };

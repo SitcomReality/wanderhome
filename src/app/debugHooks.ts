@@ -19,7 +19,7 @@ import { houseLitParts, houseMeasure, watchBounds } from '../game/art/world/town
 import { nodeFadeBounds } from '../game/render/worldRender';
 import { EDGE_ITEMS, FRAMES, GRID_MAX_H, GRID_MAX_W, MODULES, STARTER_GRID_H, STARTER_GRID_W, STARTER_TILES, frameSupport, partSite } from '../content/index';
 import { CELL } from '../game/core/constants';
-import { BENCH_PAD, benchScale, ghostAllowance } from '../components/workshop/util';
+import { BENCH_PAD, benchScale, ghostAllowance } from '../components/workshop/stage/benchGeometry';
 import { roofClosedAmount } from '../game/render/vehicleRender';
 import { layerCacheDebug } from '../game/art/vehicle/layerCache';
 import { exploreProbe, minimapProbe, exploreRevealAt } from './exploreDebug';

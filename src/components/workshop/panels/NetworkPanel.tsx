@@ -4,14 +4,14 @@
 // without re-rendering the whole memoised workshop. Compact when the overlay is off (all
 // three media), focused on the active medium otherwise.
 import { useEffect, useState } from 'react';
-import { MOD } from '../../content/index';
-import type { Game } from '../../game/engine';
-import type { NetMedia, NetSeverity, NetworkMediaSummary } from '../../game/sim/vehicle/network';
-import type { Stats } from '../../game/vehicleStats';
-import { Card, Chip } from '../common/ui-kit';
-import { Icon, type IconName } from '../common/icons';
-import { ResourceIcon } from '../common/resourceIcons';
-import type { NetOverlayMedia } from './networkOverlay';
+import { MOD } from '../../../content/index';
+import type { Game } from '../../../game/engine';
+import type { NetMedia, NetSeverity, NetworkMediaSummary } from '../../../game/sim/vehicle/network';
+import type { Stats } from '../../../game/vehicleStats';
+import { Card, Chip } from '../../common/ui-kit';
+import { Icon, type IconName } from '../../common/icons';
+import { ResourceIcon } from '../../common/resourceIcons';
+import type { NetOverlayMedia } from '../stage/networkOverlay';
 
 const MEDIA_META: Record<NetMedia, { icon: IconName; name: string }> = {
   power: { icon: 'power', name: 'Power' },

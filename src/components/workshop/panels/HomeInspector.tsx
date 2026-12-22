@@ -4,15 +4,15 @@
 // ghost (controller.removeProjectItem). Owned frames/locomotion that are not equipped
 // swap immediately (controller.buildFrame / buildLoco). All project checks read the
 // project model (game.project); the project is the only build list.
-import { FRAMES, GRID_MAX_H, GRID_MAX_W, LOCOS, alcoveCost, canExpand, expandCost, frameSupport, type Cost } from '../../content/index';
-import type { ProjectItem } from '../../game/core/types';
-import { LocoTerrain, PartTraits } from '../common/PartInfo';
-import { PartIcon } from '../common/ui';
-import { Button, Card } from '../common/ui-kit';
-import { CostChip } from '../common/cost';
-import { Icon } from '../common/icons';
-import { projectHas, projectItemCosts } from '../../game/sim/vehicle/project';
-import type { WorkshopController } from './types';
+import { FRAMES, GRID_MAX_H, GRID_MAX_W, LOCOS, alcoveCost, canExpand, expandCost, frameSupport, type Cost } from '../../../content/index';
+import type { ProjectItem } from '../../../game/core/types';
+import { LocoTerrain, PartTraits } from '../../common/PartInfo';
+import { PartIcon } from '../../common/ui';
+import { Button, Card } from '../../common/ui-kit';
+import { CostChip } from '../../common/cost';
+import { Icon } from '../../common/icons';
+import { projectHas, projectItemCosts } from '../../../game/sim/vehicle/project';
+import type { WorkshopController } from '../types';
 
 const SECTION = 'mb-1 flex items-center gap-1.5 text-[length:var(--type-xs)] font-bold uppercase tracking-[0.14em] text-[color:var(--fg-muted)]';
 

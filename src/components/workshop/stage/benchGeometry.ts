@@ -1,12 +1,13 @@
-// Small helpers shared by the Workshop components.
-import { GRID_MAX_H, GRID_MAX_W } from '../../content/index';
-import type { EdgeSide } from '../../content/types';
-import type { Game } from '../../game/engine';
-import { CELL } from '../../game/engine';
-import { dressingHitIndex } from '../../game/sim/vehicle/dressing';
-import { cellX, cellY, fpOf } from '../../game/sim/vehicle/layout';
-import { MOD } from '../../content/index';
-import type { PointerTarget } from './types';
+// Workshop stage geometry and hit-testing: benchScale/auto-fit, pointer targets, edge hit
+// bands and project-ghost lookup. Shared by Workbench, the shell and the debug probes.
+import { GRID_MAX_H, GRID_MAX_W } from '../../../content/index';
+import type { EdgeSide } from '../../../content/types';
+import type { Game } from '../../../game/engine';
+import { CELL } from '../../../game/engine';
+import { dressingHitIndex } from '../../../game/sim/vehicle/dressing';
+import { cellX, cellY, fpOf } from '../../../game/sim/vehicle/layout';
+import { MOD } from '../../../content/index';
+import type { PointerTarget } from '../types';
 
 /** Is this grid cell inside the current chassis? */
 export const activeCell = (game: Game, idx: number) => idx % GRID_MAX_W < game.gridW && Math.floor(idx / GRID_MAX_W) < game.gridH;

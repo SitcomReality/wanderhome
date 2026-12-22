@@ -3,12 +3,12 @@
 // links with animated flow, and fuel/heat buffer bars in vehicle-local coordinates. Called
 // from the Workbench RAF loop only — never in the world hot path — and draws nothing when
 // the overlay medium is 'off'.
-import type { Game } from '../../game/engine';
-import { CELL } from '../../game/engine';
-import { cellX, cellY } from '../../game/sim/vehicle/layout';
-import { bufferCapacity } from '../../game/sim/vehicle/network';
-import type { NetJoint, NetMedia, NetSeverity, NetworkComponentView } from '../../game/sim/vehicle/network';
-import type { Stats } from '../../game/vehicleStats';
+import type { Game } from '../../../game/engine';
+import { CELL } from '../../../game/engine';
+import { cellX, cellY } from '../../../game/sim/vehicle/layout';
+import { bufferCapacity } from '../../../game/sim/vehicle/network';
+import type { NetJoint, NetMedia, NetSeverity, NetworkComponentView } from '../../../game/sim/vehicle/network';
+import type { Stats } from '../../../game/vehicleStats';
 
 /** Which medium the overlay shows; 'off' draws nothing. Only one medium at a time. */
 export type NetOverlayMedia = 'off' | NetMedia;

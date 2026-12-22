@@ -152,17 +152,24 @@ src/
                               left/right-click waypoint), Toggle.tsx, VehiclePanel.tsx
                               (blocked-hold status/notice, Forage/Wander; warm-ink
                               `.surface-ink`, data-hud hooks)
-    workshop/                 M2/M3 shell: Workshop.tsx, Workbench.tsx (pointer target,
-                              hand/project-ghost rendering, buildFx ceremony, ghost/reason
-                              feedback), types.ts (WorkshopState/controller),
-                              useDesignHistory.ts (session undo), Catalogue.tsx (locker/
-                              buildable/all/wishlist with Structure+Decor and project
-                              ghosts), Inspector.tsx, HomeInspector.tsx (frame/loco/growth
-                              project items), ProjectCard.tsx (shared Workshop/Supplies/
-                              HUD), RunPanel.tsx, WorkOrder.tsx, PinCard.tsx,
-                              NetworkPanel.tsx, SpecSheet.tsx, StatRow.tsx,
-                              networkOverlay.ts, util.ts (full-window `.surface-paper`
-                              stage; auto-fit benchScale including growth ghosts)
+    workshop/                 one-hand Workshop UI
+      Workshop.tsx              shell: WorkshopState, preview/commit, gestures, keyboard,
+                                controller, receipt/status and layout
+      types.ts                  WorkshopState/controller vocabulary
+      useDesignHistory.ts       session undo/redo snapshots (never saved)
+      ProjectCard.tsx           shared project card (Workshop/Supplies/HUD)
+      PinCard.tsx, WorkOrder.tsx  shared cards (HUD/blueprints)
+      stage/                    the paper drafting-table canvas and pure helpers
+        Workbench.tsx           pointer tracking, RAF draw order, stage chrome
+        benchDraw.ts            pure ghost/ceremony/overlay/path drawing helpers
+        benchGeometry.ts        benchScale, pointerTarget, targeting (was util.ts)
+        benchTheme.ts           paper/ink palette and drawing constants
+        designGesture.ts        pure hand/selection/target → DesignAction rules
+        networkOverlay.ts       network overlay drawing
+      panels/                   right-panel views
+        Catalogue.tsx           locker/buildable/all/wishlist with Structure+Decor
+        Inspector.tsx, HomeInspector.tsx, NetworkPanel.tsx, RunPanel.tsx,
+        SpecSheet.tsx, StatRow.tsx
     town/                     TownPanel.tsx (modal shell + tabs), TownBlueprints.tsx,
                               TownMarket.tsx, TownJournal.tsx, Stores.tsx (Supplies/project)
     family/                   FamilyPanel.tsx, FamilyShelf.tsx, FamilyUpgrades.tsx,

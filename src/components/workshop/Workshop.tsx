@@ -4,8 +4,9 @@
 // overlay toggles sit in the canvas corner, and every design edit goes through the
 // session undo stack. M3 adds the build project: blueprint ghosts in hand and on the deck,
 // the pinned Project card, Build/Pause/Cancel, and the transient Run diagnostic. The shell
-// owns state, preview decisions, gestures and history; the catalogue, inspectors, home
-// panel and Workbench only present and report.
+// owns state, preview decisions, gestures and history; pure hand/target → action rules live
+// in stage/designGesture.ts, the canvas in stage/Workbench.tsx, and right-panel views in
+// panels/. Those modules present and report; only this shell mutates game state or history.
 import { memo, useCallback, useEffect, useRef, useState } from 'react';
 import { DRESSING_DEF, EDGE, FRAME, LOCO, MOD } from '../../content/index';
 import type { EdgeSide } from '../../content/types';
@@ -16,49 +17,34 @@ import { meta } from '../../game/family/meta';
 import type { ProjectItem, WorkOrder } from '../../game/core/types';
 import {
   anchorAt, applyDesignAction, edgeAt, partAnchorAt, previewDesignAction,
-  type DesignAction, type DesignSnapshot,
+  type DesignAction,
 } from '../../game/sim/vehicle/design';
 import { dressingOffsetPoint, snapDressingPos } from '../../game/sim/vehicle/dressing';
 import { diagnoseDesign, type RunReport } from '../../game/sim/vehicle/run';
 import type { Stats } from '../../game/vehicleStats';
+import {
+  designActionFor, edgeKey, gestureKindOf, modeOfView, roofViewOf, sameTarget, targetKey,
+  type Gesture,
+} from './stage/designGesture';
 import { useDesignHistory } from './useDesignHistory';
-import { Workbench } from './Workbench';
-import { Catalogue, HoverSlip, type HoverKey } from './Catalogue';
-import { Inspector } from './Inspector';
-import { HomeInspector } from './HomeInspector';
+import { Workbench } from './stage/Workbench';
+import { Catalogue, HoverSlip, type HoverKey } from './panels/Catalogue';
+import { Inspector } from './panels/Inspector';
+import { HomeInspector } from './panels/HomeInspector';
 import { ProjectCard } from './ProjectCard';
-import { RunPanel } from './RunPanel';
-import { SpecSheet } from './SpecSheet';
-import { NetworkPanel } from './NetworkPanel';
+import { RunPanel } from './panels/RunPanel';
+import { NetworkPanel } from './panels/NetworkPanel';
+import { SpecSheet } from './panels/SpecSheet';
 import { CostChip } from '../common/cost';
 import { Button, IconButton, StatBar } from '../common/ui-kit';
 import { Icon, type IconName } from '../common/icons';
-import { activeCell } from './util';
+import { activeCell } from './stage/benchGeometry';
 import type {
-  GestureKind, Hand, Overlay, PointerInfo, PointerTarget, RoofView, Selection,
+  Hand, Overlay, PointerInfo, PointerTarget, Selection,
   WorkshopController, WorkshopFailure, WorkshopFx, WorkshopState,
 } from './types';
 
 // ---------------------------------------------------------------- transient shell types
-
-type PaintEdgeGesture = {
-  kind: 'paint-edge'; id: string; before: DesignSnapshot; changed: boolean;
-  keys: string[]; last: { cell: number; side: EdgeSide } | null;
-};
-type PaintDressingGesture = {
-  kind: 'paint-dressing'; id: string; before: DesignSnapshot; changed: boolean;
-  last: { cell: number; x: number; y: number } | null;
-};
-type MovePartGesture = { kind: 'move-part'; from: number };
-type MoveEdgeGesture = { kind: 'move-edge'; from: { cell: number; side: EdgeSide } };
-type MoveDressingGesture = { kind: 'move-dressing'; index: number };
-type MoveProjectGesture = { kind: 'move-project'; index: number };
-type Gesture = PaintEdgeGesture | PaintDressingGesture | MovePartGesture | MoveEdgeGesture | MoveDressingGesture | MoveProjectGesture;
-
-const edgeKey = (cell: number, side: EdgeSide) => `${cell}|${side}`;
-
-const targetKey = (t: PointerTarget | null): string =>
-  t ? `${t.cell ?? 'out'}|${Math.round(t.x * 100)}|${Math.round(t.y * 100)}|${t.edge ? `${t.edge.cell}:${t.edge.side}` : '-'}|${t.prop ?? '-'}|${t.ghost ?? '-'}` : 'none';
 
 /** A short human name for one project item (status line, inspector and history labels). */
 const ghostName = (item: ProjectItem): string => {
@@ -67,125 +53,6 @@ const ghostName = (item: ProjectItem): string => {
   if (item.kind === 'loco') return LOCO[item.id]?.name ?? 'locomotion';
   if (item.kind === 'alcove') return 'rear alcove';
   return item.id === 'h' ? 'chassis depth' : 'chassis width';
-};
-
-const sameTarget = (a: PointerTarget | null, b: PointerTarget | null) => targetKey(a) === targetKey(b);
-
-const roofViewOf = (mode: Game['roofMode']): RoofView =>
-  mode === 'closed' ? 'closed' : mode === 'cutaway' ? 'open' : 'auto';
-
-const modeOfView = (view: RoofView): Game['roofMode'] =>
-  view === 'open' ? 'cutaway' : view;
-
-/**
- * The action the current hand/selection/hover/gesture would take, if any. Shared by the
- * live preview and by every click/gesture handler so the target answers before the click.
- */
-function designActionFor(
-  game: Game, hand: Hand, selection: Selection, t: PointerTarget | null, gesture: Gesture | null,
-): DesignAction | null {
-  if (!t) return null;
-  if (gesture) {
-    switch (gesture.kind) {
-      case 'paint-edge': {
-        if (!t.edge) return null;
-        if (gesture.keys.includes(edgeKey(t.edge.cell, t.edge.side))) return null;
-        return { kind: 'placeEdge', id: gesture.id, cell: t.edge.cell, side: t.edge.side };
-      }
-      case 'paint-dressing': {
-        if (!t.insideGrid || t.cell === null) return null;
-        const p = snapDressingPos(t.x, t.y);
-        if (gesture.last && gesture.last.cell === t.cell && Math.abs(gesture.last.x - p.x) < 0.02 && Math.abs(gesture.last.y - p.y) < 0.02) return null;
-        return { kind: 'placeDressing', id: gesture.id, cell: t.cell, x: p.x, y: p.y };
-      }
-      case 'move-part': {
-        if (!t.insideGrid || t.cell === null || t.cell === gesture.from) return null;
-        return { kind: 'movePart', from: gesture.from, to: t.cell };
-      }
-      case 'move-edge': {
-        if (!t.edge) return null;
-        if (t.edge.cell === gesture.from.cell && t.edge.side === gesture.from.side) return null;
-        return { kind: 'moveEdge', from: gesture.from, to: t.edge };
-      }
-      case 'move-dressing': {
-        if (!t.insideGrid || t.cell === null) return null;
-        const p = snapDressingPos(t.x, t.y);
-        const cur = game.dressing[gesture.index];
-        if (cur && cur.cell === t.cell && Math.abs(cur.x - p.x) < 0.02 && Math.abs(cur.y - p.y) < 0.02) return null;
-        return { kind: 'moveDressing', index: gesture.index, cell: t.cell, x: p.x, y: p.y };
-      }
-      case 'move-project': {
-        if (!t.insideGrid || t.cell === null) return null;
-        const item = game.project.items[gesture.index];
-        if (!item || item.site === undefined || t.cell === item.site) return null;
-        if (t.ghost !== null && t.ghost !== gesture.index) return null;
-        return { kind: 'moveProjectItem', index: gesture.index, site: t.cell };
-      }
-    }
-  }
-  if (hand.kind === 'part') {
-    if (!t.insideGrid || t.cell === null) return null;
-    return { kind: 'installPart', idx: t.cell, id: hand.id, rot: hand.rot };
-  }
-  if (hand.kind === 'projectPart') {
-    // A known unowned blueprint in hand: a click commits a ghost item to the project.
-    if (!t.insideGrid || t.cell === null) return null;
-    return { kind: 'addProjectItem', item: { kind: 'module', id: hand.id, site: t.cell, rot: hand.rot } };
-  }
-  if (hand.kind === 'edge') {
-    if (!t.edge) return null;
-    return { kind: 'placeEdge', id: hand.id, cell: t.edge.cell, side: t.edge.side };
-  }
-  if (hand.kind === 'dressing') {
-    if (!t.insideGrid || t.cell === null) return null;
-    const p = snapDressingPos(t.x, t.y);
-    return { kind: 'placeDressing', id: hand.id, cell: t.cell, x: p.x, y: p.y };
-  }
-  // Empty hand: moving the current selection into an empty target. Clicking an existing
-  // object selects it instead (so a click never swaps two objects by surprise).
-  if (selection?.kind === 'part') {
-    if (!t.insideGrid || t.cell === null) return null;
-    if (t.cell === selection.idx) return null;
-    if (t.prop !== null) return null;
-    if (t.edgeNear && t.edge && edgeAt(game, t.edge.cell, t.edge.side)) return null;
-    if (anchorAt(game, t.cell) !== null) return null;
-    return { kind: 'movePart', from: selection.idx, to: t.cell };
-  }
-  if (selection?.kind === 'project') {
-    // Selected ghost: empty inside-grid cells move it (the ghost rules validate the shape).
-    if (!t.insideGrid || t.cell === null) return null;
-    const item = game.project.items[selection.index];
-    if (!item || item.site === undefined || t.cell === item.site) return null;
-    if (t.ghost !== null) return null; // clicking another ghost selects it instead
-    return { kind: 'moveProjectItem', index: selection.index, site: t.cell };
-  }
-  if (selection?.kind === 'edge') {
-    if (!t.edge) return null;
-    if (t.edge.cell === selection.cell && t.edge.side === selection.side) return null;
-    if (edgeAt(game, t.edge.cell, t.edge.side)) return null;
-    return { kind: 'moveEdge', from: { cell: selection.cell, side: selection.side }, to: t.edge };
-  }
-  if (selection?.kind === 'dressing') {
-    if (!t.insideGrid || t.cell === null) return null;
-    if (t.prop !== null) return null;
-    const p = snapDressingPos(t.x, t.y);
-    const cur = game.dressing[selection.index];
-    if (cur && cur.cell === t.cell && Math.abs(cur.x - p.x) < 0.02 && Math.abs(cur.y - p.y) < 0.02) return null;
-    return { kind: 'moveDressing', index: selection.index, cell: t.cell, x: p.x, y: p.y };
-  }
-  return null;
-}
-
-const gestureKindOf = (g: Gesture | null): GestureKind | null => {
-  if (!g) return null;
-  switch (g.kind) {
-    case 'paint-edge': return 'paint-edge';
-    case 'paint-dressing': return 'paint-dressing';
-    case 'move-part': return 'move-part';
-    case 'move-edge': return 'move-edge';
-    case 'move-dressing': return 'move-dressing';
-    case 'move-project': return 'move-project';
-  }
 };
 
 interface StatDelta { speed: number; comfort: number; cargo: number; power: number; weight: number }

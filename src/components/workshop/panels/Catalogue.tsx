@@ -3,19 +3,19 @@
 // primary action, hover teaches the design, and the shell decides whether the catalogue or
 // an inspector occupies the right panel.
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { CAT_INFO, DRESSING, DRESSING_DEF, EDGE, EDGE_ITEMS, GRID_MAX_W, MOD, PART } from '../../content/index';
-import type { ModCat } from '../../content/index';
-import type { Game } from '../../game/engine';
-import { TILE } from '../../game/world/world';
-import { PartPorts, PartTraits, dressingTeachingLine, edgeTeachingLine, teachingLine } from '../common/PartInfo';
-import { Button, Card, Chip, TextInput } from '../common/ui-kit';
-import { CostChip } from '../common/cost';
-import { Icon, type IconName } from '../common/icons';
-import { PartIcon } from '../common/ui';
-import { PinCard } from './PinCard';
-import { WorkOrderPanel } from './WorkOrder';
-import type { WorkshopController } from './types';
-import { projectModuleItems } from '../../game/sim/vehicle/project';
+import { CAT_INFO, DRESSING, DRESSING_DEF, EDGE, EDGE_ITEMS, GRID_MAX_W, MOD, PART } from '../../../content/index';
+import type { ModCat } from '../../../content/index';
+import type { Game } from '../../../game/engine';
+import { TILE } from '../../../game/world/world';
+import { PartPorts, PartTraits, dressingTeachingLine, edgeTeachingLine, teachingLine } from '../../common/PartInfo';
+import { Button, Card, Chip, TextInput } from '../../common/ui-kit';
+import { CostChip } from '../../common/cost';
+import { Icon, type IconName } from '../../common/icons';
+import { PartIcon } from '../../common/ui';
+import { PinCard } from '../PinCard';
+import { WorkOrderPanel } from '../WorkOrder';
+import type { WorkshopController } from '../types';
+import { projectModuleItems } from '../../../game/sim/vehicle/project';
 
 type ShelfView = 'locker' | 'buildable' | 'all' | 'wishlist';
 type CatFilter = ModCat | 'all' | 'structure' | 'decor';
